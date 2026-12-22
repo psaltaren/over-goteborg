@@ -7,14 +7,16 @@ import type { Group, Mesh, MeshBasicMaterial } from 'three';
 import { rgb } from '../gfx/color';
 import type { Physics, StaticCollider } from '../physics';
 import { Section } from '../world/section';
-import { streetOsmSteps } from '../world/streetOsm';
+import { streetOsmSteps, type StreetPlace } from '../world/streetOsm';
 import { grow, STREET_Y, TILE, type Pt, type Rect } from './geo';
 import { Rails } from './rails';
 import type { Link } from './trackData';
 
 const OPEN_AMBIENT = rgb(0x4a4a4a);
-/** The walls of a house a square owns that reach this far into the next still get their colliders from it. */
-const WALL_REACH = 60;
+/** A square's roads get their lamps this far into the next. */
+const LAMP_REACH = 60;
+/** The walls of a house a square owns that reach this far into the next still get their colliders from it: whole blocks do, over 100 m. */
+const WALL_REACH = TILE;
 /** How far from a square's middle its lit windows and street signs go: to its corners and a little past. */
 const REACH = 190;
 /** The most street lamps a square lays (a station street lays 24 round its square). */
@@ -148,6 +150,15 @@ export function quayWalls(file: Pick<TileFile, 'areas' | 'roads'>): Array<[Pt, P
   return out;
 }
 
+/** How a square is laid (`StreetPlace`): in its own middle, its houses' walls solid wherever they reach. */
+export function squarePlace(rect: Rect, seed: number): StreetPlace {
+  const [cx, cz]: Pt = [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];
+  return {
+    y: STREET_Y, ox: cx, oz: cz, turn: 0, square: null, middle: [cx, cz], ground: rect, reach: REACH, lamps: LAMPS,
+    clear: [], walk: grow(rect, LAMP_REACH), walls: grow(rect, WALL_REACH), inflate: 0, seed,
+  };
+}
+
 /**
  * The city's squares, each built when the player comes near (a lazy build in `CityWorld`): each square's file fetched
  * the first time it is wanted, used for one build and let go, and fetched again (from the browser's cache) when the
@@ -195,10 +206,7 @@ export class Tiles {
     const s = new Section(`tile-${key}`, OPEN_AMBIENT, false, true);
     // The whole city is paved between its houses: the parks, squares and water come as areas of their own. One base for
     // every square, so no seam shows where a square that reads as suburb meets one that reads as city.
-    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, {
-      y: STREET_Y, ox: cx, oz: cz, turn: 0, square: null, middle: [cx, cz], ground: rect, reach: REACH, lamps: LAMPS,
-      clear: [], walk: grow(rect, WALL_REACH), inflate: 0, seed,
-    });
+    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, squarePlace(rect, seed));
     yield;
     const quay: StaticCollider[] = [];
     for (const [a, b] of quayWalls(file)) {

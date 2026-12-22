@@ -60,6 +60,8 @@ export interface StreetPlace {
   clear: Rect[];
   /** Where one can walk: the walls within it get colliders. */
   walk: Rect;
+  /** Where the walls get colliders, if further than one can walk (`walk`). */
+  walls?: Rect;
   /** Walls moved out this far (in the open, over the buildings along the tracks). */
   inflate: number;
   /** A number of the street's own, for the choices made by chance. */
@@ -260,6 +262,7 @@ export function insideRing(ring: Vector2[], x: number, z: number): boolean {
  */
 export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, at: StreetPlace): Generator<void, StreetOsm> {
   const { y: G, ox, oz, square: SQ, walk } = at;
+  const solid = at.walls ?? walk;
   const laid: Laid = at;
   // Kept clear of buildings, trees and lamps: the square and the hall's own building beside it (`clear`).
   const keepClear = [...(SQ ? [SQ] : []), ...at.clear];
@@ -434,7 +437,7 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
       }
       u += len;
       // A wall one can walk up to stops one.
-      if (within(walk, p.x, p.y, 4) || within(walk, q.x, q.y, 4)) {
+      if (within(solid, p.x, p.y, 4) || within(solid, q.x, q.y, 4)) {
         colliders.push(physics.turnedBox({ x: (p.x + q.x) / 2, y: G + 3, z: (p.y + q.y) / 2 }, { x: len / 2, y: 3.5, z: 0.25 }, Math.atan2(-(q.y - p.y), q.x - p.x)));
       }
     }

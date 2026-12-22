@@ -164,7 +164,14 @@ export function lit<T extends Material>(material: T, kind: Kind): T {
   eve = instanceMatrix * eve;
 #endif
   vEve = (modelMatrix * eve).xyz;
-${kind === 'figure' ? '  vEveN = mat3(modelMatrix) * objectNormal;\n  vRest = position;' : ''}
+${kind === 'figure' ? `#ifdef USE_SKINNING
+  vEveN = mat3(modelMatrix) * objectNormal;
+#elif defined(USE_INSTANCING)
+  vEveN = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
+#else
+  vEveN = mat3(modelMatrix) * normal;
+#endif
+  vRest = position;` : ''}
 }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LIGHT_GLSL}${kind === 'figure' ? LEVEL_GLSL : ''}`)

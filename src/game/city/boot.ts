@@ -749,7 +749,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     player.update(dt);
     if (rider) {
       rider.update(dt, !aboard && !under, sky.daylight);
-      hunt?.update(dt, { aboard: !!aboard, under, daylight: sky.daylight });
+      hunt?.update(dt, { aboard: !!aboard, under, daylight: sky.daylight, clock: formatClock(time) });
       hud.setInteraction(!touchMode && rider.canUse ? (rider.scooter ? text.kvall.off : text.kvall.on) : null);
       touch?.setContext(false, false, false, rider.canUse);
     }

@@ -10,7 +10,7 @@
 .hunt-eye { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 5px 14px; border-radius: 99px; background: #0b0d14b8; font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
 .hunt-eye[hidden] { display: none; }
 .hunt-eye.is-seen { background: #8d1414d9; }
-.hunt-phone { position: absolute; right: 24px; top: 96px; width: min(330px, calc(100% - 48px)); padding: 12px 14px 13px; border-radius: 16px; background: #14161fe8; border: 1px solid #ffffff1c; box-shadow: 0 10px 34px #0008; transform: translateX(calc(100% + 40px)); transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.hunt-phone { position: absolute; right: 24px; top: 128px; width: min(330px, calc(100% - 48px)); padding: 12px 14px 13px; border-radius: 16px; background: #14161fe8; border: 1px solid #ffffff1c; box-shadow: 0 10px 34px #0008; transform: translateX(calc(100% + 40px)); transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .hunt-phone.is-on { transform: none; }
 .hunt-phone b { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 13px; color: #8fd3ff; }
 .hunt-phone.is-mira b { color: #ffd45e; }

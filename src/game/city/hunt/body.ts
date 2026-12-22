@@ -27,6 +27,8 @@ export class Body {
   private getting = 0;
   private drip = 0;
   private landed = 0;
+  /** Where blood was dropped, latest last, for whoever follows it. */
+  readonly trail: Array<[number, number]> = [];
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
 
@@ -131,6 +133,8 @@ export class Body {
     if (this.drip < 1.6 + this.health * 0.035) return;
     this.drip = 0;
     const p = this.me.root.position;
+    this.trail.push([p.x, p.z]);
+    if (this.trail.length > 60) this.trail.shift();
     this.marks.lay('splash', p.x + (Math.random() - 0.5) * 0.4, Math.max(p.y, STREET_Y) + 0.3, p.z + (Math.random() - 0.5) * 0.4, 0.06 + Math.random() * 0.1);
   }
 }

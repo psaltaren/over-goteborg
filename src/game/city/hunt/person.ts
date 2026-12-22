@@ -66,6 +66,13 @@ export function measure(left: Array<{ y: number; z: number }>, right: Array<{ y:
 /** The recorded actor stands hunched, ready for a fight; people in the street hold themselves straighter: how far each joint is leant back, in radians. */
 const UPRIGHT: Array<[string, number]> = [['spine_01', -0.05], ['spine_02', -0.09], ['spine_03', -0.09], ['neck_01', 0.02], ['head', 0.13]];
 
+/** Cloth, skin, card or paint, shaded by the evening's lamps, with a bloodiness of its own to share. */
+export function dressed(material: MeshBasicMaterial, blood = { value: 0 }): MeshBasicMaterial {
+  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; };
+  material.customProgramCacheKey = () => 'person';
+  return lit(material, 'figure');
+}
+
 const models = new Map<Who, Promise<Model>>();
 
 async function load(who: Who): Promise<Model> {
@@ -145,11 +152,7 @@ export class Person {
     });
     this.mesh = mesh!;
     this.mesh.frustumCulled = false;
-    const material = model.material.clone();
-    const blood = this.blood;
-    material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; };
-    material.customProgramCacheKey = () => 'person';
-    this.mesh.material = lit(material, 'figure');
+    this.mesh.material = dressed(model.material.clone(), this.blood);
     body.updateMatrixWorld(true);
     for (const [name, lean] of UPRIGHT) {
       const bone = this.bones.get(name);

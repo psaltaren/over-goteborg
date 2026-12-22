@@ -25,6 +25,8 @@ export const PACES = { stalk: 1.9, catchUp: 4.4, chase: 6.3, search: 3.1 } as co
 const KEEP = { near: 24, far: 38 };
 /** Out of sight this long and the hunter only has the last place seen; searching this long and they go back to following. */
 const FORGET = 2.6, SEARCH = 26;
+/** So long they only follow, once hunting, before they try again. */
+const PATIENCE = 28;
 
 /** How far off someone is seen: from a few meters, sneaking in the dark, to across a square under the lamps. */
 export const sightRange = (light: number, sneaking: boolean): number => (9 + 46 * Math.min(1, light)) * (sneaking ? 0.5 : 1);
@@ -81,7 +83,8 @@ export class Hunter {
       return { to: this.last, speed: PACES.chase };
     }
     if (this.mood === 'stalk') {
-      if (this.let && sees && d < 15) return this.go(s.player);
+      // Too near, or followed long enough.
+      if (this.let && sees && (d < 15 || this.time > PATIENCE)) return this.go(s.player);
       this.last = s.player;
       if (d > KEEP.far) return { to: s.player, speed: d > 60 ? PACES.catchUp : PACES.stalk * 1.6 };
       return d > KEEP.near ? { to: s.player, speed: PACES.stalk } : null;

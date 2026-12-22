@@ -396,6 +396,18 @@ function realStorey(p: Painter, kind: Storey, y: number): void {
       p.wall(x + B / 2 - 3, y + 58, 6, 144, '#e9e4d8');
       p.wall(x + 74, y + 106, B - 148, 5, '#e9e4d8');
     });
+  } else if (kind === 'fins') {
+    // Grey-brown brick in upright fins, tall narrow glass between them.
+    bricks(p, y, [196, 176, 154], 34);
+    each((x) => {
+      for (const o of [22, 150]) {
+        p.shade(x + o, y + 22, 84, 210, 0.5);
+        p.wall(x + o + 8, y + 30, 68, 200, '#4c443e');
+        room(p, x + o + 14, y + 36, 56, 188);
+      }
+      for (const o of [0, 116, 240]) p.on(x + o, y, 10, ROW, 'rgba(255,240,220,0.16)');
+    });
+    p.on(0, y + ROW - 14, WIDE, 14, '#ab9885');
   } else {
     // Yellow brick with tall pointed-looking windows and pale surrounds, its tint from the house.
     p.wall(0, y, WIDE, ROW, '#cfcac2');
@@ -410,10 +422,12 @@ function realGround(p: Painter, kind: Ground, y: number): void {
   const B = WIDE / BAYS;
   if (kind === 'stationDoors') bricks(p, y, [194, 166, 118], 44);
   else if (kind === 'postArches') bricks(p, y, [184, 146, 88], 30);
+  else if (kind === 'finDoors') bricks(p, y, [190, 170, 148], 34);
   else p.wall(0, y, WIDE, ROW, { eggersArches: '#e2d6bb', brass: '#5f4a2c', shopfront: '#2b2c2f', plainDoors: '#a59d8d', veranda: '#eee6d0' }[kind]);
   for (let b = 0; b < BAYS; b++) {
     const x = b * B, cx = x + B / 2;
-    if (kind === 'stationDoors') arch(p, cx, 118, y + 92, y + ROW, '#d6c096', '#3d2f22', true);
+    if (kind === 'finDoors') { for (const o of [30, 146]) { p.wall(x + o - 6, y + 70, 92, 186, '#4c443e'); p.glass(x + o, y + 76, 80, 180, '#fff4dc', '#d8a565'); p.wall(x + o + 38, y + 76, 4, 180, '#3a332e'); } }
+    else if (kind === 'stationDoors') arch(p, cx, 118, y + 92, y + ROW, '#d6c096', '#3d2f22', true);
     else if (kind === 'postArches') { arch(p, cx, 122, y + 98, y + 214, '#d8c598', '#4b5648', true); p.on(x, y + 222, B, 34, '#8f897c'); }
     else if (kind === 'eggersArches') { arch(p, cx, 126, y + 96, y + 232, '#f4ecd8', '#4a3a2c', true); p.on(x, y + 240, B, 16, '#a89f8c'); for (let k = 0; k < 5; k++) p.on(x, y + 44 + k * 44, 44, 3, 'rgba(90,78,56,0.3)'); }
     else if (kind === 'veranda') {

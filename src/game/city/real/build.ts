@@ -11,6 +11,7 @@ import type { Section } from '../../world/section';
 import { FACADES } from '../evening/style';
 import { STREET_Y } from '../geo';
 import { type House, type HousePart, ROOF } from './data';
+import { layExtras } from './extras';
 import { LOOKS, type Look } from './looks';
 import { GLASS_AT, GROUNDS, STOREYS, type Storey } from './rows';
 import { BAY, facadeSheet, GROUND_ROW, rowOf } from './sheet';
@@ -177,6 +178,7 @@ export function* houseSteps(s: Section, physics: Physics, houses: House[], cx: n
       }
     });
     roof(part, ring, eaves, top, roofPaint, tint === WHITE ? rgb(look.row === 'station' ? 0xb0925f : 0xb9b1a2) : tint, look);
+    if (look.extras) layExtras(s, ring, eaves, look.extras, phone, !!evening);
   }
 
   /** Two triangles or more facing the sky. */

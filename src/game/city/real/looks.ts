@@ -4,6 +4,7 @@
 
 import type { Ground, Storey } from './rows';
 import type { FacadeStyle } from '../evening/style';
+import type { Extra } from './extras';
 
 export interface Look {
   /** Its storeys' row, the top one's where it differs, and its ground floor's. */
@@ -22,6 +23,8 @@ export interface Look {
   crest?: boolean;
   dormers?: number;
   dormer?: number;
+  /** What stands out from its walls. */
+  extras?: Extra[];
 }
 
 /** Yellow Gothenburg brick; slate; copper gone green; black tin. */
@@ -39,11 +42,32 @@ export const LOOKS: Record<number, Look> = {
   13704178: { row: 'timber', top: 'redGlass', ground: 'shopfront', bay: 3.4, roof: TIN },
   1430170872: { row: 'timber', ground: 'shopfront', bay: 3.4, roof: TIN },
   // Hotel Eggers: cream plaster, green mansard with iron cresting; its glazed verandas.
-  1229863: { row: 'eggers', top: 'eggersTop', ground: 'eggersArches', groundH: 4.4, storeys: 3, bay: 2.9, roof: GREEN, crest: true },
+  1229863: { row: 'eggers', top: 'eggersTop', ground: 'eggersArches', groundH: 4.4, storeys: 3, bay: 2.9, roof: GREEN, crest: true, extras: [
+    // The attics that carry its name, the balconies on the long side, and the copper chimneys.
+    { kind: 'attic', faces: [-1, 0], paint: 0xece2c8, at: 0.5, wide: 11, high: 2.1, urns: true },
+    { kind: 'attic', faces: [0, -1], paint: 0xece2c8, at: 0.36, wide: 11, high: 2.1, urns: true },
+    { kind: 'balconies', faces: [0, -1], paint: 0xf1e8d2, at: [0.22, 0.36, 0.5, 0.78], y: 7.8, wide: 2.6, flowers: true },
+    { kind: 'balconies', faces: [-1, 0], paint: 0xf1e8d2, at: [0.5], y: 7.8, wide: 3.4 },
+    { kind: 'chimneys', faces: [0, -1], paint: GREEN, at: [0.12, 0.62, 0.72, 0.92], high: 4.6, back: 3 },
+    { kind: 'chimneys', faces: [-1, 0], paint: GREEN, at: [0.18, 0.85], high: 4.6, back: 3 },
+  ] },
   1229863.5: { row: 'eggers', ground: 'veranda', groundH: 3.6, roof: GREEN },
+  // Grand Central (2026): brick fins, and an arch in each step to the north, the largest to the east.
+  23096726: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 4, bay: 3.4, roof: 0x5a5450, extras: [
+    { kind: 'arch', faces: [-1, 0], paint: 0xb8a590, at: 0.44, wide: 19, high: 9.5 },
+    { kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.36, wide: 8.4, high: 8.4 },
+  ] },
+  23096726.2: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.5, wide: 8.4, high: 8 }] },
+  23096726.3: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.5, wide: 7.6, high: 7.4 }] },
+  23096726.4: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.5, wide: 7, high: 6.8 }] },
   // The old head post office of 1925 (Clarion Hotel Post), and the hotel's tower of 2012.
   72231334: { row: 'post', top: 'postAttic', ground: 'postArches', groundH: 5.6, storeys: 3, bay: 4.2, roof: 0x4d4f4a },
-  612282857: { row: 'post', top: 'postAttic', ground: 'postArches', groundH: 5.6, storeys: 3, bay: 4.2, roof: 0x4d4f4a, dormers: 9, dormer: GREEN },
+  612282857: { row: 'post', top: 'postAttic', ground: 'postArches', groundH: 5.6, storeys: 3, bay: 4.2, roof: 0x4d4f4a, dormers: 9, dormer: GREEN, extras: [
+    // The two portals to the square, each between pairs of giant columns, and the glass roof over the hotel's doors.
+    { kind: 'columns', faces: [1, 0], paint: 0xa8875a, at: [0.07, 0.1, 0.16, 0.19], from: 2.2, to: 13, r: 0.55 },
+    { kind: 'columns', faces: [1, 0], paint: 0xa8875a, at: [0.81, 0.84, 0.9, 0.93], from: 2.2, to: 13, r: 0.55 },
+    { kind: 'canopy', faces: [1, 0], paint: 0x3a3c3a, at: 0.62, wide: 20, y: 3.6, out: 4 },
+  ] },
   612282858: { row: 'mosaic', bay: 3, roof: TIN }, 612284057: { row: 'mosaic', bay: 3, roof: TIN },
   612284058: { row: 'mosaic', bay: 3, roof: TIN }, 612519737: { row: 'mosaic', bay: 3, roof: TIN },
   // Radisson Blu Scandinavia: pink granite with bay windows, a copper roof.
@@ -69,6 +93,7 @@ export const LOOKS: Record<number, Look> = {
 export interface Lettering { text: string; house: number; /** The way the wall faces (the wall nearest it is taken). */ faces: [number, number]; at: 'roof' | 'wall'; /** Over the street, and the letters' height. */ y?: number; h: number; colour: string; /** Lit at night. */ glow: string }
 export const LETTERING: Lettering[] = [
   { text: 'CENTRALSTATION', house: 1561674703, faces: [0, -1], at: 'wall', y: 4.7, h: 1, colour: '#d9dcdc', glow: '#fff4d8' },
+  { text: 'CENTRALSTATION', house: 23096726, faces: [-1, 0], at: 'wall', y: 3.6, h: 0.9, colour: '#f4f2ea', glow: '#fff8e4' },
   { text: 'HOTEL EGGERS', house: 1229863, faces: [-1, 0], at: 'roof', h: 1.15, colour: '#e2c477', glow: '#35ff86' },
   { text: 'HOTEL EGGERS', house: 1229863, faces: [0, -1], at: 'roof', h: 1.15, colour: '#e2c477', glow: '#35ff86' },
   { text: 'RADISSON BLU', house: 73851090, faces: [0, 1], at: 'roof', h: 2.1, colour: '#f4f4f2', glow: '#ffffff' },

@@ -74,7 +74,7 @@ export class Rider {
   /** Which of them is ridden. */
   private ridden = -1;
   private readonly beacon: Mesh;
-  private readonly beaconMaterial = new MeshBasicMaterial({ vertexColors: true, color: 0xffc04d, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false, side: DoubleSide, fog: false });
+  private readonly beaconMaterial = new MeshBasicMaterial({ vertexColors: true, color: 0xffc04d, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false, side: DoubleSide, forceSinglePass: true, fog: false });
   private distance = CAMERA.back;
   private facing: number;
   private gait = 0;

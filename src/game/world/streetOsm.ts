@@ -377,9 +377,10 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
       const len = d.length();
       if (len < 0.01) continue;
       d.divideScalar(len);
-      // Reaching past each end by half the width, so a bend has no gap.
-      const ext = i + 2 < line.length ? w : 0;
-      const pre = i > 0 ? w : 0;
+      // Reaching past each end just so far that the outer edges meet at the bend: further, and every bend has a step.
+      const reach = (o: Vector2) => { const c = o.length() > 0.01 ? Math.max(-1, Math.min(1, o.normalize().dot(d))) : 1; return Math.min(w, w * Math.sqrt((1 - c) / (1 + c + 1e-6)) + 0.02); };
+      const ext = i + 2 < line.length ? reach(line[i + 2].clone().sub(b)) : 0;
+      const pre = i > 0 ? reach(a.clone().sub(line[i - 1])) : 0;
       const [ax, az] = [a.x - d.x * pre, a.y - d.y * pre];
       const [bx, bz] = [b.x + d.x * ext, b.y + d.y * ext];
       const [nx, nz] = [-d.y * w, d.x * w];

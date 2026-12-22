@@ -63,10 +63,7 @@ describe('the houses round Drottningtorget', () => {
   test('are within a meter of their measured height', () => {
     // Any height from the eaves to the top is the roof's: its edges are surveyed at both.
     const miss = (w: Wall) => Math.min(...along(w).filter((e) => e.d <= 0.8).map((e) => (e.h < w.eaves ? w.eaves - e.h : Math.max(0, e.h - w.top))));
-    // Two whole blocks are drawn as high as their fronts, on the square and the canal; behind, they are lower than that.
-    const fronts = [73851090, 1229859];
-    const wrong = streets.filter((w) => miss(w) > 1 && !fronts.includes(w.house));
-    for (const id of fronts) expect(Math.min(...streets.filter((w) => w.house === id).map(miss)), `${id}`).toBeLessThan(1);
+    const wrong = streets.filter((w) => miss(w) > 1);
     expect(wrong.map((w) => `${w.house}/${w.part} ${miss(w).toFixed(1)} m, drawn ${w.eaves} to ${w.top}, ${w.len.toFixed(0)} long at ${w.a.x.toFixed(0)}, ${w.a.y.toFixed(0)}; measured ${along(w).map((e) => `${e.h}@${e.d.toFixed(1)}`).join(' ')}`)).toEqual([]);
   });
 

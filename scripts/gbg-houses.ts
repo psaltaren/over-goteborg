@@ -18,10 +18,20 @@ import { colourOf, heightOf, LICENSE, overpass, packed, simplify, writeJson, typ
 /** The way there, and how far from it the houses are taken from the base map. */
 const WAY: Pt[] = ([[57.7090, 11.9735], [57.7077, 11.9732], [57.70708, 11.96845], [57.7066, 11.9655], [57.7061, 11.9628], [57.70427, 11.96363]] as const).map(([a, b]) => toGame(a, b));
 const REACH = 95;
-/** The part of the way that is done: the houses within so far of Drottningtorget. The rest keep their plain looks. */
-const DONE = { at: toGame(57.70773, 11.97319), reach: 135 };
+/** The parts of the way that are done: the houses within so far of each place. The rest keep their plain looks. */
+const DONE: Array<{ at: Pt; reach: number }> = [
+  { at: toGame(57.70773, 11.97319), reach: 135 }, // Drottningtorget
+];
 /** Built by hand (`real/square.ts`): the round kiosk. Its plain building goes, and no house comes in its place. */
 const BY_HAND = [1013465720];
+/** Houses that stand in steps, or lower behind: cut across the way given (a direction, and how far along it from the middle of the world each cut lies), with the height of each piece in that order. */
+const CUT: Record<number, { along: Pt; at: number[]; eaves: number[] }> = {
+  // Grand Central, opened on 12 December 2026 and not in the city's survey yet: its five steps down to the west, their
+  // heights after photographs from the north and the east, measured against its eight-meter hall.
+  23096726: { along: [1, 0], at: [41.6, 80.7, 98.6, 116.5], eaves: [20.5, 18.3, 17, 16, 15] },
+  73851090: { along: [0, 1], at: [-466], eaves: [13.7, 15.5] }, // Radisson Blu Scandinavia, lower to Stora Nygatan
+  1229859: { along: [0, 1], at: [-437], eaves: [17.9, 24.7] }, // the brick block on Hotellplatsen, the same way
+};
 const DIR = 'src/game/city/osm/tiles';
 
 const area = (r: Pt[]) => r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2;
@@ -36,6 +46,7 @@ const inside = (p: Pt, r: Pt[]) => {
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
   return c;
 };
+const done = (r: Pt[]) => DONE.some((d) => inside(d.at, r) || r.some((p, i) => toLine(d.at, p, r[(i + 1) % r.length]) < d.reach));
 const toWay = (r: Pt[]) => Math.min(...r.map((p) => Math.min(...WAY.slice(1).map((b, i) => toLine(p, WAY[i], b)))), ...WAY.map((w) => (inside(w, r) ? 0 : Infinity)));
 
 const xs = WAY.map((p) => p[0]), zs = WAY.map((p) => p[1]);
@@ -154,7 +165,7 @@ const STEPPED: Record<number, { over: number; low: number; rise: number }> = {
   1229863: { over: 12, low: 4.6, rise: 3.6 }, // Hotel Eggers and its verandas
 };
 /** Houses and parts that have the measured height of their front all over: lower behind, or with storeys set back from it. */
-const FRONT: Record<number, number> = { 73851090: 15.8, 1229859: 24.7, 1561672002: 20.1, 1589941717: 12.9, 1589941723: 18.6, 1589941714: 17.4, 1590073764: 13, 1589941715: 13.9, 1589941721: 13.8 };
+const FRONT: Record<number, number> = { 1561672002: 20.1, 1589941717: 12.9, 1589941723: 18.6, 1589941714: 17.4, 1590073764: 13, 1589941715: 13.9, 1589941721: 13.8 };
 const swell = (r: Pt[]): Pt[] => { const m = middle(r); return r.map(([x, z]) => [m[0] + (x - m[0]) * 1.03, m[1] + (z - m[1]) * 1.03]); };
 /** The part of a ring outside the line from `a` to `b` (its left, as the walls face). */
 function beyond(r: Pt[], a: Pt, b: Pt): Pt[] {
@@ -189,9 +200,9 @@ for (const e of els) {
   if (!t?.building || t.building === 'roof' || t.building === 'no' || t.building === 'greenhouse' || t.location === 'underground' || t.layer?.startsWith('-')) continue;
   for (const raw of outline(e)) {
     // The stops' glass shelters are laid with the platforms.
-    if (t.shelter_type === 'public_transport' && Math.hypot(raw[0][0] - DONE.at[0], raw[0][1] - DONE.at[1]) < DONE.reach) gone.push(raw);
+    if (t.shelter_type === 'public_transport' && done(raw)) gone.push(raw);
     const size = Math.abs(area(raw));
-    if ((size < 40 && !LOOKS[e.id]) || toWay(raw) > REACH || !raw.some((p, i) => toLine(DONE.at, p, raw[(i + 1) % raw.length]) < DONE.reach)) continue;
+    if ((size < 40 && !LOOKS[e.id]) || (!CUT[e.id] && (toWay(raw) > REACH || !done(raw)))) continue;
     const [dx, dz] = settle(raw);
     const moved = snapped(simplify(raw.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
     const mid = middle(moved);
@@ -212,6 +223,23 @@ for (const e of els) {
         if (wing.length > 2 && Math.abs(area(wing)) > 30) list.unshift({ p: { ...e, id: e.id + 0.5, tags: { ...t, height: String(eavesOf(wing, ground, step.low) ?? step.low), 'roof:shape': 'flat' } }, r: wing.map(([x, z]) => [x - dx, z - dz] as Pt) });
       });
     }
+    const cut = CUT[e.id];
+    if (cut) {
+      const [ux, uz] = cut.along, len = 500;
+      const line = (d: number, back: boolean): [Pt, Pt] => {
+        const m: Pt = [ux * d, uz * d], [a, b]: [Pt, Pt] = [[m[0] - uz * -len, m[1] + ux * -len], [m[0] - uz * len, m[1] + ux * len]];
+        return back ? [b, a] : [a, b];
+      };
+      list.length = 0;
+      cut.eaves.forEach((h, i) => {
+        // What lies past the cut before it and short of the next.
+        let piece = moved;
+        if (i > 0) piece = beyond(piece, ...line(cut.at[i - 1], true));
+        if (i < cut.at.length) piece = beyond(piece, ...line(cut.at[i], false));
+        const rise = num(t.height) && t.height ? Math.max(0, num(t.height)! - Math.max(...cut.eaves)) : 0;
+        list.push({ p: { ...e, id: h === Math.max(...cut.eaves) ? e.id : e.id + (i + 1) / 10, tags: { ...t, height: String(h + rise), 'roof:height': String(rise), 'roof:shape': rise > 1 ? (rise > 6 ? 'mansard' : 'hipped') : 'flat', 'building:part': 'cut' } }, r: piece.map(([x, z]) => [x - dx, z - dz] as Pt) });
+      });
+    }
     const out: Array<HousePart & { ring: Pt[] }> = [];
     for (const { p, r } of list) {
       const own = p.tags!;
@@ -224,7 +252,7 @@ for (const e of els) {
       const form = over > 6 && over < 13 ? ROOF.mansard : over > 1.5 && over <= 6 ? ROOF.hipped : FORMS[own['roof:shape'] ?? ''] ?? ROOF.flat;
       const rise = form === ROOF.flat ? 0 : over > 1.5 && over < 13 ? over : num(own['roof:height']) ?? (num(own['roof:levels']) ?? 1) * 2.6;
       const levels = num(own['building:levels']);
-      const front = FRONT[p.id];
+      const front = FRONT[p.id] ?? (own['building:part'] === 'cut' ? top! - rise : undefined);
       const part = p !== e && top !== null && p.tags!.height !== undefined ? eavesOf(ring, ground, top - rise) : null;
       const eaves = front ?? part ?? (top !== null && (p !== e || known === null) ? top - rise : known) ?? (levels ? levels * 3.5 + 1 : measured ?? heightOf(t));
       out.push({ id: p.id, ring, r: [], e: Math.round(eaves * 10), t: Math.round((eaves + rise) * 10), f: form, m: Math.round((num(own.min_height) ?? 0) * 10), b: [], c: colourOf(own) ?? colourOf(t), k: roofColour(own['roof:colour'] ?? t['roof:colour']) });
@@ -322,7 +350,7 @@ for (const { key, rect } of cityTiles()) {
     const m = within(unpack(b as number[], 3, (b.length - 3) / 2).map(([x, z]) => [x + cx, z + cz] as Pt));
     return !gone.some((r) => inside(m, r)) && !houses.some(({ rings }) => rings.some((r) => inside(m, r)));
   });
-  const lamps = city.lamps.filter(([x, z]) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1 && Math.hypot(x - DONE.at[0], z - DONE.at[1]) < DONE.reach + 25);
+  const lamps = city.lamps.filter(([x, z]) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1 && DONE.some((d) => Math.hypot(x - d.at[0], z - d.at[1]) < d.reach + 25));
   if (!own.length && !lamps.length && buildings.length === f.buildings.length) continue;
   const { license: _, format, buildings: __, roads, areas, houses: ___, lamps: ____, ...head } = f;
   const note = ' houses and lamps: bun scripts/gbg-houses.ts (src/game/city/real/data.ts), the houses along the way from Centralstationen to Domkyrkan, whole, and the city\'s lamp posts there.';

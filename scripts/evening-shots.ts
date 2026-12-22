@@ -29,6 +29,9 @@ export const VIEWS: Record<string, { at: Pt; to: Pt }> = {
   radisson: { at: [72, -384], to: [138, -434] },
   opera: { at: [112, -372], to: [202, -322] },
   hyatt: { at: [136, -262], to: [112, -212] },
+  grandcentral: { at: [-14, 48], to: [40, 2] },
+  clarion: { at: [52, -372], to: [12, -352] },
+  eggers2: { at: [104, -340], to: [140, -318] },
   cathedral: { at: PLACES.Domkyrkan, to: PLACES.Brunnsparken },
 };
 

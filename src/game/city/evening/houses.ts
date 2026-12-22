@@ -24,7 +24,7 @@ const BEAM = { top: 5.1, r0: 0.25, r1: 3.1, sides: 7, strength: 0.013 };
 let beams: MeshBasicMaterial | null = null;
 /** Shared by every square's beams. Its brightness follows the evening (`Evening.update`). */
 export function beamMaterial(): MeshBasicMaterial {
-  return (beams ??= new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+  return (beams ??= new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true }));
 }
 
 /** The style a house has: by chance, among those that suit its height. */

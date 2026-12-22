@@ -28,6 +28,8 @@ export const uniforms = {
   uShade: { value: new Vector3(...AIR.shade) },
   uHorizon: { value: new Color(AIR.horizon) },
   uTime: { value: 0 },
+  /** 1 for the hunt's rougher city (`?jakt`, not on phones): worn stone, dirt down the walls, bare trees. */
+  uGrit: { value: 0 },
 };
 
 export const LIGHT_GLSL = /* glsl */ `
@@ -37,6 +39,7 @@ uniform sampler2D uLightMap;
 uniform vec3 uLightAt;
 uniform vec3 uShade;
 uniform vec3 uHorizon;
+uniform float uGrit;
 varying vec3 vEve;
 float eveHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float eveNoise(vec2 p) {
@@ -54,6 +57,36 @@ vec3 eveLight() {
   vec3 l = m * m * inside * 24.0 / (1.0 + h * h);
   // Where many lamps meet it levels off, rather than burning out.
   return l / (1.0 + dot(l, vec3(0.045)));
+}
+`;
+
+/** What the hunt's city has more of: what the ground is laid with, dirt, and December's trees. */
+const GRIT_GLSL = /* glsl */ `
+float eveNear() { float d = length(vEve - cameraPosition) / 20.0; return 1.0 / (1.0 + d * d); }
+/** Crowns without leaves: only what would be twigs is left of them. */
+void eveBare(inout vec3 c) {
+  if (uGrit < 0.5 || vEve.y < ${(STREET_Y + 1.9).toFixed(1)} || vEve.y > ${(STREET_Y + 13).toFixed(1)} || c.g < c.r * 1.25 || c.b > c.g * 0.62) return;
+  vec3 p = vEve * 2.7;
+  float a = eveNoise(p.xy + p.z * 0.7) + 0.5 * eveNoise(p.zy * 2.1 + p.x) - 0.75;
+  float b = eveNoise(p.zy * 1.7 + 9.0 + p.x * 0.6) + 0.5 * eveNoise(p.xy * 3.4 + 4.0 + p.z) - 0.75;
+  float twig = min(abs(a), abs(b));
+  if (twig > 0.05) discard;
+  // As dark as everything painted is at night.
+  c = vec3(0.060, 0.046, 0.036) * mix(1.0, 0.12, uEvening);
+}
+/** Slabs on the pavements, grain and old repairs in the asphalt. Returns how much less it shines in the joints. */
+float eveLaid(inout vec3 c, float light) {
+  vec2 p = vEve.xz;
+  float near = eveNear();
+  c *= 1.0 + (eveHash(floor(p * 70.0)) - 0.5) * 0.5 * near;
+  c *= 0.82 + 0.36 * eveNoise(p * 1.9) * (0.6 + 0.8 * eveNoise(p * 7.3));
+  float slabs = smoothstep(0.12, 0.20, light * mix(1.0, 9.0, uEvening));
+  vec2 q = p / vec2(0.70, 0.35);
+  q.x += 0.5 * mod(floor(q.y), 2.0);
+  vec2 off = 0.5 - abs(fract(q) - 0.5), wide = fwidth(q) + vec2(0.012, 0.024);
+  float joint = max(1.0 - smoothstep(0.0, wide.x, off.x), 1.0 - smoothstep(0.0, wide.y, off.y)) * near * slabs;
+  c *= (1.0 - 0.55 * joint) * mix(1.0, 0.86 + 0.28 * eveHash(floor(q) + 3.0), slabs * min(1.0, near * 2.0));
+  return joint;
 }
 `;
 
@@ -105,12 +138,20 @@ const BODY: Record<Kind, string> = {
   if (max(cloth.r, cloth.b) > 3.0) { day = cloth * 0.05; night = cloth * 0.075; }
   outgoingLight = mix(day, night, uEvening);
 }`,
-  plain: 'outgoingLight *= mix(vec3(1.0), uShade + eveLight(), uEvening);',
+  plain: 'eveBare(outgoingLight);\noutgoingLight *= mix(vec3(1.0), uShade + eveLight(), uEvening);',
   open: /* glsl */ `
 vec3 eveUp = normalize(cross(dFdx(vEve), dFdy(vEve)));
 float eveFlat = step(0.92, abs(eveUp.y)) * step(vEve.y, ${(STREET_Y + 0.4).toFixed(2)});
 bool eveWater = eveFlat > 0.5 && outgoingLight.b > outgoingLight.r * 1.45 && vEve.y < ${(STREET_Y - 0.05).toFixed(2)};
 bool eveGrass = outgoingLight.g > outgoingLight.r * 1.18;
+float eveLit = dot(outgoingLight, vec3(0.333)), eveJoint = 0.0;
+if (uGrit > 0.5) {
+  eveBare(outgoingLight);
+  if (eveFlat > 0.5 && !eveWater) {
+    if (eveGrass) outgoingLight *= vec3(0.78, 0.62, 0.6) * (0.55 + 0.9 * eveNoise(vEve.xz * 23.0) * eveNear() + 0.45 * eveNoise(vEve.xz * 1.3));
+    else eveJoint = eveLaid(outgoingLight, eveLit);
+  }
+}
 outgoingLight *= mix(vec3(1.0), uShade + eveLight(), uEvening);
 if (eveWater) {
   outgoingLight = mix(outgoingLight, vec3(0.012, 0.016, 0.03), uEvening);
@@ -119,13 +160,19 @@ if (eveWater) {
   // Wet stone is darker, and shines most where the water stands.
   float pools = smoothstep(0.42, 0.68, eveNoise(vEve.xz * 0.23) * 0.65 + eveNoise(vEve.xz * 0.9) * 0.35);
   outgoingLight *= mix(1.0, mix(0.62, 0.38, pools), uWet);
-  eveGloss = mix(0.4, 0.92, pools) * uWet;
+  eveGloss = mix(0.4, 0.92, pools) * uWet * (1.0 - 0.6 * eveJoint);
 }`,
   facade: /* glsl */ `
 {
   vec4 sheet = texture2D(map, vMapUv);
   float glass = sheet.a;
   float shop = step(${(SHOP_ROW / ROWS).toFixed(5)}, vMapUv.y);
+  float up = vEve.y - ${STREET_Y.toFixed(1)}, along = vEve.x * 0.8 + vEve.z;
+  if (uGrit > 0.5) {
+    // Rain has run down the walls for a hundred years, and the street has splashed them from below.
+    float runs = eveNoise(vec2(along * 2.3, up * 0.16)) * 0.6 + eveNoise(vec2(along * 7.1, up * 0.4)) * 0.4;
+    outgoingLight *= (0.62 + 0.62 * runs) * mix(0.55, 1.0, smoothstep(0.0, 1.5, up)) * (1.0 + (eveNoise(vec2(along, up) * 19.0) - 0.5) * 0.4 * eveNear());
+  }
   vec3 wall = outgoingLight * mix(vec3(1.0), uShade + eveLight(), uEvening);
   // By day, and in a dark room, the glass shows the sky.
   vec3 dark = mix(vec3(0.05, 0.06, 0.075), uHorizon * 0.22 + eveLight() * 0.012, uEvening);
@@ -142,6 +189,8 @@ if (eveWater) {
   // A shop is brightest under its ceiling lamps and dimmer toward the floor.
   float down = fract(vMapUv.y * ${ROWS.toFixed(1)});
   vec3 glow = sheet.rgb * bulb * level * mix(1.0, 0.45 + down * 0.9, shop);
+  // Real shops are lit from above and unevenly, and the panes are not clean.
+  if (uGrit > 0.5) glow *= mix(0.9, 0.52, shop) * (0.72 + 0.5 * eveNoise(vec2(along * 0.9, up * 0.8 + 40.0))) * mix(1.0, 0.55 + 0.6 * down, shop);
   outgoingLight = mix(wall, mix(dark, glow + dark * 0.4, on), glass);
 }`,
 };
@@ -176,7 +225,7 @@ ${kind === 'figure' ? `#ifdef USE_SKINNING
   vRest = position;` : ''}
 }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LIGHT_GLSL}${kind === 'figure' ? LEVEL_GLSL : ''}`)
+      .replace('#include <common>', `#include <common>\n${LIGHT_GLSL}${kind === 'figure' ? LEVEL_GLSL : GRIT_GLSL}`)
       .replace('void main() {', 'void main() {\n  float eveGloss = 0.0;')
       .replace('#include <opaque_fragment>', `${BODY[kind]}\n#include <opaque_fragment>`)
       // How much it mirrors goes in the alpha: 1 is not at all, as everything else drawn leaves it.

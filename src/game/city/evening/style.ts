@@ -49,5 +49,13 @@ export const AIR = {
   shop: 0xffc27e,
 };
 
+/** The hunt's air: low cloud with the city's own light on it, colder and thicker. */
+export const GRIM = {
+  zenith: 0x0b0d13,
+  horizon: 0x2c2926,
+  shade: [0.92, 0.98, 1.18] as const,
+  fog: { near: 12, far: 360 },
+};
+
 /** How often a window upstairs is lit. */
 export const LIT_WINDOWS = 0.36;

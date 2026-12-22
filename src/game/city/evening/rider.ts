@@ -262,6 +262,6 @@ export class Rider {
     this.beacon.position.set(feet.x + dx * k, STREET_Y, feet.z + dz * k);
     const wide = d < 30 ? 0.9 : 0.9 + Math.min(2.2, (d - 30) * 0.012);
     this.beacon.scale.set(wide, d < 30 ? 6 + d : 46, wide);
-    this.beaconMaterial.color.setHex(state === 'carrying' ? 0x4de0ff : 0xffb040).multiplyScalar(0.24);
+    this.beaconMaterial.color.setHex(state === 'carrying' ? 0x4de0ff : 0xffb040).multiplyScalar(this.stand ? 0.11 : 0.24);
   }
 }

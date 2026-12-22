@@ -19,12 +19,12 @@ import { Rider } from './rider';
 import { EveningSounds } from './sounds';
 import { EveningPost } from './post';
 import { facadeSheet } from '../real/sheet';
-import { AIR } from './style';
+import { AIR, GRIM } from './style';
 
 export class Evening {
   /** The night sky's colours, for `Sky`. */
-  readonly night = { zenith: new Color(AIR.zenith), horizon: new Color(AIR.horizon) };
-  readonly fog = AIR.fog;
+  readonly night: { zenith: Color; horizon: Color };
+  readonly fog: { near: number; far: number };
   readonly lights: LightMap;
   /** The player seen from behind, his scooter and his errand. */
   rider: Rider | null = null;
@@ -32,7 +32,13 @@ export class Evening {
   private readonly post: EveningPost;
 
   /** Before anything in the open is built: its materials are patched as they are made. */
-  constructor(private readonly scene: Scene, tiles: Tiles, phone: boolean) {
+  constructor(private readonly scene: Scene, tiles: Tiles, phone: boolean, grim = false) {
+    // The hunt's city is rougher (`light.ts`), but on phones it is the evening's own.
+    const rough = grim && !phone, air = rough ? GRIM : AIR;
+    this.night = { zenith: new Color(air.zenith), horizon: new Color(air.horizon) };
+    this.fog = air.fog;
+    uniforms.uGrit.value = rough ? 1 : 0;
+    uniforms.uShade.value.fromArray(air.shade);
     this.lights = new LightMap(phone ? 512 : 1024);
     const sheet = facadeSheet(phone);
     setOpenPatch((m, layer) => lit(m, layer === 'ground' ? 'open' : layer === sheet ? 'facade' : 'plain'));
@@ -42,7 +48,7 @@ export class Evening {
       const [ax, az, bx, bz, nx, nz] = letters[i];
       return { x: (ax + bx) / 2 + nx * 3, z: (az + bz) / 2 + nz * 3, r: l.at === 'roof' ? 20 : 14, colour: Number.parseInt(l.glow.slice(1), 16), power: l.at === 'roof' ? 0.6 : 1 };
     }));
-    this.post = new EveningPost(phone);
+    this.post = new EveningPost(phone, rough);
   }
 
   /** The trams, and whatever else is painted and moves, in the same light. */

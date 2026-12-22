@@ -71,6 +71,23 @@ void main() {
   vec4 scene = texture2D(tScene, vUv);
   vec3 colour = scene.rgb;
   float gloss = 1.0 - scene.a;
+#ifdef GRIM
+  // Darker where things stand close: under the cars, along the walls, in the corners.
+  vec3 here = viewAt(vUv);
+  float deep = -here.z;
+  if (deep < 70.0) {
+    vec3 face = normalize(cross(dFdx(here), dFdy(here)));
+    float a = grain(gl_FragCoord.xy) * 6.2832, shut = 0.0;
+    for (int i = 0; i < 9; i++) {
+      float r = (float(i) + 0.6) / 9.0, w = a + float(i) * 2.399;
+      vec2 o = vec2(cos(w), sin(w)) * r * 0.75 * vec2(uProj[0][0], uProj[1][1]) * 0.5 / max(deep, 0.6);
+      vec3 d = viewAt(vUv + o) - here;
+      float l = length(d);
+      shut += max(0.0, dot(d, face) / (l + 1e-4) - 0.12) * smoothstep(1.5, 0.3, l);
+    }
+    colour *= 1.0 - min(0.72, shut / 9.0 * 1.9) * smoothstep(70.0, 40.0, deep);
+  }
+#endif
   if (gloss > 0.02) {
     vec3 at = viewAt(vUv);
     vec3 world = mat3(uCam) * at + uEye;
@@ -121,6 +138,12 @@ void main() {
   // The film: a soft shoulder, a touch more colour, darker corners.
   vec3 film = colour * (0.75 + colour * 0.35) / (1.0 + colour * 0.42 + 0.02);
   film = mix(vec3(dot(film, vec3(0.2126, 0.7152, 0.0722))), film, 1.16);
+#ifdef GRIM
+  // Shot at night on fast stock: less colour, a cold cast in the shadows, grain.
+  float grey = dot(film, vec3(0.2126, 0.7152, 0.0722));
+  film = mix(vec3(grey), film, 0.74) * mix(vec3(0.90, 1.0, 1.10), vec3(1.05, 1.0, 0.92), smoothstep(0.02, 0.45, grey));
+  film *= 1.0 + (hash(gl_FragCoord.xy * 0.71 + fract(uTime) * 91.0) - 0.5) * 0.16 * uStill;
+#endif
   vec2 c = vUv - 0.5;
   film *= 1.0 - dot(c, c) * 0.55;
   colour = mix(colour, film * 1.28, uEvening);
@@ -137,14 +160,14 @@ export class EveningPost {
   private readonly size = new Vector2();
 
   /** @param phone a phone's lighter version: fewer steps along the mirrored ray, a smaller glow. */
-  constructor(phone: boolean) {
+  constructor(phone: boolean, grim = false) {
     this.target = new WebGLRenderTarget(4, 4, {
       type: HalfFloatType, samples: phone ? 2 : 4, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
     });
     this.target.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
     this.material = new ShaderMaterial({
       name: 'evening',
-      defines: phone ? { STEPS: 14, GROW: '1.55', BLOOM: 5 } : { STEPS: 26, GROW: '1.275', BLOOM: 6 },
+      defines: phone ? { STEPS: 14, GROW: '1.55', BLOOM: 5 } : { STEPS: 26, GROW: '1.275', BLOOM: 6, ...(grim ? { GRIM: 1 } : {}) },
       vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: FRAGMENT,
       uniforms: {

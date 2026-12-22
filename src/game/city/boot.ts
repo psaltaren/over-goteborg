@@ -178,7 +178,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     console.warn('No Västlänken:', err);
     return null;
   });
-  const evening = kvall ? new (await import('./evening/evening')).Evening(scene, world.tiles, touchMode) : null;
+  const evening = kvall ? new (await import('./evening/evening')).Evening(scene, world.tiles, touchMode, jakt) : null;
   const sky = new Sky(evening?.night);
   scene.add(sky.mesh);
   await setProgress(0.1);

@@ -1,0 +1,77 @@
+// The hunt's own sounds, all made here: the blow, the body on the stone, the heart when someone is near, breath, steps
+// that are not one's own, and the phone.
+
+import { noiseBurst, Spatial, tone, type AudioOut } from '../../sfx';
+
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp';
+
+export class HuntSounds {
+  private readonly queue: Array<{ sound: Sound; at?: { x: number; y: number; z: number }; volume: number }> = [];
+  private beat = 0;
+  private breath = 0;
+  /** How near danger is, 0 to 1: the heart. */
+  fear = 0;
+  /** How spent the player is, 0 to 1: the breath. */
+  spent = 0;
+
+  play(sound: Sound, at?: { x: number; y: number; z: number }, volume = 1): void {
+    if (this.queue.length < 24) this.queue.push({ sound, at: at && { x: at.x, y: at.y, z: at.z }, volume });
+  }
+
+  update(out: AudioOut | null, dt: number): void {
+    if (!out) { this.queue.length = 0; return; }
+    for (const { sound, at, volume } of this.queue.splice(0)) {
+      let to: AudioNode = out.bus;
+      if (at) {
+        const s = new Spatial(out, sound === 'horn' || sound === 'siren' ? 9 : 4, 1.3, 120);
+        s.setPosition(at);
+        s.setLevel(1, 0.001);
+        window.setTimeout(() => s.dispose(), 2600);
+        to = s.input;
+      }
+      this.make(out, to, sound, volume);
+    }
+    // Two beats, and a rest that grows shorter the nearer it is.
+    this.beat -= dt;
+    if (this.fear > 0.05 && this.beat <= 0) {
+      this.beat = 1.05 - 0.6 * this.fear;
+      const v = 0.10 + 0.34 * this.fear;
+      tone(out, out.bus, 58, v, 0.13, { glideTo: 38 });
+      tone(out, out.bus, 50, v * 0.75, 0.15, { delay: 0.17, glideTo: 34 });
+    }
+    this.breath -= dt;
+    if (this.spent > 0.25 && this.breath <= 0) {
+      this.breath = 1.5 - 0.7 * this.spent;
+      noiseBurst(out, out.bus, { type: 'bandpass', frequency: 900, sweepTo: 1500, q: 1.4, volume: 0.03 * this.spent, attack: 0.18, decay: 0.24, color: 'pink' });
+      noiseBurst(out, out.bus, { type: 'bandpass', frequency: 1100, sweepTo: 520, q: 1.2, volume: 0.045 * this.spent, attack: 0.1, decay: 0.34, delay: 0.48, color: 'pink' });
+    }
+  }
+
+  private make(out: AudioOut, to: AudioNode, sound: Sound, v: number): void {
+    const burst = (frequency: number, volume: number, decay: number, more: Partial<Parameters<typeof noiseBurst>[2]> = {}) => noiseBurst(out, to, { frequency, volume: volume * v, decay, ...more });
+    const note = (f: number, volume: number, decay: number, more: Parameters<typeof tone>[5] = {}) => tone(out, to, f, volume * v, decay, more);
+    switch (sound) {
+      case 'hit':
+        note(82, 0.9, 0.28, { glideTo: 34 });
+        burst(420, 0.8, 0.16, { type: 'lowpass', color: 'brown' });
+        // Something gives.
+        burst(2400, 0.28, 0.025, { q: 3 }); burst(1700, 0.22, 0.03, { q: 4, delay: 0.035 }); burst(3100, 0.14, 0.02, { q: 5, delay: 0.06 });
+        break;
+      case 'crash':
+        burst(900, 0.6, 0.3, { type: 'lowpass', sweepTo: 200, color: 'brown' }); note(180, 0.25, 0.3, { type: 'triangle', glideTo: 90 }); note(410, 0.12, 0.4, { type: 'triangle' });
+        break;
+      case 'glass': for (let i = 0; i < 7; i++) note(2600 + Math.random() * 3800, 0.05, 0.12 + Math.random() * 0.2, { delay: Math.random() * 0.22 }); break;
+      case 'fall': note(70, 0.55, 0.16, { glideTo: 40 }); burst(260, 0.5, 0.13, { type: 'lowpass', color: 'brown' }); burst(1500, 0.06, 0.1, { color: 'pink' }); break;
+      case 'splat': burst(1900, 0.10, 0.07, { sweepTo: 500, q: 0.8 }); burst(700, 0.14, 0.09, { sweepTo: 240, q: 2, delay: 0.02 }); break;
+      case 'whoosh': burst(500, 0.14, 0.14, { sweepTo: 1500, q: 1.4, attack: 0.05, color: 'pink' }); break;
+      case 'punch': note(120, 0.6, 0.1, { glideTo: 55 }); burst(1300, 0.28, 0.05, { q: 1 }); break;
+      case 'gasp': burst(900, 0.12, 0.3, { sweepTo: 2100, q: 1.6, attack: 0.12, color: 'pink' }); break;
+      case 'phone': for (const d of [0, 0.22]) { note(168, 0.10, 0.13, { type: 'square', delay: d }); note(336, 0.03, 0.12, { delay: d }); } note(1318, 0.045, 0.25, { delay: 0.45 }); note(1760, 0.04, 0.4, { delay: 0.57 }); break;
+      case 'send': note(880, 0.05, 0.1); note(1174, 0.05, 0.2, { delay: 0.08 }); break;
+      case 'sting': note(55, 0.35, 2.4, { type: 'sawtooth', attack: 0.3 }); note(58.3, 0.3, 2.4, { type: 'sawtooth', attack: 0.3 }); note(233, 0.05, 2.0, { type: 'triangle', attack: 0.5, glideTo: 220 }); break;
+      case 'horn': note(392, 0.22, 0.55, { type: 'sawtooth', attack: 0.02 }); note(494, 0.18, 0.55, { type: 'sawtooth', attack: 0.02 }); break;
+      case 'siren': note(440, 0.16, 0.9, { type: 'triangle', attack: 0.1, glideTo: 780 }); note(780, 0.16, 0.9, { type: 'triangle', attack: 0.1, delay: 0.95, glideTo: 440 }); break;
+      case 'step': note(88, 0.16, 0.05, { glideTo: 52 }); burst(2100, 0.07, 0.05, { q: 0.7, color: 'pink' }); break;
+    }
+  }
+}

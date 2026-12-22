@@ -1,0 +1,128 @@
+// What the hunt shows over the picture: the warning it opens with, how hurt and how afraid the player is, the phone,
+// the errand, the stars, and the choice at the end.
+
+import './hunt.css';
+import { text } from '../../i18n/text';
+
+const BLOOD_KEY = 'over-goteborg:jakt-blod';
+
+export class Panel {
+  private readonly root = document.createElement('div');
+  private readonly phone: HTMLElement;
+  private readonly goal: HTMLElement;
+  private readonly stars: HTMLElement;
+  private readonly eye: HTMLElement;
+  private readonly card: HTMLElement;
+  private phoneTimer = 0;
+  private shownStars = '';
+  blood = true;
+
+  constructor(parent: HTMLElement) {
+    try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
+    this.root.className = 'hunt';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-goal" hidden></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    parent.append(this.root);
+    const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
+    [this.phone, this.goal, this.stars, this.eye, this.card] = ['phone', 'goal', 'stars', 'eye', 'card'].map(at);
+  }
+
+  /** How hurt and how afraid, 0 to 1 each. */
+  feel(hurt: number, fear: number): void {
+    this.root.style.setProperty('--hurt', hurt.toFixed(2));
+    this.root.style.setProperty('--fear', fear.toFixed(2));
+  }
+
+  /** The warning before it starts, with the blood to turn off. */
+  warn(then: (blood: boolean) => void): void {
+    const box = this.open(text.jakt.title, text.jakt.warning);
+    const label = document.createElement('label'), input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = this.blood;
+    label.append(input, text.jakt.blood);
+    box.append(label);
+    this.button(box, text.jakt.start, () => {
+      this.blood = input.checked;
+      try { localStorage.setItem(BLOOD_KEY, this.blood ? 'on' : 'off'); } catch { /* This time only. */ }
+      then(this.blood);
+    });
+  }
+
+  /** A choice: the text, and what can be done; gives the number of the one chosen. */
+  choose(title: string, body: string, options: string[]): Promise<number> {
+    return new Promise((done) => {
+      const box = this.open(title, body);
+      options.forEach((o, i) => this.button(box, o, () => done(i)));
+    });
+  }
+
+  private open(title: string, body: string): HTMLElement {
+    const box = this.card.firstElementChild as HTMLElement;
+    box.replaceChildren();
+    const h = document.createElement('h2');
+    h.textContent = title;
+    box.append(h);
+    for (const line of body.split('\n')) { const p = document.createElement('p'); p.textContent = line; box.append(p); }
+    this.card.setAttribute('aria-label', title);
+    this.card.hidden = false;
+    return box;
+  }
+
+  private button(box: HTMLElement, label: string, then: () => void): void {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', (e) => { e.stopPropagation(); this.card.hidden = true; then(); });
+    box.append(b);
+    if (box.querySelectorAll('button').length === 1) b.focus();
+  }
+
+  get asking(): boolean { return !this.card.hidden; }
+
+  message(from: string, body: string, clock: string, seconds = 7, mira = false): void {
+    this.phone.querySelector('span')!.textContent = from;
+    this.phone.querySelector('time')!.textContent = clock;
+    this.phone.querySelector('p')!.textContent = body;
+    this.phone.classList.toggle('is-mira', mira);
+    this.phone.classList.add('is-on');
+    window.clearTimeout(this.phoneTimer);
+    this.phoneTimer = window.setTimeout(() => this.phone.classList.remove('is-on'), seconds * 1000);
+  }
+
+  setGoal(goal: string): void {
+    this.goal.hidden = !goal;
+    if (this.goal.textContent !== goal) this.goal.textContent = goal;
+  }
+
+  /** Whether one is hidden, or seen; null shows nothing. */
+  setEye(state: 'hidden' | 'seen' | null): void {
+    this.eye.hidden = !state;
+    if (!state) return;
+    this.eye.classList.toggle('is-seen', state === 'seen');
+    const label = text.jakt[state];
+    if (this.eye.textContent !== label) this.eye.textContent = label;
+  }
+
+  setStars(n: number, cooling: boolean): void {
+    const key = `${n}${cooling}`;
+    if (key === this.shownStars) return;
+    this.shownStars = key;
+    this.stars.hidden = n === 0;
+    this.stars.classList.toggle('is-cooling', cooling);
+    this.stars.setAttribute('aria-label', text.jakt.stars.replace('{n}', String(n)));
+    this.stars.innerHTML = [1, 2, 3].map((i) => `<span class="${i <= n ? 'is-on' : ''}">★</span>`).join('');
+  }
+
+  /** The buttons a phone needs that the game has none for. */
+  buttons(list: Array<{ label: string; press(): boolean | void }>): void {
+    const row = document.createElement('div');
+    row.className = 'hunt-buttons';
+    for (const { label, press } of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); const on = press(); if (on !== undefined) b.classList.toggle('is-on', on); });
+      row.append(b);
+    }
+    this.root.append(row);
+  }
+}

@@ -305,5 +305,82 @@
     "delivered": "There in {time}. Best time: {best}.",
     "late": "Too late. They have gone home. Fetch a new parcel at Centralstationen.",
     "rung": "The tram rang and the parcel flew onto the tracks. Fetch a new one at Centralstationen."
+  },
+  "jakt": {
+    "title": "The last delivery",
+    "warning": "A made-up story on real streets. It has blood, people being run over, and someone hunting you.\nBest with headphones. Walk with WASD, run with Shift, sneak with C, punch with Q and take vehicles with E.",
+    "warningTouch": "A made-up story on real streets. It has blood, people being run over, and someone hunting you.\nBest with headphones.",
+    "blood": "Show blood",
+    "start": "Begin",
+    "again": "Play again from the start",
+    "walkOn": "Stay in the city",
+    "retry": "Try again",
+    "help": "C sneak · Q punch · E vehicle",
+    "sneak": "Sneak",
+    "punch": "Punch",
+    "hidden": "Hidden",
+    "seen": "You are seen",
+    "stars": "Wanted: {n} of 3",
+    "on": "E · Take the e-scooter",
+    "off": "E · Step off",
+    "car": "E · Take the car",
+    "carOff": "E · Get out",
+    "vaxeln": "Dispatch",
+    "mira": "Unknown number",
+    "goalFetch": "Fetch the parcel at Centralstationen · {m} m",
+    "goalGo": "Leave the parcel at Domkyrkan · {m} m",
+    "goalHide": "Hide. Break the line of sight and keep to the dark",
+    "goalLabel": "Read the label at Domkyrkan's door · {m} m",
+    "goalFree": "The city is yours",
+    "msg": {
+      "start": "Evening, Elias. One more delivery and you're done. The parcel is by the entrance.",
+      "picked": "Good. Domkyrkan, the big door. No signature needed. Don't look at the label.",
+      "follow": "Someone in a yellow raincoat has been behind you since the square. Don't turn round.",
+      "chase": "HIDE. That person killed Mira.",
+      "lost": "Well done. Stay there until the coat has gone. You breathe too loudly, by the way.",
+      "trail": "The blood on the ground isn't yours. Don't follow it.",
+      "tracks": "Mind the tracks at Brunnsparken. That is where it ended for Mira.",
+      "name": "It's calling your name. It always does.",
+      "cold": "Your hands are cold. Switch hands on the parcel. There. Better.",
+      "near": "You can see the tower now. Hurry. You are expected.",
+      "door": "You're there. Now you may read the label.",
+      "open": "Open it, Elias. You want to know, after all.",
+      "dead": "Up you get. That was unnecessary.",
+      "stars": "Now the police are looking for you too. Stay out of sight until they tire.",
+      "miraHint": "drop the parcel. it sees through it",
+      "lose": "Pity. You were nearly there. We'll send someone else."
+    },
+    "shout": [
+      "Elias! Wait!",
+      "Elias! Drop it!",
+      "Stop, Elias! Please!"
+    ],
+    "grab": "Someone gets hold of your arm. “Drop the parcel!” You tear yourself loose.",
+    "bench": "You wake up on a bench. The parcel is still beside you, untouched. Someone has wiped the blood off your face.",
+    "wake": "You wake up on the pavement. Someone has pulled you out of the way.",
+    "wakeFar": "You come round. Everything hurts.",
+    "arrested": "The police take your name and let you go at the next corner. They never ask about the parcel.",
+    "struck": "It doesn't hit back.",
+    "labelTitle": "The label",
+    "labelText": "To: Elias.\nFrom: Elias.\nBehind you someone in a yellow raincoat stops, just where the light ends. “I carried the last one,” says Mira. “I never opened it. That's why I'm alive.”\nThe phone buzzes: Open it.",
+    "leave": "Put the parcel by the door and walk away",
+    "openIt": "Open the parcel",
+    "throw": "Go with Mira and throw it in the canal",
+    "ends": [
+      {
+        "title": "Delivered",
+        "text": "You put the parcel by the door. The phone goes quiet for the first time all evening.\nThe next morning there is another bike outside Centralstationen. Another phone chimes: “Evening. One more delivery and you're done.”"
+      },
+      {
+        "title": "Dispatch",
+        "text": "In the parcel lies a phone. It rings. You answer, and hear your own voice.\n“Evening,” it says kindly. “One more delivery and you're done.”"
+      },
+      {
+        "title": "The canal",
+        "text": "You walk down to the water together. The parcel rings all the way down.\nWhen it stops, Mira lowers the hood. “Elias,” she says. “It will find a new one tomorrow. We have to get there first.”"
+      }
+    ],
+    "loseTitle": "Undelivered",
+    "loseText": "Dispatch writes one last time: “Pity. You were nearly there. We'll send someone else.”"
   }
 }

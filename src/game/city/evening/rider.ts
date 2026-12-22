@@ -62,7 +62,19 @@ function beaconGeometry(): BufferGeometry {
   return g;
 }
 
+/** Someone else drawing the player, and steering the errand (`hunt/hunt.ts`): told each frame how the figure stands. */
+export interface Stand {
+  draw(dt: number, at: { x: number; y: number; z: number; yaw: number; speed: number; riding: boolean; visible: boolean }): void;
+  /** Where to go, and the light over it; null for nowhere. */
+  readonly target: Pt | null;
+  readonly status: string;
+  /** The camera is theirs while this is true. */
+  readonly camera: boolean;
+}
+
 export class Rider {
+  /** Set by the hunt: then the figure, the errand and the target are its. */
+  stand: Stand | null = null;
   /** Seen from behind now; not aboard a tram, nor under the street. */
   behind = false;
   scooter: Scooter | null = null;
@@ -77,7 +89,7 @@ export class Rider {
   private readonly beacon: Mesh;
   private readonly beaconMaterial = new MeshBasicMaterial({ vertexColors: true, color: 0xffc04d, transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false, side: DoubleSide, forceSinglePass: true, fog: false });
   private distance = CAMERA.back;
-  private facing: number;
+  facing: number;
   private gait = 0;
   private near = -1;
   private readonly was = new Vector3();
@@ -120,7 +132,7 @@ export class Rider {
     this.player.teleport(new Vector3(spot.x, spot.y + 0.05, spot.z), spot.yaw);
   }
 
-  private stepOff(): void {
+  stepOff(): void {
     if (!this.scooter) return;
     this.player.wheels = null;
     this.scooter = null;
@@ -129,6 +141,7 @@ export class Rider {
 
   /** A tram rang at the player. */
   rang(): void {
+    if (this.stand) return;
     this.tell(this.delivery.rang());
     if (this.scooter) this.scooter.speed = 0;
   }
@@ -144,6 +157,7 @@ export class Rider {
 
   /** What the status bar says under the place's name. */
   get status(): string {
+    if (this.stand) return this.stand.status;
     const { target, state, left } = this.delivery;
     if (!target) return '';
     const meters = String(Math.round(Math.hypot(target[0] - this.player.feet.x, target[1] - this.player.feet.z) / 5) * 5);
@@ -188,13 +202,18 @@ export class Rider {
     });
     this.scooters.instanceMatrix.needsUpdate = true;
     this.hud.setBehind(third);
-    if (third) this.follow(dt, player.camera);
-    this.body.visible = third && this.distance > CAMERA.hide;
+    if (third && !this.stand?.camera) this.follow(dt, player.camera);
+    this.body.visible = !this.stand && third && this.distance > CAMERA.hide;
     this.scooters.visible = third;
     if (this.body.visible) {
       // A figure faces +z at yaw 0, the player -z.
       drawFigure(this.body, 0, { x: feet.x, y: feet.y + (this.scooter ? DECK : 0), z: feet.z, yaw: this.facing + Math.PI, walking, running: player.running && walking, arm: this.scooter ? 'pray' : undefined, look: 0, scale: 1 }, this.gait);
       this.body.instanceMatrix.needsUpdate = true;
+    }
+    if (this.stand) {
+      this.stand.draw(dt, { x: feet.x, y: feet.y + (this.scooter ? DECK : 0), z: feet.z, yaw: this.facing + Math.PI, speed: dt > 0 && walking ? walked / dt : 0, riding: this.scooter !== null, visible: third && (this.stand.camera || this.distance > CAMERA.hide) });
+      this.showTarget(third);
+      return;
     }
     // The clock runs on aboard a tram, a fair way to go; under the street nothing is met.
     const met = feet.y > STREET_Y - 3 ? feet : { x: Infinity, z: Infinity };
@@ -203,7 +222,7 @@ export class Rider {
   }
 
   /** The height of the ground at a place (the street's, if nothing is built there). */
-  private groundAt(x: number, z: number): number {
+  groundAt(x: number, z: number): number {
     const ray = new this.physics.R.Ray({ x, y: STREET_Y + 1.8, z }, { x: 0, y: -1, z: 0 });
     const hit = this.physics.world.castRay(ray, 3, true, undefined, undefined, this.player.collider);
     return hit ? STREET_Y + 1.8 - hit.timeOfImpact : STREET_Y;
@@ -226,7 +245,7 @@ export class Rider {
   }
 
   private showTarget(third: boolean): void {
-    const { target, state } = this.delivery;
+    const target = this.stand ? this.stand.target : this.delivery.target, { state } = this.delivery;
     this.beacon.visible = third && target !== null;
     if (!target) return;
     const { feet } = this.player;

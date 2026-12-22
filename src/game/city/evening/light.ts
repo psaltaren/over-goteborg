@@ -30,7 +30,7 @@ export const uniforms = {
   uTime: { value: 0 },
 };
 
-const HEAD = /* glsl */ `
+export const LIGHT_GLSL = /* glsl */ `
 uniform float uEvening;
 uniform float uWet;
 uniform sampler2D uLightMap;
@@ -57,10 +57,52 @@ vec3 eveLight() {
 }
 `;
 
-/** What each kind of surface does with the light: a plain one, the open ground and what stands on it, or the facades. */
-export type Kind = 'plain' | 'open' | 'facade';
+/** How strong the lamps' light is a little way off, for telling which way it comes from. */
+const LEVEL_GLSL = /* glsl */ `
+varying vec3 vEveN;
+varying vec3 vRest;
+uniform float uBlood;
+float eveLevel(vec2 off) {
+  vec3 m = texture2D(uLightMap, clamp((vEve.xz + off - uLightAt.xy) * uLightAt.z, 0.0, 1.0)).rgb;
+  return dot(m, vec3(0.333));
+}
+`;
+
+/** What each kind of surface does with the light: a plain one, the open ground and what stands on it, the facades, or a
+ * modelled person (`hunt/person.ts`), who is not baked and is shaded here. */
+export type Kind = 'plain' | 'open' | 'facade' | 'figure';
+
+/** The brightness everything painted keeps at night, before the lamps (as `rider.ts` has it for its figure). */
+const NIGHT = 0.075;
 
 const BODY: Record<Kind, string> = {
+  figure: /* glsl */ `
+{
+  vec3 n = normalize(vEveN) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 eye = normalize(cameraPosition - vEve);
+  vec3 cloth = outgoingLight;
+  // Blood soaks in from a wound at the head and the side, and in spots round about.
+  float soak = eveNoise(vRest.xy * 9.0 + vRest.z * 5.0) * 0.6 + eveNoise(vRest.xy * 31.0 + vRest.z * 17.0) * 0.4;
+  float hurt = max(1.0 - distance(vRest, vec3(0.07, 1.62, 0.08)) * 5.0, 1.0 - distance(vRest * vec3(1.0, 0.75, 1.0), vec3(0.14, 0.84, 0.1)) * 2.6);
+  float blood = smoothstep(0.0, 0.10, uBlood * (0.34 + max(hurt, 0.0) * 0.75) - soak * 0.62) * step(0.001, uBlood);
+  cloth = mix(cloth, vec3(0.095, 0.003, 0.003), blood * (0.70 + 0.25 * soak));
+  float up = 0.62 + 0.38 * n.y;
+  vec3 day = cloth * (vec3(0.50, 0.54, 0.60) * up + vec3(0.62, 0.58, 0.50) * max(0.0, dot(n, normalize(vec3(0.45, 0.75, -0.35)))));
+  // Where the lamps are is read off the map of their light: up its slope, and overhead.
+  vec3 here = eveLight();
+  vec2 slope = vec2(eveLevel(vec2(2.5, 0.0)) - eveLevel(vec2(-2.5, 0.0)), eveLevel(vec2(0.0, 2.5)) - eveLevel(vec2(0.0, -2.5)));
+  float steep = length(slope);
+  vec3 lamp = normalize(vec3(slope / max(steep, 0.02) * min(1.0, steep * 6.0) * 1.3, 0.85).xzy);
+  float facing = dot(n, lamp);
+  float lampOn = 0.22 + 1.05 * max(0.0, facing * 0.8 + 0.2);
+  vec3 night = cloth * ${NIGHT} * (uShade * up * 2.1 + here * lampOn * 1.25);
+  // Wet cloth, skin and blood catch the light behind them along the edge, and a highlight from the lamp.
+  float edge = pow(1.0 - max(0.0, dot(n, eye)), 3.5);
+  float shine = pow(max(0.0, dot(n, normalize(lamp + eye))), mix(14.0, 60.0, blood));
+  night += (here * 0.030 * (0.25 + 0.75 * max(0.0, dot(lamp, -eye) * 0.5 + 0.5)) + uHorizon * 0.42) * edge * (0.35 + 0.65 * uWet);
+  night += here * shine * (0.008 * uWet + blood * 0.03);
+  outgoingLight = mix(day, night, uEvening);
+}`,
   plain: 'outgoingLight *= mix(vec3(1.0), uShade + eveLight(), uEvening);',
   open: /* glsl */ `
 vec3 eveUp = normalize(cross(dFdx(vEve), dFdy(vEve)));
@@ -114,7 +156,7 @@ export function lit<T extends Material>(material: T, kind: Kind): T {
     before(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vEve;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEve;${kind === 'figure' ? '\nvarying vec3 vEveN;\nvarying vec3 vRest;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 {
   vec4 eve = vec4(transformed, 1.0);
@@ -122,9 +164,10 @@ export function lit<T extends Material>(material: T, kind: Kind): T {
   eve = instanceMatrix * eve;
 #endif
   vEve = (modelMatrix * eve).xyz;
+${kind === 'figure' ? '  vEveN = mat3(modelMatrix) * objectNormal;\n  vRest = position;' : ''}
 }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${HEAD}`)
+      .replace('#include <common>', `#include <common>\n${LIGHT_GLSL}${kind === 'figure' ? LEVEL_GLSL : ''}`)
       .replace('void main() {', 'void main() {\n  float eveGloss = 0.0;')
       .replace('#include <opaque_fragment>', `${BODY[kind]}\n#include <opaque_fragment>`)
       // How much it mirrors goes in the alpha: 1 is not at all, as everything else drawn leaves it.
@@ -169,6 +212,16 @@ export class LightMap {
     let n = 0;
     for (const s of this.sets) n += s.length;
     return n;
+  }
+
+  /** How lit a place is, as the eye takes it: 0 in the dark, 1 under a street lamp. */
+  levelAt(x: number, z: number): number {
+    let sum = 0;
+    for (const set of this.sets) for (const l of set) {
+      const d = Math.hypot(l.x - x, l.z - z) / l.r;
+      if (d < 1) sum += l.power * (1 - d) ** 1.25;
+    }
+    return Math.min(1, sum);
   }
 
   /** A soft disc of one colour, kept: there are only a handful. */

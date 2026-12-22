@@ -1,0 +1,114 @@
+// Someone in the city besides the player: a figure that finds its way, can be run over, bleeds, lies there, and may get
+// up again.
+
+import { Vector3, type Group } from 'three';
+import type { Marks, Follower } from './marks';
+import type { Ground } from './nav';
+import type { Person } from './person';
+import { Ragdoll, type Surroundings } from './ragdoll';
+import type { Blow } from './body';
+import type { HuntSounds } from './sounds';
+import { Walker } from './walker';
+
+export interface Around { height(x: number, z: number): number; boxes(): Surroundings['boxes'] }
+
+export class Actor {
+  readonly walker: Walker;
+  doll: Ragdoll | null = null;
+  /** Seconds left on the ground once lying still; Infinity stays there. */
+  lies = 6;
+  wounded = false;
+  y: number;
+  private readonly shade: Follower;
+  private drip = 0;
+  private pooled = false;
+  private steps = 0;
+
+  constructor(group: Group, readonly person: Person, private readonly ground: Ground, private readonly marks: Marks, private readonly sounds: HuntSounds, private readonly around: Around, x: number, z: number, shy = 0) {
+    this.walker = new Walker(ground, x, z, shy);
+    this.y = around.height(x, z);
+    this.shade = marks.follow('shade');
+    group.add(person.root);
+    this.place(x, z);
+  }
+
+  place(x: number, z: number): void {
+    this.walker.place(x, z);
+    this.doll = null;
+    this.person.free();
+    this.y = this.around.height(this.walker.x, this.walker.z);
+    this.person.root.position.set(this.walker.x, this.y, this.walker.z);
+  }
+
+  strike(b: Blow, lies = 6): void {
+    const { marks, person, walker } = this;
+    if (this.doll) return;
+    this.lies = lies;
+    this.pooled = false;
+    this.wounded = true;
+    person.root.updateWorldMatrix(true, true);
+    this.doll = new Ragdoll(person, b, b.low);
+    const fast = Math.hypot(b.x, b.z) || 1, way = { x: b.x / fast, z: b.z / fast }, much = Math.min(1, b.damage / 90);
+    marks.spray(walker.x, this.y + 1.1, walker.z, way, Math.round(20 + 70 * much), 1.5 + fast * 0.3);
+    marks.lay('splash', walker.x + way.x * 0.4, this.y + 0.4, walker.z + way.z * 0.4, 0.25 + 0.3 * much);
+    if (marks.bloody) person.blood.value = Math.min(0.72, person.blood.value + 0.2 + 0.3 * much);
+    this.sounds.play('hit', { x: walker.x, y: this.y + 1, z: walker.z });
+  }
+
+  /** After the walker has moved (or while it lies there). `far` ones are not posed. */
+  update(dt: number, visible: boolean): void {
+    const { person, walker, marks } = this;
+    person.root.visible = visible;
+    if (this.doll) {
+      const d = this.doll, hips = d.middleOfHips, ground = this.around.height(hips.x, hips.z);
+      d.update(dt, { ground, open: (x, z) => this.ground.open(x, z), boxes: this.around.boxes() });
+      const h = d.middleOfHips, slid = Math.hypot(h.x - hips.x, h.z - hips.z);
+      this.drip += slid;
+      if (h.y < ground + 0.3 && this.drip > 0.5) { this.drip = 0; marks.lay('smear', h.x, ground + 0.3, h.z, 0.2 + Math.random() * 0.1, Math.atan2(h.x - hips.x, h.z - hips.z), 0.4); }
+      if (d.age > 1 && d.speed < 1.2) {
+        if (!this.pooled) { this.pooled = true; marks.lay('pool', d.points[4].x, ground + 0.3, d.points[4].z, this.lies === Infinity ? 0.7 : 0.35); this.sounds.play('fall', h); }
+        this.lies -= dt;
+      }
+      this.shade.set(h.x, ground, h.z, 0.7, 0.7, 0, visible ? 0.5 : 0);
+      if (this.lies <= 0 && (d.speed < 1 || d.age > 12)) {
+        this.doll = null;
+        person.rise(1.4, () => {
+          walker.place(h.x, h.z);
+          this.y = this.around.height(walker.x, walker.z);
+          person.root.position.set(walker.x, this.y, walker.z);
+          person.root.rotation.y = walker.yaw;
+        });
+        this.getting = 1.2;
+      }
+      return;
+    }
+    this.getting = Math.max(0, this.getting - dt);
+    const y = this.around.height(walker.x, walker.z);
+    this.y += (y - this.y) * (1 - Math.exp(-dt * 14));
+    person.root.position.set(walker.x, this.y, walker.z);
+    person.root.rotation.y = walker.yaw;
+    this.shade.set(walker.x, this.y, walker.z, 0.42, 0.42, 0, visible ? 0.6 : 0);
+    if (visible) person.update(dt, walker.speed);
+    this.steps += walker.speed * dt;
+    if (this.steps > (walker.speed > 4 ? 1.5 : 0.75)) {
+      this.steps = 0;
+      if (walker.speed > 2.5) this.sounds.play('step', { x: walker.x, y: this.y, z: walker.z }, walker.speed > 4 ? 1.5 : 0.8);
+    }
+    if (!this.wounded) return;
+    this.drip += walker.speed * dt;
+    if (this.drip > 2.6) {
+      this.drip = 0;
+      marks.lay('splash', walker.x + (Math.random() - 0.5) * 0.4, this.y + 0.3, walker.z + (Math.random() - 0.5) * 0.4, 0.05 + Math.random() * 0.09);
+    }
+  }
+  private getting = 0;
+  /** Down, or not yet on their feet. */
+  get helpless(): boolean { return this.doll !== null || this.getting > 0; }
+
+  distance(p: Vector3): number {
+    const at = this.doll ? this.doll.middleOfHips : this.person.root.position;
+    return Math.hypot(at.x - p.x, at.z - p.z);
+  }
+
+  remove(): void { this.shade.remove(); this.person.dispose(); }
+}

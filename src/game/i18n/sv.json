@@ -1010,5 +1010,82 @@
     "delivered": "Framme på {time}. Bästa tid: {best}.",
     "late": "För sent. Mottagaren har gått hem. Hämta ett nytt paket vid Centralstationen.",
     "rung": "Spårvagnen plingade och paketet for i spåret. Hämta ett nytt vid Centralstationen."
+  },
+  "jakt": {
+    "title": "Sista leveransen",
+    "warning": "En påhittad berättelse på riktiga gator. Den innehåller blod, påkörningar och någon som jagar dig.\nBäst med hörlurar. Gå med WASD, spring med Skift, smyg med C, slå med Q och ta fordon med E.",
+    "warningTouch": "En påhittad berättelse på riktiga gator. Den innehåller blod, påkörningar och någon som jagar dig.\nBäst med hörlurar.",
+    "blood": "Visa blod",
+    "start": "Börja",
+    "again": "Spela igen från början",
+    "walkOn": "Stanna kvar i staden",
+    "retry": "Försök igen",
+    "help": "C smyg · Q slå · E fordon",
+    "sneak": "Smyg",
+    "punch": "Slå",
+    "hidden": "Dold",
+    "seen": "Du syns",
+    "stars": "Efterlyst: {n} av 3",
+    "on": "E · Ta elsparkcykeln",
+    "off": "E · Kliv av",
+    "car": "E · Ta bilen",
+    "carOff": "E · Kliv ur",
+    "vaxeln": "Växeln",
+    "mira": "Okänt nummer",
+    "goalFetch": "Hämta paketet vid Centralstationen · {m} m",
+    "goalGo": "Lämna paketet vid Domkyrkan · {m} m",
+    "goalHide": "Göm dig. Bryt siktlinjen och håll dig i mörkret",
+    "goalLabel": "Läs etiketten vid Domkyrkans port · {m} m",
+    "goalFree": "Staden är din",
+    "msg": {
+      "start": "Kväll, Elias. Ett bud till, sedan är du klar. Paketet står vid entrén.",
+      "picked": "Bra. Domkyrkan, stora porten. Ingen signatur behövs. Titta inte på etiketten.",
+      "follow": "Någon i gul regnjacka har gått efter dig sedan torget. Vänd dig inte om.",
+      "chase": "GÖM DIG. Den personen dödade Mira.",
+      "lost": "Duktigt. Stå kvar tills jackan har gått. Du andas för högt, förresten.",
+      "trail": "Blodet på marken är inte ditt. Följ det inte.",
+      "tracks": "Akta spåren vid Brunnsparken. Det var där det tog slut för Mira.",
+      "name": "Den ropar ditt namn. Det gör den alltid.",
+      "cold": "Du fryser om händerna. Byt hand på paketet. Så. Bättre.",
+      "near": "Du ser tornet nu. Skynda dig. Du är väntad.",
+      "door": "Framme. Nu får du läsa etiketten.",
+      "open": "Öppna det, Elias. Du vill ju veta.",
+      "dead": "Upp med dig. Det där var onödigt.",
+      "stars": "Nu letar polisen också efter dig. Håll dig undan tills de tröttnar.",
+      "miraHint": "släpp paketet. den ser genom det",
+      "lose": "Synd. Du var nästan framme. Vi skickar någon annan."
+    },
+    "shout": [
+      "Elias! Vänta!",
+      "Elias! Släpp det!",
+      "Stanna, Elias! Snälla!"
+    ],
+    "grab": "Någon får tag i din arm. ”Släpp paketet!” Du sliter dig loss.",
+    "bench": "Du vaknar på en bänk. Paketet står kvar bredvid dig, orört. Någon har torkat blodet ur ditt ansikte.",
+    "wake": "Du vaknar på trottoaren. Någon har dragit dig ur vägen.",
+    "wakeFar": "Du kommer till dig. Allt gör ont.",
+    "arrested": "Polisen tar ditt namn och släpper dig vid nästa hörn. Paketet frågar de aldrig om.",
+    "struck": "Den slår inte tillbaka.",
+    "labelTitle": "Etiketten",
+    "labelText": "Mottagare: Elias.\nAvsändare: Elias.\nBakom dig stannar någon i gul regnjacka, just där ljuset tar slut. ”Jag bar det förra”, säger Mira. ”Jag öppnade det aldrig. Därför lever jag.”\nTelefonen vibrerar: Öppna det.",
+    "leave": "Ställ paketet vid porten och gå",
+    "openIt": "Öppna paketet",
+    "throw": "Gå med Mira och kasta det i kanalen",
+    "ends": [
+      {
+        "title": "Levererat",
+        "text": "Du ställer paketet vid porten. Telefonen tystnar för första gången på hela kvällen.\nNästa morgon står det en annan cykel utanför Centralstationen. En annan telefon plingar: ”Kväll. Ett bud till, sedan är du klar.”"
+      },
+      {
+        "title": "Växeln",
+        "text": "I paketet ligger en telefon. Den ringer. Du svarar, och hör din egen röst.\n”Kväll”, säger den vänligt. ”Ett bud till, sedan är du klar.”"
+      },
+      {
+        "title": "Kanalen",
+        "text": "Ni går ner till vattnet tillsammans. Paketet ringer hela vägen ner.\nNär det slutar fäller Mira ner huvan. ”Elias”, säger hon. ”Den hittar en ny i morgon. Vi måste hinna före.”"
+      }
+    ],
+    "loseTitle": "Uteblivet bud",
+    "loseText": "Växeln skriver en sista gång: ”Synd. Du var nästan framme. Vi skickar någon annan.”"
   }
 }

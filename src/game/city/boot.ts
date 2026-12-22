@@ -156,7 +156,9 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   scene.add(hemisphere);
 
   // `?kvall`: the rainy evening look (`evening/`), on an evening of its own; `?kvall=auto` on the real clock and weather.
-  const kvall = params.has('kvall');
+  // `?jakt`: the hunt (`hunt/`), which plays out on that evening.
+  const jakt = params.has('jakt');
+  const kvall = params.has('kvall') || jakt;
   const staged = kvall && params.get('kvall') !== 'auto';
   let time = startClock(params, debug);
   if (staged && !(debug && params.has('clock'))) time = eveningClock(time);
@@ -328,6 +330,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   if (place && inCity(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
   if (staged) player.teleport(new Vector3(EVENING_START[0], STREET_Y + DROP, EVENING_START[1]), yawToward(EVENING_START, PLACES.Brunnsparken));
   const rider = evening?.addRider(physics, player, hud) ?? null;
+  const hunt = jakt && evening && rider ? await new (await import('./hunt/hunt')).Hunt({ root, scene, physics, player, hud, rider, lights: evening.lights, world, trams, touchMode, debug }).ready() : null;
   let boundKeys = '';
   settings.on((s) => {
     if (player.camera.fov !== s.fov) {
@@ -539,6 +542,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   function outOfTheWay(): void {
     const hit = trams!.inTheWay(player.feet.x, player.feet.z);
     if (!hit || respawning || player.feet.y > STREET_Y + 1.5) return;
+    // In the hunt a tram at speed is no joke.
+    if (hunt?.tram(hit)) return;
     if (performance.now() - rang > 3000) {
       rang = performance.now();
       audio.bell();
@@ -670,7 +675,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     const now = performance.now();
     lapAt = now;
     frameLaps.length = 0;
-    const dt = manualDt ?? Math.min((now - last) / 1000, 1 / 20);
+    // The hunt slows time down while someone flies through the air.
+    const dt = (manualDt ?? Math.min((now - last) / 1000, 1 / 20)) * (hunt?.tempo ?? 1);
     const frameMs = now - last;
     last = now;
     if (document.hidden && manualDt === null) return;
@@ -743,6 +749,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     player.update(dt);
     if (rider) {
       rider.update(dt, !aboard && !under, sky.daylight);
+      hunt?.update(dt, { aboard: !!aboard, under, daylight: sky.daylight });
       hud.setInteraction(!touchMode && rider.canUse ? (rider.scooter ? text.kvall.off : text.kvall.on) : null);
       touch?.setContext(false, false, false, rider.canUse);
     }
@@ -800,6 +807,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     // Under the street no rain, no gulls and no bell from Domkyrkan's tower.
     sounds.update(time, out, under ? CALM : weather.state, under ? 0 : sky.daylight, player.feet.x, player.feet.z, under);
     evening?.hear(out, player.feet.x, player.feet.z);
+    hunt?.hear(out, dt);
     if (player.stepped > 0) footsteps.update(player.stepped, player.running, 'stone', out);
     else footsteps.rest();
     secondTimer -= dt;
@@ -855,6 +863,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       sounds,
       /** The evening look (`?kvall`), null without it. */
       evening,
+      /** The hunt (`?jakt`), null without it. */
+      hunt,
       /** Aboard the nearest tram standing at a stop with its doors open (else the nearest), in its second section's aisle, facing ahead. */
       ride() {
         const tram = trams?.drawn.find((t) => t.state.doors > 0.5 && t.state.line) ?? trams?.drawn[0];

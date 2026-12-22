@@ -16,15 +16,15 @@ import { AIR, FACADES, SHOPS } from './style';
 const SHOP_H = 3.8;
 const SHOP_W = 6.6;
 const STOREY = 3.3;
-/** The shops with a name; the last on the sheet is a stairwell, for short walls and between shops. */
-const NAMED = SHOPS.findIndex((s) => !s.name);
+/** The shops; the last on the sheet is a stairwell, for short walls and between shops. */
+const NAMED = SHOPS.findIndex((s) => s.goods === 'lobby');
 /** The cone of light in the wet air under a lamp. */
 const BEAM = { top: 5.1, r0: 0.25, r1: 3.1, sides: 7, strength: 0.013 };
 
 let beams: MeshBasicMaterial | null = null;
-/** Shared by every square's beams. Its brightness follows the evening (`Evening.update`). */
+/** Shared by every square's beams. Its brightness follows the evening (`Evening.update`); no fog, whose colour would be added too and leave white tents on the horizon. */
 export function beamMaterial(): MeshBasicMaterial {
-  return (beams ??= new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true }));
+  return (beams ??= new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false }));
 }
 
 /** The style a house has: by chance, among those that suit its height. */

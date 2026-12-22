@@ -11,7 +11,7 @@ import { text } from '../../i18n/text';
 import type { Physics } from '../../physics';
 import type { Player } from '../../player';
 import { PLACES, STREET_Y, type Pt } from '../geo';
-import { clockOf, Delivery, type DeliveryEvent } from './delivery';
+import { clockOf, Delivery, type DeliveryEvent, START } from './delivery';
 import { lit } from './light';
 import { Scooter } from './scooter';
 
@@ -20,12 +20,13 @@ const CAMERA = { back: 3.3, side: 0.42, up: 1.62, room: 0.22, hide: 0.75, low: 0
 /** How near a scooter one can take it. */
 const REACH = 2.2;
 const DECK = 0.17;
-const BEST_KEY = 'over-goteborg:kvall-best';
+/** Under a name of its own since the errand got longer. */
+const BEST_KEY = 'over-goteborg:kvall-best-centralen';
 
 /** Where the scooters stand when the evening starts: a place, and the way each points. */
 const PARKED: Array<{ at: Pt; yaw: number }> = [
-  { at: [PLACES.Brunnsparken[0] + 5, PLACES.Brunnsparken[1] + 0.9], yaw: -1.2 },
-  { at: [PLACES.Brunnsparken[0] + 6.2, PLACES.Brunnsparken[1] + 0.9], yaw: -1.35 },
+  { at: [START[0] + 4, START[1] - 2.4], yaw: -1.2 },
+  { at: [START[0] + 5.2, START[1] - 2.4], yaw: -1.35 },
   { at: [PLACES.Domkyrkan[0] + 3, PLACES.Domkyrkan[1]], yaw: 0.4 },
 ];
 

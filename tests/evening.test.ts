@@ -6,7 +6,7 @@ import { TrackIndex } from '../src/game/city/trackIndex';
 import { TRAM_WIDTH } from '../src/game/layout';
 import { clockOf, Delivery, GOAL, LIMIT, PICKUP } from '../src/game/city/evening/delivery';
 import { PUSH, Scooter, TOP } from '../src/game/city/evening/scooter';
-import { FACADES, SHOPS, SIGNS } from '../src/game/city/evening/style';
+import { FACADES, SHOPS } from '../src/game/city/evening/style';
 
 const DT = 1 / 60;
 /** Drives for a while, the look turned with it as the player's is. */
@@ -66,7 +66,7 @@ describe('the parcel', () => {
     return d;
   };
 
-  test('is picked up at Brunnsparken and delivered at Domkyrkan, and the best time kept', () => {
+  test('is picked up at Centralstationen and delivered at Domkyrkan, and the best time kept', () => {
     const d = carrying(100);
     expect(d.update(120, 0, 0)).toBeNull();
     expect(d.update(DT, ...GOAL)).toBe('delivered');
@@ -104,9 +104,9 @@ describe('the parcel', () => {
 });
 
 describe('the look', () => {
-  test('every height of house has a facade, and the signs hang round Brunnsparken', () => {
+  test('every height of house has a facade, and no shop a made-up name', () => {
     for (let h = 3; h < 90; h++) expect(FACADES.some((f) => h >= f.from && h <= f.to), `${h} m`).toBe(true);
-    for (const s of SIGNS) expect(Math.hypot(s.at[0] - PLACES.Brunnsparken[0], s.at[1] - PLACES.Brunnsparken[1]), s.text).toBeLessThan(150);
-    expect(SHOPS.filter((s) => !s.name)).toHaveLength(1);
+    for (const s of SHOPS) expect(s).not.toHaveProperty('name');
+    expect(SHOPS.filter((s) => s.goods === 'lobby')).toHaveLength(1);
   });
 });

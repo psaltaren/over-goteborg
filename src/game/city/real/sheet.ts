@@ -22,7 +22,7 @@ export const BAY = 3.2;
 
 /** The part of the sheet a storey of a style covers, upward (inset, so its neighbours do not bleed in). */
 export function rowOf(row: number): [number, number] {
-  const inset = 1.5 / (ROWS * ROW);
+  const inset = 2.5 / (ROWS * ROW);
   return [row / ROWS + inset, (row + 1) / ROWS - inset];
 }
 
@@ -251,17 +251,9 @@ function shops(p: Painter, row: number, y: number): void {
         p.wall(wx + ww / 2 - 2, top, 4, floor - top, '#17171a');
       }
     }
-    // The fascia, its name in lit letters.
+    // The fascia, a lit strip under it: a shop the map knows has its name on the house (`signs.ts`).
     p.wall(x + 10, y + 18, W - 20, 48, '#141418');
-    if (shop.name) {
-      for (const c of [p.c, p.m]) {
-        c.font = '700 34px "Avenir Next", "Segoe UI", system-ui, sans-serif';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillStyle = c === p.c ? shop.sign : '#fff';
-        c.fillText(shop.name, x + W / 2, y + 43, W - 60);
-      }
-    }
+    if (shop.goods !== 'lobby') p.glass(x + 24, y + 56, W - 48, 5, shop.sign, shop.sign);
     p.shade(x + 10, y + 66, W - 20, 12, 0.6);
   }
 }
@@ -408,6 +400,70 @@ function realStorey(p: Painter, kind: Storey, y: number): void {
       for (const o of [0, 116, 240]) p.on(x + o, y, 10, ROW, 'rgba(255,240,220,0.16)');
     });
     p.on(0, y + ROW - 14, WIDE, 14, '#ab9885');
+  } else if (kind === 'classic') {
+    // Smooth plaster, a tall window in a white surround under a small ledge of its own.
+    p.wall(0, y, WIDE, ROW, '#eeeae2');
+    each((x) => {
+      const cx = x + B / 2;
+      p.on(cx - 60, y + 46, 120, 158, '#ffffff');
+      p.on(cx - 70, y + 32, 140, 12, '#ffffff');
+      p.shade(cx - 66, y + 44, 132, 12, 0.4);
+      room(p, cx - 48, y + 58, 96, 142);
+      p.wall(cx - 3, y + 58, 6, 142, '#f4f1ea');
+      p.wall(cx - 48, y + 104, 96, 5, '#f4f1ea');
+      p.on(cx - 64, y + 204, 128, 9, '#ffffff');
+      p.shade(cx - 64, y + 213, 128, 12, 0.35);
+    });
+    p.on(0, y + ROW - 10, WIDE, 10, '#ffffff');
+    p.shade(0, y, WIDE, 12, 0.3);
+  } else if (kind === 'bowed') {
+    // Dressed stone, round-headed windows with a carved band at their springing.
+    p.wall(0, y, WIDE, ROW, '#c9c5bd');
+    for (let k = 0; k < 6; k++) for (let x = (k % 2) * -48; x < WIDE; x += 96) { const v = 214 + Math.floor(p.rnd() * 28); p.on(x + 1, y + k * 43 + 1, 94, 41, `rgb(${v},${v - 2},${v - 6})`); }
+    each((x) => {
+      arch(p, x + B / 2, 98, y + 98, y + 210, '#ffffff', '#4b4038');
+      p.on(x, y + 96, B / 2 - 60, 8, '#ffffff');
+      p.on(x + B / 2 + 60, y + 96, B / 2 - 60, 8, '#ffffff');
+      p.on(x + B / 2 - 62, y + 210, 124, 10, '#ffffff');
+      p.shade(x + B / 2 - 62, y + 220, 124, 14, 0.4);
+    });
+    p.on(0, y + ROW - 12, WIDE, 12, '#f6f3ec');
+    p.shade(0, y, WIDE, 14, 0.4);
+  } else if (kind === 'slab') {
+    // Thin stone slabs, a narrow dark window in each bay.
+    p.wall(0, y, WIDE, ROW, '#cfcac0');
+    for (let k = 0; k < 4; k++) for (let x = 0; x < WIDE; x += 64) { const v = 214 + Math.floor(p.rnd() * 26); p.on(x + 1, y + k * 64 + 1, 62, 62, `rgb(${v},${v},${v - 3})`); }
+    each((x) => { p.wall(x + B / 2 - 42, y + 38, 84, 172, '#3b3834'); room(p, x + B / 2 - 35, y + 45, 70, 158); });
+  } else if (kind === 'grid') {
+    // An office house: pale piers and beams, wide panes between them.
+    p.wall(0, y, WIDE, ROW, '#f2f0ec');
+    each((x) => {
+      p.wall(x + 18, y + 40, B - 36, 146, '#3a3e42');
+      for (let k = 0; k < 2; k++) room(p, x + 24 + k * 106, y + 46, 100, 134);
+      p.on(x + 18, y + 186, B - 36, 46, '#d6d3cd');
+      p.shade(x + 18, y + 40, B - 36, 14, 0.5);
+      p.on(x, y, 3, ROW, 'rgba(60,56,50,0.3)');
+    });
+  } else if (kind === 'sashes') {
+    // Brick, small-paned windows in white frames.
+    p.wall(0, y, WIDE, ROW, '#cfcac2');
+    for (let r = 0; r < ROW / 8; r++) for (let x = (r % 2) * -10; x < WIDE; x += 20) { const v = 216 + Math.floor(p.rnd() * 39); p.on(x + 1, y + r * 8 + 1, 18, 6, `rgb(${v},${v},${v})`); }
+    each((x) => {
+      const cx = x + B / 2;
+      p.on(cx - 60, y + 56, 120, 146, '#ffffff');
+      room(p, cx - 48, y + 66, 96, 126);
+      for (const k of [-16, 16]) p.wall(cx + k - 2, y + 66, 4, 126, '#ffffff');
+      for (const k of [0.33, 0.66]) p.wall(cx - 48, y + 66 + 126 * k, 96, 4, '#ffffff');
+      p.on(cx - 66, y + 202, 132, 9, '#ffffff');
+    });
+  } else if (kind === 'church') {
+    // The whole height of a church's wall: a base, a tall round-headed window, a cornice.
+    p.wall(0, y, WIDE, ROW, '#e6e2da');
+    for (let r = 0; r < ROW / 4; r++) for (let x = (r % 2) * -4; x < WIDE; x += 9) if (p.rnd() < 0.5) p.on(x, y + r * 4, 8, 3, `rgba(110,96,74,${0.08 + p.rnd() * 0.14})`);
+    each((x) => arch(p, x + B / 2, 78, y + 102, y + 196, '#f8f4ea', '#51605a'));
+    p.on(0, y, WIDE, 18, '#fbf8f0');
+    p.shade(0, y + 18, WIDE, 9, 0.45);
+    p.on(0, y + ROW - 20, WIDE, 20, '#a9a59d');
   } else {
     // Yellow brick with tall pointed-looking windows and pale surrounds, its tint from the house.
     p.wall(0, y, WIDE, ROW, '#cfcac2');
@@ -423,11 +479,23 @@ function realGround(p: Painter, kind: Ground, y: number): void {
   if (kind === 'stationDoors') bricks(p, y, [194, 166, 118], 44);
   else if (kind === 'postArches') bricks(p, y, [184, 146, 88], 30);
   else if (kind === 'finDoors') bricks(p, y, [190, 170, 148], 34);
-  else p.wall(0, y, WIDE, ROW, { eggersArches: '#e2d6bb', brass: '#5f4a2c', shopfront: '#2b2c2f', plainDoors: '#a59d8d', veranda: '#eee6d0' }[kind]);
+  else if (kind === 'rustic' || kind === 'arcade') {
+    p.wall(0, y, WIDE, ROW, '#b9b5ad');
+    for (let k = 0; k < 5; k++) for (let x = (k % 2) * -64; x < WIDE; x += 128) { const v = 206 + Math.floor(p.rnd() * 26); p.on(x + 2, y + k * 52 + 2, 124, 48, `rgb(${v},${v - 2},${v - 6})`); }
+  } else p.wall(0, y, WIDE, ROW, { eggersArches: '#e2d6bb', brass: '#5f4a2c', shopfront: '#2b2c2f', plainDoors: '#a59d8d', veranda: '#eee6d0' }[kind]);
   for (let b = 0; b < BAYS; b++) {
     const x = b * B, cx = x + B / 2;
     if (kind === 'finDoors') { for (const o of [30, 146]) { p.wall(x + o - 6, y + 70, 92, 186, '#4c443e'); p.glass(x + o, y + 76, 80, 180, '#fff4dc', '#d8a565'); p.wall(x + o + 38, y + 76, 4, 180, '#3a332e'); } }
-    else if (kind === 'stationDoors') arch(p, cx, 118, y + 92, y + ROW, '#d6c096', '#3d2f22', true);
+    else if (kind === 'rustic') {
+      // A plain stone storey: windows, and a door in one bay of four.
+      p.on(cx - 60, y + 66, 120, b === 1 ? 190 : 134, '#f4f1ea');
+      if (b === 1) { p.wall(cx - 48, y + 78, 96, 178, '#4a3828'); p.glass(cx - 40, y + 86, 80, 44, '#ffeccb', '#c79c6c'); }
+      else { room(p, cx - 48, y + 76, 96, 116); p.wall(cx - 3, y + 76, 6, 116, '#f4f1ea'); }
+    } else if (kind === 'arcade') {
+      // Shops behind wide round arches.
+      arch(p, cx, 172, y + 118, y + ROW - 14, '#f4f1ea', '#2c2a28', true);
+      p.on(x, y + ROW - 14, B, 14, '#8d8880');
+    } else if (kind === 'stationDoors') arch(p, cx, 118, y + 92, y + ROW, '#d6c096', '#3d2f22', true);
     else if (kind === 'postArches') { arch(p, cx, 122, y + 98, y + 214, '#d8c598', '#4b5648', true); p.on(x, y + 222, B, 34, '#8f897c'); }
     else if (kind === 'eggersArches') { arch(p, cx, 126, y + 96, y + 232, '#f4ecd8', '#4a3a2c', true); p.on(x, y + 240, B, 16, '#a89f8c'); for (let k = 0; k < 5; k++) p.on(x, y + 44 + k * 44, 44, 3, 'rgba(90,78,56,0.3)'); }
     else if (kind === 'veranda') {
@@ -468,11 +536,13 @@ let sheet: Texture | null = null;
 export function facadeSheet(phone = false, plain = false): Texture {
   if (sheet) return sheet;
   const scale = phone ? 0.5 : 1;
-  const [W, H] = [WIDE * scale, ROWS * ROW * scale];
+  // No higher than every graphics chip can take: 4096 pixels on a phone, 8192 on a computer.
+  const row = Math.min(ROW * scale, Math.floor((phone ? 4096 : 8192) / ROWS));
+  const [W, H] = [WIDE * scale, ROWS * row];
   const [c, ctx] = canvas(W, H);
   const [m, mask] = canvas(W, H);
-  ctx.scale(scale, scale);
-  mask.scale(scale, scale);
+  ctx.scale(scale, row / ROW);
+  mask.scale(scale, row / ROW);
   mask.fillStyle = '#000';
   mask.fillRect(0, 0, WIDE, ROWS * ROW);
   const p = new Painter(ctx, mask, mulberry32(1621));

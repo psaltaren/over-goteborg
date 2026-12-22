@@ -1,4 +1,4 @@
-// The evening look, all of it behind `?kvall`: the light map, the facades, the neon, the wet street and the picture's
+// The evening look, all of it behind `?kvall`: the light map, the facades, the names lit over the doors, the wet street and the picture's
 // last pass. It follows the dark and the rain by itself, so it could follow the real city's; without `?kvall` none of
 // this is loaded and the game looks as it did.
 
@@ -13,7 +13,8 @@ import type { Hud } from '../../hud';
 import type { Physics } from '../../physics';
 import type { Player } from '../../player';
 import type { AudioOut } from '../../sfx';
-import { Neon } from './neon';
+import { letters } from '../osm/signs.json';
+import { LETTERING } from '../real/looks';
 import { Rider } from './rider';
 import { EveningSounds } from './sounds';
 import { EveningPost } from './post';
@@ -28,7 +29,6 @@ export class Evening {
   /** The player seen from behind, his scooter and his errand. */
   rider: Rider | null = null;
   private readonly sounds = new EveningSounds();
-  private readonly neon: Neon;
   private readonly post: EveningPost;
 
   /** Before anything in the open is built: its materials are patched as they are made. */
@@ -37,8 +37,11 @@ export class Evening {
     const sheet = facadeSheet(phone);
     setOpenPatch((m, layer) => lit(m, layer === 'ground' ? 'open' : layer === sheet ? 'facade' : 'plain'));
     tiles.look = (seed) => new EveningHouses(seed, this.lights);
-    this.neon = new Neon(this.lights);
-    scene.add(this.neon.mesh);
+    // The big letters on the houses throw their colour on the street and the wall behind them.
+    this.lights.add(LETTERING.map((l, i) => {
+      const [ax, az, bx, bz, nx, nz] = letters[i];
+      return { x: (ax + bx) / 2 + nx * 3, z: (az + bz) / 2 + nz * 3, r: l.at === 'roof' ? 20 : 14, colour: Number.parseInt(l.glow.slice(1), 16), power: l.at === 'roof' ? 0.6 : 1 };
+    }));
     this.post = new EveningPost(phone);
   }
 
@@ -74,8 +77,6 @@ export class Evening {
     u.uWet.value += (to - u.uWet.value) * (u.uTime.value < 1 || under ? 1 : 1 - Math.exp(-dt / (to > u.uWet.value ? 6 : 60)));
     u.uHorizon.value.copy(sky.horizon);
     beamMaterial().color.setScalar(u.uEvening.value * (0.35 + 0.65 * u.uWet.value));
-    this.neon.update(u.uTime.value, u.uEvening.value, still);
-    if (under) this.neon.mesh.visible = false;
     this.lights.update(x, z);
     this.post.sky(sky.zenith, still);
   }

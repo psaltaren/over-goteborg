@@ -75,6 +75,8 @@ const DOOR_REST = 1500;
 const DROP = TRAM_PLATFORM.height + 0.05;
 /** Where the game starts: on Drottningtorget, before Centralstationen, looking down toward Brunnsparken. */
 const START: { at: Pt; toward: Pt } = { at: PLACES.Drottningtorget, toward: PLACES.Brunnsparken };
+/** And the evening's errand (`evening/delivery.ts`): before the station's doors. */
+const EVENING_START: Pt = [66, -306];
 
 /** What the landing page passes (`main.ts`). */
 export interface GameOptions {
@@ -324,7 +326,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   const inCity = (x: number, z: number) => x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1;
   const place = options.resume ? savedPlace() : null;
   if (place && inCity(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
-  if (staged) player.teleport(new Vector3(PLACES.Brunnsparken[0], STREET_Y + DROP, PLACES.Brunnsparken[1]), yawToward(PLACES.Brunnsparken, PLACES.Stenpiren));
+  if (staged) player.teleport(new Vector3(EVENING_START[0], STREET_Y + DROP, EVENING_START[1]), yawToward(EVENING_START, PLACES.Brunnsparken));
   const rider = evening?.addRider(physics, player, hud) ?? null;
   let boundKeys = '';
   settings.on((s) => {
@@ -772,6 +774,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     // Under the street, a tunnel's dark and its shorter sight.
     const open = evening && windowLight() > 0.5 ? evening.fog : FOG;
     const far = under ? UNDER_FOG.far : open.far;
+    if (!under) world.seen = far;
     if (under) fog.color.setHex(UNDER_FOG.color);
     else fog.color.copy(sky.horizon);
     fog.near = under ? UNDER_FOG.near : open.near;

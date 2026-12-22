@@ -1,4 +1,4 @@
-// The evening look as data: what the houses, the shops, the signs and the light are like, so that another quarter can
+// The evening look as data: what the houses, the shops and the light are like, so that another quarter can
 // be given the same look, or one of its own, without new code. No three.js here: the tests read it too.
 
 /** A house's upper storeys: which row of the facade sheet they have, and which houses get them. */
@@ -25,47 +25,17 @@ export const FACADES: FacadeStyle[] = [
 /** What a shop has in its windows, painted by `sheet.ts`. */
 export type Goods = 'cafe' | 'clothes' | 'books' | 'flowers' | 'lamps' | 'bread' | 'records' | 'lobby';
 
-/** The shops along the ground floors, two to a row of the sheet. The names are made up. */
-export const SHOPS: Array<{ name: string; goods: Goods; sign: string; light: string }> = [
-  { name: 'Kanalkaffe', goods: 'cafe', sign: '#ffcf8a', light: '#ffbf73' },
-  { name: 'Regn & Rock', goods: 'clothes', sign: '#ff5fa8', light: '#ffe2c4' },
-  { name: 'Bok & Blad', goods: 'books', sign: '#ffe08a', light: '#ffd9a0' },
-  { name: 'Blomsterboden', goods: 'flowers', sign: '#8dffb0', light: '#fff0d2' },
-  { name: 'Lampglädje', goods: 'lamps', sign: '#ffd166', light: '#ffc26a' },
-  { name: 'Bröd & Smör', goods: 'bread', sign: '#ff9d5c', light: '#ffcb85' },
-  { name: 'Skivstället', goods: 'records', sign: '#6fd6ff', light: '#d9c4ff' },
-  { name: '', goods: 'lobby', sign: '#ffffff', light: '#ffe6bd' },
+/** The shops along the ground floors, two to a row of the sheet. No names: only the real ones have that (`osm/signs.json`). */
+export const SHOPS: Array<{ goods: Goods; sign: string; light: string }> = [
+  { goods: 'cafe', sign: '#ffcf8a', light: '#ffbf73' },
+  { goods: 'clothes', sign: '#ff5fa8', light: '#ffe2c4' },
+  { goods: 'books', sign: '#ffe08a', light: '#ffd9a0' },
+  { goods: 'flowers', sign: '#8dffb0', light: '#fff0d2' },
+  { goods: 'lamps', sign: '#ffd166', light: '#ffc26a' },
+  { goods: 'bread', sign: '#ff9d5c', light: '#ffcb85' },
+  { goods: 'records', sign: '#6fd6ff', light: '#d9c4ff' },
+  { goods: 'lobby', sign: '#ffffff', light: '#ffe6bd' },
 ];
-
-/** A neon sign: letters on a wall (`wall`), standing out from it (`blade`), or on the edge of the roof (`roof`). */
-export interface NeonSign {
-  text: string;
-  /** Where it hangs: x, z, the way its wall faces (nx, nz), and the wall's height (`scripts/evening-signs.ts` finds them). */
-  at: [number, number, number, number, number];
-  kind: 'wall' | 'blade' | 'roof';
-  colour: string;
-  /** A second colour: its frame or its second line. */
-  accent: string;
-  /** Flickers now and then, unless the player asked for less motion. */
-  flickers?: boolean;
-}
-
-/** The signs of Brunnsparken, all made up. */
-export const SIGNS: NeonSign[] = [
-  { text: 'GÖTEBORG', at: [395.7, -428.4, -0.02, 1, 15.5], kind: 'roof', colour: '#ff3d5a', accent: '#ff8fa0' },
-  { text: 'HOTELL KANALEN', at: [462.1, -290.0, 0.029, -1, 18], kind: 'roof', colour: '#54d8ff', accent: '#b6f0ff' },
-  { text: 'NATTKAFÉ', at: [385.7, -354.4, 0.025, -1, 34.5], kind: 'wall', colour: '#ffb347', accent: '#ff5a36' },
-  { text: 'BIOGRAF', at: [350.5, -354.6, -0.012, -1, 34.5], kind: 'blade', colour: '#ff4fa3', accent: '#ffd166' },
-  { text: 'JAZZ', at: [402.0, -353.9, 0.025, -1, 34.5], kind: 'blade', colour: '#7c6bff', accent: '#57e0ff', flickers: true },
-  { text: 'RÄKOR', at: [353.9, -429.2, -0.016, 1, 15.5], kind: 'wall', colour: '#ff6f59', accent: '#8ff5ff' },
-  { text: 'HOTELL', at: [447.7, -435.7, -1, -0.026, 18], kind: 'blade', colour: '#ff3d4f', accent: '#ffe3a3' },
-  { text: 'SPELHALL', at: [463.3, -427.3, -0.027, 1, 18], kind: 'wall', colour: '#5cffb1', accent: '#ff5fd0', flickers: true },
-  { text: 'RAMEN', at: [372.3, -428.9, -0.016, 1, 15.5], kind: 'blade', colour: '#ff5a36', accent: '#fff0c2' },
-  { text: 'RADIO & TV', at: [445.9, -290.5, 0.029, -1, 18], kind: 'wall', colour: '#67c8ff', accent: '#ffffff' },
-  { text: 'BAR', at: [308.3, -355.0, 0.023, -1, 34.5], kind: 'blade', colour: '#ffd23f', accent: '#ff4f7b' },
-  { text: 'DANS', at: [298.2, -390.7, 1, 0.025, 13], kind: 'wall', colour: '#e36bff', accent: '#ffd9ff' },
-];
-
 
 /** The evening's light and air, as linear colour. */
 export const AIR = {

@@ -12,6 +12,7 @@ import { grow, STREET_Y, TILE, type Pt, type Rect } from './geo';
 import { Rails } from './rails';
 import { houseSteps } from './real/build';
 import type { House } from './real/data';
+import { laySights } from './real/sights';
 import { layDrottningtorget, SQUARE_TILE } from './real/square';
 import { letters } from './osm/signs.json';
 import type { Link } from './trackData';
@@ -221,6 +222,7 @@ export class Tiles {
     yield;
     const real = file.houses ? yield* houseSteps(s, this.physics, file.houses, cx, cz, this.phone, look ? (x, z) => look.shop(x, z) : null) : null;
     const furniture = key === SQUARE_TILE && known !== 'failed' ? layDrottningtorget(s, this.physics, letters[0]) : [];
+    if (known !== 'failed') furniture.push(...laySights(s, this.physics, key, this.phone, !!look));
     yield;
     const quay: StaticCollider[] = [];
     for (const [a, b] of quayWalls(file)) {

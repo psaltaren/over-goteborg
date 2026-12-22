@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Vector2 } from 'three';
-import facit from './data/drottningtorget-roofs.json';
+import facit from './data/real-roofs.json';
 import signFile from '../src/game/city/osm/signs.json';
 import { cityTiles, toGame, type Pt } from '../src/game/city/geo';
-import { SIGNS } from '../src/game/city/evening/style';
 import { houseSteps, ringOf } from '../src/game/city/real/build';
 import { LETTERING, LOOKS } from '../src/game/city/real/looks';
+import { SIGHTS } from '../src/game/city/real/sights';
 import { DREAM, KIOSK } from '../src/game/city/real/square';
 import { unpack, type TileFile } from '../src/game/city/tiles';
 import type { Physics } from '../src/game/physics';
@@ -32,7 +32,8 @@ function along(w: Wall): Array<{ d: number; h: number }> {
     const el = Math.hypot(x1 - x0, z1 - z0);
     if (Math.abs((x1 - x0) * dz - (z1 - z0) * dx) / el > 0.08) return [];
     const d = Math.min(off([(x0 + x1) / 2, (z0 + z1) / 2], w.a, w.b), off([(w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2], { x: x0, y: z0 }, { x: x1, y: z1 }));
-    return d < 3 ? [{ d, h }] : [];
+    // A tall house's wall behind a low one in front of it is not the low one's.
+    return d < 3 && !(d > 2 && h > w.top + 6) ? [{ d, h }] : [];
   });
 }
 
@@ -50,12 +51,22 @@ function onStreet(w: Wall): boolean {
   });
 }
 
-describe('the houses round Drottningtorget', () => {
+/** A street runs along it, near enough to see it from: not a yard's wall. */
+const roads = files.flatMap((f) => f.roads.flatMap((r) => {
+  const line = unpack(r, 3, (r.length - 3) / 2).map(([x, z]) => [x + f.middle[0], z + f.middle[1]] as Pt);
+  return line.slice(1).map((b, i) => ({ a: line[i], b, half: r[1] / 20 }));
+}));
+function seen(w: Wall): boolean {
+  const [nx, nz] = [-(w.b.y - w.a.y) / w.len, (w.b.x - w.a.x) / w.len], [x, z] = [(w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2];
+  return [3, 6, 9, 12, 16, 20].some((d) => roads.some((r) => off([x + nx * d, z + nz * d], { x: r.a[0], y: r.a[1] }, { x: r.b[0], y: r.b[1] }) < r.half + 1));
+}
+
+describe('the houses from Centralstationen to Domkyrkan', () => {
   // The long walls that stand on the street and are surveyed.
-  const streets = walls.filter((w) => w.ground && w.eaves > 2 && w.from === 0 && w.len >= 8 && along(w).length && onStreet(w));
+  const streets = walls.filter((w) => w.ground && w.eaves > 2 && w.from === 0 && w.len >= 8 && along(w).length && onStreet(w) && seen(w));
 
   test('stand within half a meter of the city\'s own survey', () => {
-    expect(streets.length).toBeGreaterThan(45);
+    expect(streets.length).toBeGreaterThan(150);
     const wrong = streets.filter((w) => Math.min(...along(w).map((e) => e.d)) > 0.5);
     expect(wrong.map((w) => `${w.house}/${w.part} ${Math.min(...along(w).map((e) => e.d)).toFixed(2)} m, ${w.len.toFixed(0)} long at ${w.a.x.toFixed(0)}, ${w.a.y.toFixed(0)}`)).toEqual([]);
   });
@@ -102,22 +113,19 @@ test('every name hangs on a wall, facing out from it', () => {
   signFile.letters.forEach(([ax, az, bx, bz], i) => expect(on((ax + bx) / 2, (az + bz) / 2), LETTERING[i].text).toBe(true));
 });
 
-test('the evening\'s neon still hangs on a wall', () => {
-  const plain = files.flatMap((f) => f.buildings.flatMap((b) => {
-    let [x, z] = [f.middle[0], f.middle[1]];
-    const ring: Array<{ x: number; y: number }> = [];
-    for (let i = 3; i < b.length; i += 2) ring.push({ x: (x += b[i]! / 10), y: (z += b[i + 1]! / 10) });
-    return ring.map((a, i) => [a, ring[(i + 1) % ring.length]] as const);
-  }));
-  for (const s of SIGNS) {
-    const at: Pt = [s.at[0], s.at[1]];
-    expect(Math.min(...walls.map((w) => off(at, w.a, w.b)), ...plain.map(([a, b]) => off(at, a, b))), s.text).toBeLessThan(0.6);
-  }
-});
-
 test('the kiosk and "Dröm" stand on the square, where the map has them', () => {
   // OpenStreetMap's node for the kiosk's clock, on the middle of its roof, and the one for the sculpture.
   const near = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]);
   expect(near(KIOSK.at, toGame(57.7080771, 11.9733117))).toBeLessThan(0.5);
   for (const p of DREAM) expect(near(p, toGame(57.7080799, 11.9738721))).toBeLessThan(11);
+});
+
+test('the statues and the fountain stand free of the houses, the lanterns on their towers', () => {
+  const towers: Record<string, number> = { 'Tyska kyrkan': 1356517608, Domkyrkan: 232120024, 'Skandiahusets torn': 83739565 };
+  for (const { name, at } of SIGHTS) {
+    const inside = files.flatMap((f) => (f.houses ?? []).flatMap((h) => h.parts.filter((p) => p.m === 0).map((p) => ({ id: p.id, ring: ringOf(p, ...(f.middle as Pt)) }))))
+      .filter(({ ring }) => ring.reduce((n, a, i) => { const b = ring[(i + 1) % ring.length]; return n + Number(a.y > at[1] !== b.y > at[1] && at[0] < a.x + ((at[1] - a.y) * (b.x - a.x)) / (b.y - a.y)); }, 0) % 2 === 1).map((p) => p.id);
+    if (towers[name]) expect(inside, name).toContain(towers[name]);
+    else if (name !== 'Arkadens klocka') expect(inside, name).toEqual([]);
+  }
 });

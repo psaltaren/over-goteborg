@@ -1,13 +1,15 @@
-// The evening's errand: a parcel from Brunnsparken to Domkyrkan against the clock, lost if a tram has to ring at you.
+// The evening's errand: a parcel from Centralstationen to Domkyrkan against the clock, lost if a tram has to ring at you.
 // Pure rules, no three.js; `rider.ts` shows it and the tests play it.
 
 import { PLACES, type Pt } from '../geo';
 
+/** Where the evening starts: on the square before Centralstationen's doors, looking the way to go (`boot.ts` has it too: this file is loaded only with the evening). */
+export const START: Pt = [66, -306];
 /** Well clear of the tracks: a tram ringing at someone fetching it would take it straight back. */
-export const PICKUP: Pt = [PLACES.Brunnsparken[0] + 24, PLACES.Brunnsparken[1] + 1];
+export const PICKUP: Pt = [72, -318];
 export const GOAL: Pt = PLACES.Domkyrkan;
-/** Seconds to get there: about 100 at full speed the straightest way. */
-export const LIMIT = 180;
+/** Seconds to get there: about 135 at full speed the straightest way. */
+export const LIMIT = 300;
 /** How near counts as there, and how long until a new parcel lies ready. */
 const NEAR = 3;
 const REST = 4;

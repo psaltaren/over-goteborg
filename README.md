@@ -35,7 +35,7 @@ Open http://localhost:5180. Walk with WASD and the mouse, run with Shift, jump w
 | `bun run fps` | Real frame rates in headless Chrome on this machine's GPU, as a desktop and as a phone: the squares, the trams at Drottningtorget and a run through the city; `--device` adds an Android phone over USB (needs `bun run dev`) |
 | `bun run load` | Time from click to playing, desktop and slow 4G phone (needs `bun run serve:prod`) |
 | `bun scripts/gbg-osm.ts` | The city's squares and the track graph from OpenStreetMap |
-| `bun scripts/gbg-houses.ts` | The houses round Drottningtorget as they stand, from OpenStreetMap and the city's surveyed roofs (after `gbg-osm.ts`) |
+| `bun scripts/gbg-houses.ts` | The houses from Centralstationen to Domkyrkan as they stand, from OpenStreetMap and the city's surveyed roofs (after `gbg-osm.ts`) |
 | `bun scripts/gbg-gtfs.ts` | The trams' timetable from Västtrafik's GTFS feed, matched to the tracks and cleared of conflicts |
 | `bun scripts/gbg-underground.ts` | Västlänken's tracks, platforms and entrances from OpenStreetMap, for the tunnel under the city |
 | `bun scripts/vt-standin.ts` | A stand-in for Västtrafik's API, for the relay to ask without a key: `VASTTRAFIK_KEY=standin VASTTRAFIK_URL=http://localhost:8920 bun run dev` |
@@ -51,8 +51,8 @@ Live data reaches the game only through the relay (a Cloudflare Worker in produc
 | Source | Used for | Licence |
 | --- | --- | --- |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors | The city's buildings, streets, parks and water, the tram tracks, Kopparmärra's place, Västlänken's tracks, platforms and entrances | [ODbL](https://opendatacommons.org/licenses/odbl/) |
-| [Baskarta](https://goteborg.se/psidata), Göteborgs Stad | The roofs' heights and edges, and the lamp posts, round Drottningtorget | CC0 1.0 |
-| Photographs on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Drottningtorget,_Gothenburg) | Looked at for how the houses round Drottningtorget look; none is in the game | |
+| [Baskarta](https://goteborg.se/psidata), Göteborgs Stad | The roofs' heights and edges, and the lamp posts, from Centralstationen to Domkyrkan. Grand Central is newer than the survey: its heights are estimated from photographs | CC0 1.0 |
+| Photographs on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Gothenburg) | Looked at for how the houses from Centralstationen to Domkyrkan look; none is in the game | |
 | [Trafiklab GTFS Regional](https://www.trafiklab.se/api/gtfs-datasets/gtfs-regional/), Västtrafik | The trams' timetable | CC0 1.0 |
 | [Västtrafik's API](https://developer.vasttrafik.se/) (Planera Resa v4, Trafikstörningar v1) | The trams' delays, cancellations and traffic notices, live | CC0 1.0 |
 | [Wikidata](https://www.wikidata.org/) | The tram lines' colours on the signs | CC0 1.0 |

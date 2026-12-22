@@ -1,10 +1,14 @@
 // The evening's own sounds, all made here: the scooter's motor and its tyres on wet stone, and the hum of the nearest
-// neon sign. The rain, the trams and the bell are the city's (`citySounds.ts`, `audio.ts`).
+// lit name on a wall. The rain, the trams and the bell are the city's (`citySounds.ts`, `audio.ts`).
 
 import { loopNoise, Spatial, type AudioOut } from '../../sfx';
 import { STREET_Y } from '../geo';
 import { TOP } from './scooter';
-import { SIGNS } from './style';
+import { letters } from '../osm/signs.json';
+import { LETTERING } from '../real/looks';
+
+/** The names on the walls: in the middle of each, the way its wall faces. The ones on the roofs hum too high up to hear. */
+const HUMMING = LETTERING.flatMap((l, i) => { const [ax, az, bx, bz, nx, nz] = letters[i]; return l.at === 'wall' ? [[(ax + bx) / 2, (az + bz) / 2, nx, nz]] : []; });
 
 /** The hum is heard this near a sign. */
 const HUM_REACH = 16;
@@ -28,10 +32,9 @@ export class EveningSounds {
     tyres.filter.frequency.setTargetAtTime(700 + 2600 * v, t, 0.1);
     tyres.gain.gain.setTargetAtTime(speed === null ? 0 : v * v * (0.03 + 0.09 * wet), t, 0.1);
     let near = HUM_REACH, at: number[] | null = null;
-    for (const s of SIGNS) {
-      if (s.kind === 'roof') continue;
-      const d = Math.hypot(s.at[0] - x, s.at[1] - z);
-      if (d < near) { near = d; at = s.at; }
+    for (const s of HUMMING) {
+      const d = Math.hypot(s[0] - x, s[1] - z);
+      if (d < near) { near = d; at = s; }
     }
     if (at) this.hum!.setPosition({ x: at[0] + at[2] * 0.4, y: STREET_Y + 5, z: at[1] + at[3] * 0.4 });
     this.hum!.setLevel(at ? 0.05 * level * (1 - near / HUM_REACH) : 0, 0.3);

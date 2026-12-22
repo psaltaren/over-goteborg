@@ -1,5 +1,5 @@
 // The evening's light, in the world's own materials. Everything built in the open is baked and unlit, one brightness
-// for the whole night, so the pools under the lamps, the shops' spill on the pavement and the neon on the walls come
+// for the whole night, so the pools under the lamps, the shops' spill on the pavement and the lit names on the walls come
 // from a map of the light instead: a picture of the city from above, round the player, every lamp and sign drawn on it
 // as a soft disc of its own colour. A small patch to the materials (`lit`) reads it, so ground, walls, trees, trams and
 // people all take the same light for one texture lookup. The same patch writes how wet the ground is into the picture's

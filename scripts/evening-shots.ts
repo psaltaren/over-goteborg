@@ -33,6 +33,23 @@ export const VIEWS: Record<string, { at: Pt; to: Pt }> = {
   clarion: { at: [52, -372], to: [12, -352] },
   eggers2: { at: [104, -340], to: [140, -318] },
   cathedral: { at: PLACES.Domkyrkan, to: PLACES.Brunnsparken },
+  // On from the station, where the evening starts, to Domkyrkan.
+  start: { at: [66, -306], to: PLACES.Brunnsparken },
+  nordstan: { at: [322, -392], to: [318, -345] },
+  johanna: { at: [410, -404], to: [392, -389] },
+  arkaden: { at: [447, -412], to: [390, -440] },
+  canal: { at: [470, -356], to: [560, -440] },
+  gustaf: { at: [492, -352], to: [474, -285] },
+  radhuset: { at: [492, -335], to: [560, -322] },
+  tyska: { at: [572, -413], to: [632, -330] },
+  museum: { at: [664, -413], to: [708, -345] },
+  sodra: { at: [712, -358], to: [672, -428] },
+  hamngatan: { at: [752, -400], to: [745, -520] },
+  lejon: { at: [457, -404], to: [447, -396] },
+  sahlgren: { at: [650, -372], to: [652, -340] },
+  svea: { at: [756, -520], to: [782, -440] },
+  dom: { at: [716, -566], to: [680, -564] },
+  kungsgatan: { at: [757, -580], to: [752, -660] },
 };
 
 if (import.meta.main) {

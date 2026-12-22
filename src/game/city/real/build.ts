@@ -13,7 +13,7 @@ import { STREET_Y } from '../geo';
 import { type House, type HousePart, ROOF } from './data';
 import { layExtras } from './extras';
 import { LOOKS, type Look } from './looks';
-import { GLASS_AT, GROUNDS, STOREYS, type Storey } from './rows';
+import { GLASS_AT, GREYS, GROUNDS, STOREYS, type Storey } from './rows';
 import { BAY, facadeSheet, GROUND_ROW, rowOf } from './sheet';
 
 const GROUND_H = 4;
@@ -113,7 +113,8 @@ export function* houseSteps(s: Section, physics: Physics, houses: House[], cx: n
     const real = STOREYS.indexOf(look.row as Storey);
     const row = real >= 0 ? FACADES.length + real : FACADES.findIndex((f) => f.id === look.row);
     // Rows painted after a house have its colours in them; the others are greys.
-    const tint = real >= 0 && look.row !== 'lancet' ? WHITE : rgb(look.colour ?? part.c ?? PLASTER[Math.floor(chance(901) * PLASTER.length)]);
+    const tint = real >= 0 && !GREYS.includes(look.row) ? WHITE : rgb(look.colour ?? part.c ?? PLASTER[Math.floor(chance(901) * PLASTER.length)]);
+    const groundTint = look.ground && GREYS.includes(look.ground) ? rgb(look.groundColour ?? look.colour ?? part.c ?? 0xb9b1a2) : WHITE;
     const topRow = look.top ? FACADES.length + STOREYS.indexOf(look.top) : row;
     const groundH = look.groundH ?? GROUND_H;
     const roofPaint = rgb(look.roof ?? part.k ?? ROOFS[Math.floor(chance(902) * ROOFS.length)]);
@@ -143,7 +144,7 @@ export function* houseSteps(s: Section, physics: Physics, houses: House[], cx: n
         if (low > y1 - 0.05) return;
         const v = v0 + ((v1 - v0) * (low - y0)) / (y1 - y0);
         const u1 = len < 1.4 ? u0 + 0.015 : u0 + (bays / 4) * share;
-        sheet.quad(at(0, low), at(len, low), at(len, y1), at(0, y1), r >= GROUND_ROW ? WHITE : tint, { uvs: [[u0, v], [u1, v], [u1, v1], [u0, v1]] });
+        sheet.quad(at(0, low), at(len, low), at(len, y1), at(0, y1), r >= GROUND_ROW ? groundTint : tint, { uvs: [[u0, v], [u1, v], [u1, v1], [u0, v1]] });
         if (!lit || !storey || low > y0 || len < 1.4) return;
         const [l, rr, b, t] = GLASS_AT[storey];
         for (let m = 0; m < bays; m++) {
@@ -156,12 +157,12 @@ export function* houseSteps(s: Section, physics: Physics, houses: House[], cx: n
       if (part.m === 0 && from === 0) s.lit.quad(at(0, -0.5), at(len, -0.5), at(len, 0.02), at(0, 0.02), rgb(0x4a4742));
       if (grounded) {
         lay(0, foot, GROUND_ROW + GROUNDS.indexOf(look.ground!), Math.floor(chance(905, i) * 8) / 4, null, 1);
-        const shows = look.ground === 'shopfront' || look.ground === 'brass' || look.ground === 'veranda';
+        const shows = look.ground === 'shopfront' || look.ground === 'brass' || look.ground === 'veranda' || look.ground === 'arcade';
         if (lit && shows && from === 0 && len > 3) {
           const f = (t: number, h: number) => at(t, h, 0.04).sub(new Vector3(cx, 0, cz));
           for (let m = 0; m < bays; m++) if (hash01(seed * 17 + i * 53 + m, 909) < 0.8) lit.quad(f(((m + 0.08) * len) / bays, foot * 0.16), f(((m + 0.92) * len) / bays, foot * 0.16), f(((m + 0.92) * len) / bays, foot * 0.7), f(((m + 0.08) * len) / bays, foot * 0.7), rgb(0xe8c68c));
         }
-        if (evening && from === 0 && look.ground !== 'plainDoors') for (let t = 3; t < len; t += 7) evening(p.x + ((q.x - p.x) * t) / len + n.x * 1.6, p.y + ((q.y - p.y) * t) / len + n.y * 1.6);
+        if (evening && from === 0 && look.ground !== 'plainDoors' && look.ground !== 'rustic') for (let t = 3; t < len; t += 7) evening(p.x + ((q.x - p.x) * t) / len + n.x * 1.6, p.y + ((q.y - p.y) * t) / len + n.y * 1.6);
       }
       for (let j = 0; j + 1 < levels.length; j++) {
         const last = j + 2 === levels.length;

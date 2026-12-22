@@ -21,17 +21,35 @@ const REACH = 95;
 /** The parts of the way that are done: the houses within so far of each place. The rest keep their plain looks. */
 const DONE: Array<{ at: Pt; reach: number }> = [
   { at: toGame(57.70773, 11.97319), reach: 135 }, // Drottningtorget
+  { at: toGame(57.70708, 11.96845), reach: 130 }, // Brunnsparken
+  { at: toGame(57.7065, 11.9652), reach: 130 }, // Gustaf Adolfs torg and Stora Hamnkanalen
+  { at: toGame(57.7055, 11.9632), reach: 90 }, // the corner of Södra and Västra Hamngatan
+  { at: toGame(57.70427, 11.96363), reach: 100 }, // Domkyrkan
 ];
 /** Built by hand (`real/square.ts`): the round kiosk. Its plain building goes, and no house comes in its place. */
 const BY_HAND = [1013465720];
-/** Houses that stand in steps, or lower behind: cut across the way given (a direction, and how far along it from the middle of the world each cut lies), with the height of each piece in that order. */
-const CUT: Record<number, { along: Pt; at: number[]; eaves: number[] }> = {
+/** Houses that stand in steps, or lower behind: cut across the way given (a direction, and how far along it from the middle of the world each cut lies), with the eaves of each piece in that order, and the top of its roof where it has one. */
+interface Cut { along: Pt; at: number[]; eaves: Array<number | [number, number]>; /** How its highest piece is cut again. */ then?: Cut }
+const CUT: Record<number, Cut> = {
   // Grand Central, opened on 12 December 2026 and not in the city's survey yet: its five steps down to the west, their
   // heights after photographs from the north and the east, measured against its eight-meter hall.
   23096726: { along: [1, 0], at: [41.6, 80.7, 98.6, 116.5], eaves: [20.5, 18.3, 17, 16, 15] },
-  73851090: { along: [0, 1], at: [-466], eaves: [13.7, 15.5] }, // Radisson Blu Scandinavia, lower to Stora Nygatan
+  73851090: { along: [0, 1], at: [-466], eaves: [[13.7, 23], [15.5, 25]] }, // Radisson Blu Scandinavia, lower to Stora Nygatan
   1229859: { along: [0, 1], at: [-437], eaves: [17.9, 24.7] }, // the brick block on Hotellplatsen, the same way
+  9552812: { along: [1, 0], at: [822], eaves: [[16.2, 19.9], [12.4, 16.4]] }, // Sveahuset, lower down Magasinsgatan
+  83739524: { along: [0, 1], at: [-461], eaves: [[12.8, 16], [16.1, 19.6]] }, // the bank palace on Södra Hamngatan and its wing on Drottninggatan
+  1270702: { along: [1, 0], at: [812], eaves: [[16.5, 19.5], [11.5, 17.5]], then: { along: [0, 1], at: [-625], eaves: [[11.9, 16.6], [16.5, 19.5]] } },
 };
+/** Eaves and tops the map does not give, or gives of another part: measured along the streets, the roofs after photographs. */
+const HEIGHT: Record<number, [number, number]> = {
+  149980419: [16, 22.6], 2416394: [15.8, 19.5], 1136809: [13.3, 18], 2122303: [11.2, 17.3], 83739521: [13.7, 17], 83739565: [22.7, 28], 1590072411: [14.8, 20], 1590072407: [15.2, 20.6],
+  85144769: [16.9, 20.6], 158418814: [15.3, 19],
+  2122268: [13.2, 16], 2122270: [13.5, 16], 5623934: [12.5, 16], 232120028: [17.4, 19.2], 1356517608: [31.5, 31.5], 232420031: [16, 21.8], 1561672004: [14.8, 14.8], 1561672009: [17, 17],
+};
+/** Low houses in yards behind the way, and far ones: they keep their plain looks. */
+const PLAIN = [183618951, 158623436, 158449670, 85144078, 85144089, 73849929, 158420116, 1388221272, 183924439, 183924440, 183628591, 158449662];
+/** Parts drawn by hand instead (`real/sights.ts`): the lantern on Domkyrkan's tower. */
+const LANTERN = [232120025, 232120026];
 const DIR = 'src/game/city/osm/tiles';
 
 const area = (r: Pt[]) => r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2;
@@ -111,7 +129,9 @@ function snapped(r: Pt[]): Pt[] {
     if (len >= 4) for (const e of city.edges) {
       const el = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
       if (el < 2 || e.canopy || Math.abs(((e.b[0] - e.a[0]) * o[0] + (e.b[1] - e.a[1]) * o[1]) / el) > 0.08) continue;
-      const off = ((e.a[0] + e.b[0]) / 2 - p[0]) * o[0] + ((e.a[1] + e.b[1]) / 2 - p[1]) * o[1];
+      // Its distance right by the side's middle: a long edge along a whole row may lean a little from it.
+      const [sa, sb] = [e.a, e.b].map((c) => (c[0] - p[0]) * d[0] + (c[1] - p[1]) * d[1]), [oa, ob] = [e.a, e.b].map((c) => (c[0] - p[0]) * o[0] + (c[1] - p[1]) * o[1]);
+      const off = oa + ((ob - oa) * (Math.max(Math.min(sa, sb), Math.min(Math.max(sa, sb), len / 2)) - sa)) / (sb - sa);
       const [s, t] = [e.a, e.b].map((c) => (c[0] - p[0]) * d[0] + (c[1] - p[1]) * d[1]).sort((u, v) => u - v);
       const beside = Math.min(len, t) - Math.max(0, s);
       if (beside > 0 && Math.abs(off) < 3.2) found.push([off, beside]);
@@ -127,27 +147,36 @@ function snapped(r: Pt[]): Pt[] {
   return r.map((p, i) => {
     const [a, b] = [sides[(i + n - 1) % n], sides[i]];
     const cross = a.d[0] * b.d[1] - a.d[1] * b.d[0];
-    if (Math.abs(cross) < 0.3) return [p[0] + (a.o[0] * a.shift + b.o[0] * b.shift) / 2, p[1] + (a.o[1] * a.shift + b.o[1] * b.shift) / 2] as Pt;
+    // A corner hardly there goes with the side that was laid on a line.
+    if (Math.abs(cross) < 0.3) { const by = !a.shift ? b : !b.shift ? a : null; return by ? [p[0] + by.o[0] * by.shift, p[1] + by.o[1] * by.shift] as Pt : [p[0] + (a.o[0] * a.shift + b.o[0] * b.shift) / 2, p[1] + (a.o[1] * a.shift + b.o[1] * b.shift) / 2] as Pt; }
     const t = ((b.p[0] - a.p[0]) * b.d[1] - (b.p[1] - a.p[1]) * b.d[0]) / cross;
     return [a.p[0] + a.d[0] * t, a.p[1] + a.d[1] * t] as Pt;
   });
 }
 
+/** How high a surveyed edge lies over the street right under it: the city slopes, and a yard is not a street. */
+const heights = new Map<(typeof city.edges)[number], number>();
+const over = (e: (typeof city.edges)[number]) => {
+  let h = heights.get(e);
+  if (h === undefined) heights.set(e, h = e.h - city.ground([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]));
+  return h;
+};
+
 /**
  * The measured height of the roof's edge over the ground, along a ring: the median by length, or null where there is
  * none. With `about`, only of the edges near that height, so a higher or lower neighbour's are left out.
  */
-function eavesOf(r: Pt[], ground: number, about: number | null = null, within = 4.5): number | null {
+function eavesOf(r: Pt[], about: number | null = null, within = 4.5, sides: Array<[Pt, Pt]> = r.map((p, i) => [p, r[(i + 1) % r.length]])): number | null {
   // Where a wall has two edges, a veranda's under the house's own, the nearest to that height counts.
   if (about !== null && within > 1.5) {
-    const close = eavesOf(r, ground, about, within / 2);
+    const close = eavesOf(r, about, within / 2, sides);
     if (close !== null) return close;
   }
   const found: Array<[number, number]> = [];
   for (const e of city.edges) {
     const m: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
-    if (e.canopy || (about !== null && Math.abs(e.h - ground - about) > within) || !r.some((p, i) => toLine(m, p, r[(i + 1) % r.length]) < 0.9)) continue;
-    found.push([e.h - ground, Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])]);
+    if (e.canopy || (about !== null && Math.abs(over(e) - about) > within) || !sides.some(([p, q]) => toLine(m, p, q) < 0.9)) continue;
+    found.push([over(e), Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])]);
   }
   const all = found.reduce((s, f) => s + f[1], 0);
   if (all < 6) return null;
@@ -157,7 +186,31 @@ function eavesOf(r: Pt[], ground: number, about: number | null = null, within = 
   return null;
 }
 
+/** The streets one can walk along, for telling a house's front from its yard. */
+const streets: Array<{ a: Pt; b: Pt; half: number }> = [];
+for (const { key } of cityTiles()) {
+  if (!existsSync(`${DIR}/${key}.json`)) continue;
+  const f = JSON.parse(readFileSync(`${DIR}/${key}.json`, 'utf8')) as TileFile;
+  for (const r of f.roads) {
+    const line = unpack(r, 3, (r.length - 3) / 2).map(([x, z]) => [x + f.middle[0], z + f.middle[1]] as Pt);
+    line.slice(1).forEach((b, i) => streets.push({ a: line[i], b, half: r[1] / 20 }));
+  }
+}
+/** The sides of a ring that a street runs along: the others stand to yards, or against a neighbour. */
+const fronts = (r: Pt[]): Array<[Pt, Pt]> => r.map((p, i) => [p, r[(i + 1) % r.length]] as [Pt, Pt]).filter(([p, q]) => {
+  const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (len < 3) return false;
+  const [nx, nz] = [-(q[1] - p[1]) / len, (q[0] - p[0]) / len], m: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  return streets.some(({ a, b, half }) => {
+    const el = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (el < 1 || Math.abs(((b[0] - a[0]) * nx + (b[1] - a[1]) * nz) / el) > 0.35) return false;
+    const off = ((a[0] + b[0]) / 2 - m[0]) * nx + ((a[1] + b[1]) / 2 - m[1]) * nz;
+    return off > 0 && off - half < 14 && toLine([m[0] + nx * off, m[1] + nz * off], a, b) < 4;
+  });
+});
+
 const FORMS: Record<string, RoofForm> = { flat: ROOF.flat, gabled: ROOF.gabled, hipped: ROOF.hipped, 'half-hipped': ROOF.hipped, pyramidal: ROOF.hipped, mansard: ROOF.mansard, gambrel: ROOF.mansard, round: ROOF.gabled, skillion: ROOF.flat, many: ROOF.mansard };
+const shapeOf = (rise: number) => (rise < 0.5 ? 'flat' : rise > 5 ? 'mansard' : 'hipped');
 const num = (v?: string) => { const n = parseFloat((v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
 /** Houses OSM has as one block that stand as a high one with low wings: what counts as high, the wings' height and the roof's. */
@@ -201,61 +254,69 @@ for (const e of els) {
   for (const raw of outline(e)) {
     // The stops' glass shelters are laid with the platforms.
     if (t.shelter_type === 'public_transport' && done(raw)) gone.push(raw);
+    // The flight of steps before Sahlgrenska huset, built as steps (`real/sights.ts`).
+    if (e.id === 222895325) { gone.push(raw); continue; }
+    if (PLAIN.includes(e.id)) continue;
     const size = Math.abs(area(raw));
     if ((size < 40 && !LOOKS[e.id]) || (!CUT[e.id] && (toWay(raw) > REACH || !done(raw)))) continue;
     const [dx, dz] = settle(raw);
     const moved = snapped(simplify(raw.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
     const mid = middle(moved);
-    const ground = city.ground(mid);
-    const measured = eavesOf(moved, ground);
-    const mine = parts.flatMap((p) => outline(p).filter((r) => inside(within(r), raw)).map((r) => ({ p, r })));
+    const measured = eavesOf(moved, null, 4.5, fronts(moved)) ?? eavesOf(moved);
+    const mine = parts.filter((p) => !LANTERN.includes(p.id)).flatMap((p) => outline(p).filter((r) => inside(within(r), raw)).map((r) => ({ p, r })));
     // The parts have to make up the house, or the outline stays under them.
     const whole = mine.filter(({ p }) => !num(p.tags!.min_height)).reduce((s, { r }) => s + Math.abs(area(r)), 0) > 0.6 * size;
     const list = [...(whole ? [] : [{ p: e, r: raw }]), ...mine];
     const step = STEPPED[e.id];
     if (step) {
-      const high = hull(city.edges.filter((d) => !d.canopy && d.h - ground > step.over && inside([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2], swell(moved))).flatMap((d) => [d.a, d.b]));
-      list.push({ p: { ...e, tags: { ...t, 'building:part': 'yes', height: String(eavesOf(high, ground)! + step.rise), 'roof:height': String(step.rise) } }, r: high.map(([x, z]) => [x - dx, z - dz] as Pt) });
+      const high = hull(city.edges.filter((d) => !d.canopy && over(d) > step.over && inside([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2], swell(moved))).flatMap((d) => [d.a, d.b]));
+      list.push({ p: { ...e, tags: { ...t, 'building:part': 'yes', height: String(eavesOf(high)! + step.rise), 'roof:height': String(step.rise) } }, r: high.map(([x, z]) => [x - dx, z - dz] as Pt) });
       // What of the outline lies outside each side of the high house: its wings.
       list.shift();
       high.forEach((a, i) => {
         const wing = beyond(moved, a, high[(i + 1) % high.length]);
-        if (wing.length > 2 && Math.abs(area(wing)) > 30) list.unshift({ p: { ...e, id: e.id + 0.5, tags: { ...t, height: String(eavesOf(wing, ground, step.low) ?? step.low), 'roof:shape': 'flat' } }, r: wing.map(([x, z]) => [x - dx, z - dz] as Pt) });
+        if (wing.length > 2 && Math.abs(area(wing)) > 30) list.unshift({ p: { ...e, id: e.id + 0.5, tags: { ...t, height: String(eavesOf(wing, step.low) ?? step.low), 'roof:shape': 'flat' } }, r: wing.map(([x, z]) => [x - dx, z - dz] as Pt) });
       });
     }
-    const cut = CUT[e.id];
-    if (cut) {
+    const slice = (whole_: (typeof list)[number], cut: Cut, depth: number): void => {
       const [ux, uz] = cut.along, len = 500;
       const line = (d: number, back: boolean): [Pt, Pt] => {
-        const m: Pt = [ux * d, uz * d], [a, b]: [Pt, Pt] = [[m[0] - uz * -len, m[1] + ux * -len], [m[0] - uz * len, m[1] + ux * len]];
+        const m: Pt = [ux * d, uz * d], [a, b]: [Pt, Pt] = [[m[0] + uz * len, m[1] - ux * len], [m[0] - uz * len, m[1] + ux * len]];
         return back ? [b, a] : [a, b];
       };
-      list.length = 0;
-      cut.eaves.forEach((h, i) => {
+      const id = whole_.p.id, most = Math.max(...cut.eaves.map((h) => (typeof h === 'number' ? h : h[0])));
+      const ring = whole_.r === raw ? moved : depth ? whole_.r.map(([x, z]) => [x + dx, z + dz] as Pt) : snapped(simplify(whole_.r.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
+      list.splice(list.indexOf(whole_), 1, ...cut.eaves.map((h, i) => {
         // What lies past the cut before it and short of the next.
-        let piece = moved;
+        let piece = ring;
         if (i > 0) piece = beyond(piece, ...line(cut.at[i - 1], true));
         if (i < cut.at.length) piece = beyond(piece, ...line(cut.at[i], false));
-        const rise = num(t.height) && t.height ? Math.max(0, num(t.height)! - Math.max(...cut.eaves)) : 0;
-        list.push({ p: { ...e, id: h === Math.max(...cut.eaves) ? e.id : e.id + (i + 1) / 10, tags: { ...t, height: String(h + rise), 'roof:height': String(rise), 'roof:shape': rise > 1 ? (rise > 6 ? 'mansard' : 'hipped') : 'flat', 'building:part': 'cut' } }, r: piece.map(([x, z]) => [x - dx, z - dz] as Pt) });
-      });
-    }
+        const [low, top] = typeof h === 'number' ? [h, h] : h;
+        // The highest piece has the house's own number: its name hangs there.
+        return { p: { ...whole_.p, id: low === most ? id : id + (i + 1) / 10 + depth / 100, tags: { ...whole_.p.tags, height: String(top), 'roof:height': String(top - low), 'roof:shape': shapeOf(top - low), 'building:part': 'cut' } }, r: piece.map(([x, z]) => [x - dx, z - dz] as Pt) };
+      }));
+      if (cut.then) slice(list.find((l) => l.p.id === id)!, cut.then, depth + 1);
+    };
+    for (const l of [...list]) if (CUT[l.p.id]) slice(l, CUT[l.p.id], 0);
     const out: Array<HousePart & { ring: Pt[] }> = [];
     for (const { p, r } of list) {
       const own = p.tags!;
-      const ring = r === raw ? moved : snapped(simplify(r.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
+      const ring = r === raw ? moved : own['building:part'] === 'cut' ? r.map(([x, z]) => [x + dx, z + dz] as Pt) : own.man_made === 'tower' ? r.map(([x, z]) => [x + dx, z + dz] as Pt) : snapped(simplify(r.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
       if (ring.length < 3) continue;
       const top = num(own.height);
-      const known = eavesOf(ring, ground);
+      const known = eavesOf(ring, null, 4.5, fronts(ring)) ?? eavesOf(ring);
       // A house whose top OSM has well over its measured eaves has a roof between them, whatever its tags leave out.
       const over = p === e && top !== null && known !== null && !own['roof:shape'] ? top - (FRONT[e.id] ?? known) : 0;
       const form = over > 6 && over < 13 ? ROOF.mansard : over > 1.5 && over <= 6 ? ROOF.hipped : FORMS[own['roof:shape'] ?? ''] ?? ROOF.flat;
       const rise = form === ROOF.flat ? 0 : over > 1.5 && over < 13 ? over : num(own['roof:height']) ?? (num(own['roof:levels']) ?? 1) * 2.6;
       const levels = num(own['building:levels']);
       const front = FRONT[p.id] ?? (own['building:part'] === 'cut' ? top! - rise : undefined);
-      const part = p !== e && top !== null && p.tags!.height !== undefined ? eavesOf(ring, ground, top - rise) : null;
+      const part = p !== e && top !== null && p.tags!.height !== undefined ? eavesOf(ring, top - rise) : null;
       const eaves = front ?? part ?? (top !== null && (p !== e || known === null) ? top - rise : known) ?? (levels ? levels * 3.5 + 1 : measured ?? heightOf(t));
-      out.push({ id: p.id, ring, r: [], e: Math.round(eaves * 10), t: Math.round((eaves + rise) * 10), f: form, m: Math.round((num(own.min_height) ?? 0) * 10), b: [], c: colourOf(own) ?? colourOf(t), k: roofColour(own['roof:colour'] ?? t['roof:colour']) });
+      const [low, high] = HEIGHT[p.id] ?? [eaves, eaves + rise];
+      // Hardly a house in the old town has a flat roof: where nothing says what it has, a low hipped one.
+      const bare = !HEIGHT[p.id] && p === e && rise === 0 && !own['roof:shape'] && !own.height && size > 120 && low < 21;
+      out.push({ id: p.id, ring, r: [], e: Math.round(low * 10), t: Math.round((bare ? low + 2.9 : high) * 10), f: HEIGHT[p.id] ? FORMS[shapeOf(high - low)] : bare ? ROOF.hipped : form, m: Math.round((num(own.min_height) ?? 0) * 10), b: [], c: colourOf(own) ?? colourOf(t), k: roofColour(own['roof:colour'] ?? t['roof:colour']) });
     }
     // Where a wall stands against a part as high, or higher, it starts over that part's eaves.
     for (const a of out) {
@@ -271,7 +332,7 @@ for (const e of els) {
     // A part wholly under another at the same place is left out.
     const kept = out.filter((a) => !out.some((c) => c !== a && c.m <= a.m && c.e >= a.t && inside(within(a.ring), c.ring) && Math.abs(area(c.ring)) > Math.abs(area(a.ring))));
     houses.push({ house: { id: e.id, name: t.name, parts: kept.map(({ ring: _, ...p }) => p) }, mid, rings: kept.map((k) => k.ring) });
-    report.push(`${e.id} ${(t.name ?? '').padEnd(28)} ${Math.round(size)} m², ${kept.length} parts, moved ${Math.hypot(dx, dz).toFixed(1)} m, eaves ${measured?.toFixed(1) ?? 'not measured'}, OSM ${t.height ?? (t['building:levels'] ? `${t['building:levels']} levels` : 'none')}, drawn ${kept.map((k) => k.t / 10).join(' ').slice(0, 60)}`);
+    report.push(`${e.id} x${Math.round(Math.min(...moved.map((p) => p[0])))}..${Math.round(Math.max(...moved.map((p) => p[0])))} z${Math.round(Math.min(...moved.map((p) => p[1])))}..${Math.round(Math.max(...moved.map((p) => p[1])))} ${t['addr:street'] ?? ''} ${t['addr:housenumber'] ?? ''} ${(t.name ?? '').padEnd(28)} ${Math.round(size)} m², ${kept.length} parts, moved ${Math.hypot(dx, dz).toFixed(1)} m, eaves ${measured?.toFixed(1) ?? 'not measured'}, OSM ${t.height ?? (t['building:levels'] ? `${t['building:levels']} levels` : 'none')}, drawn ${kept.map((k) => k.t / 10).join(' ').slice(0, 60)}`);
   }
 }
 
@@ -347,8 +408,11 @@ for (const { key, rect } of cityTiles()) {
   const own = houses.filter(({ house, mid: [x, z] }) => !BY_HAND.includes(house.id) && x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1);
   // The plain buildings these stand in the place of, whichever square has them.
   const buildings = f.buildings.filter((b) => {
-    const m = within(unpack(b as number[], 3, (b.length - 3) / 2).map(([x, z]) => [x + cx, z + cz] as Pt));
-    return !gone.some((r) => inside(m, r)) && !houses.some(({ rings }) => rings.some((r) => inside(m, r)));
+    const ring = unpack(b as number[], 3, (b.length - 3) / 2).map(([x, z]) => [x + cx, z + cz] as Pt);
+    const m = within(ring);
+    if (gone.some((r) => inside(m, r)) || houses.some(({ rings }) => rings.some((r) => inside(m, r)))) return false;
+    // A house round a yard has its middle outside it: the same one, if most of its corners are a new house's too.
+    return !houses.some(({ rings }) => ring.filter((c) => rings.some((r) => r.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1]) < 3))).length > 0.7 * ring.length);
   });
   const lamps = city.lamps.filter(([x, z]) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1 && DONE.some((d) => Math.hypot(x - d.at[0], z - d.at[1]) < d.reach + 25));
   if (!own.length && !lamps.length && buildings.length === f.buildings.length) continue;

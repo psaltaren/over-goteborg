@@ -7,7 +7,7 @@ import type { Group, Mesh, MeshBasicMaterial } from 'three';
 import { rgb } from '../gfx/color';
 import type { Physics, StaticCollider } from '../physics';
 import { Section } from '../world/section';
-import { streetOsmSteps, type StreetPlace } from '../world/streetOsm';
+import { streetOsmSteps, type StreetLook, type StreetPlace } from '../world/streetOsm';
 import { grow, STREET_Y, TILE, type Pt, type Rect } from './geo';
 import { Rails } from './rails';
 import type { Link } from './trackData';
@@ -173,6 +173,9 @@ export class Tiles {
   /** The tram tracks to lay in each square: not known yet (undefined), or none to be had (null, offline). */
   private rails: Rails | null | undefined = undefined;
 
+  /** The look the squares are built in, one for each square (the evening's, `evening/houses.ts`): plain without. */
+  look: ((seed: number) => StreetLook & { finish(s: Section): () => void }) | null = null;
+
   /** @param windowLight how lit the windows are now, 0 by day to 1 at night. */
   constructor(private readonly physics: Physics, private readonly windowLight: () => number) {}
 
@@ -206,7 +209,8 @@ export class Tiles {
     const s = new Section(`tile-${key}`, OPEN_AMBIENT, false, true);
     // The whole city is paved between its houses: the parks, squares and water come as areas of their own. One base for
     // every square, so no seam shows where a square that reads as suburb meets one that reads as city.
-    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, squarePlace(rect, seed));
+    const look = this.look?.(seed);
+    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, { ...squarePlace(rect, seed), look });
     yield;
     const quay: StaticCollider[] = [];
     for (const [a, b] of quayWalls(file)) {
@@ -219,6 +223,7 @@ export class Tiles {
     // The tram tracks: the rails in the street, the wire over them and its poles.
     const poles = this.rails ? yield* this.rails.buildSteps(s, this.physics, rect, STREET_Y) : [];
     yield;
+    const putOut = look?.finish(s);
     const group = yield* s.finishSteps();
     const windows: Mesh | null = built.windows;
     if (windows) this.windows.add(windows);
@@ -227,6 +232,7 @@ export class Tiles {
       release: () => {
         for (const c of [...built.colliders, ...quay, ...poles]) this.physics.remove(c);
         if (windows) this.windows.delete(windows);
+        putOut?.();
       },
     };
   }

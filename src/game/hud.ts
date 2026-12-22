@@ -417,6 +417,11 @@ export class Hud {
     }
   }
 
+  /** The player seen from behind: no crosshair, and the prompt below the figure rather than on it. */
+  setBehind(behind: boolean): void {
+    if (this.root.classList.contains('is-behind') !== behind) this.root.classList.toggle('is-behind', behind);
+  }
+
   /** What the player can do here, under the crosshair. A leading key (`E · Sätt upp en lapp`) is drawn as a key cap. */
   setInteraction(message: string | null): void {
     const hidden = message === null;

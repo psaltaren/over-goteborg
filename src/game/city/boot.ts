@@ -28,7 +28,7 @@ import { placeListener } from '../sfx';
 import { gpuName, Telemetry } from '../telemetry';
 import { TouchControls } from '../touchControls';
 import { Warnings } from '../warnings';
-import { daylight, OpenAirWeather, Weather } from '../weather';
+import { daylight, isWet, OpenAirWeather, Weather } from '../weather';
 import { setDaylight } from '../world/section';
 import { Sky } from '../world/sky';
 import { TRAM_FLOOR, TRAM_PLATFORM, TRAM_WIDTH } from '../layout';
@@ -94,6 +94,13 @@ function startClock(params: URLSearchParams, debug: boolean, now = Date.now() / 
   return stockholmEpoch(y, mo, d, Number(m[4]), Number(m[5]), Number(m[6] ?? 0));
 }
 
+/** Ten past five this afternoon if it is dark by then, else the middle of the evening: the hour `?kvall` starts at. */
+function eveningClock(now: number): number {
+  const t = stockholm(now);
+  const at = stockholmEpoch(t.year, t.month, t.day, 17, 10);
+  return daylight(at) < 0.1 ? at : stockholmEpoch(t.year, t.month, t.day, 23, 10);
+}
+
 export async function startGame(root: HTMLElement, options: GameOptions = {}): Promise<void> {
   const touchMode = usesTouchControls();
   // Menus, help and settings in the player's language; the world stays Swedish.
@@ -144,8 +151,12 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   const hemisphere = new HemisphereLight(0xe9efff, 0x3b342c, 2.4);
   scene.add(hemisphere);
 
+  // `?kvall`: the rainy evening look (`evening/`), on an evening of its own; `?kvall=auto` on the real clock and weather.
+  const kvall = params.has('kvall');
+  const staged = kvall && params.get('kvall') !== 'auto';
   let time = startClock(params, debug);
-  const followClock = !debug || !params.has('clock');
+  if (staged && !(debug && params.has('clock'))) time = eveningClock(time);
+  const followClock = !staged && (!debug || !params.has('clock'));
   /** How lit the city's windows are: none by day, all at night (as the metro's streets have them, `weather.ts`). */
   const windowLight = () => Math.min(1, (1 - daylight(time)) * 1.4);
   const world = new CityWorld(physics, windowLight);
@@ -161,7 +172,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     console.warn('No Västlänken:', err);
     return null;
   });
-  const sky = new Sky();
+  const evening = kvall ? new (await import('./evening/evening')).Evening(scene, world.tiles, touchMode) : null;
+  const sky = new Sky(evening?.night);
   scene.add(sky.mesh);
   await setProgress(0.1);
 
@@ -239,6 +251,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   const tramData = await tramsUp;
   const trams = tramData ? new Trams(physics, tramData.table, tramData.runs, tramData.links) : null;
   if (trams) scene.add(trams.group);
+  if (trams) evening?.addTrams(trams);
   // The stops: platforms, shelters, names, and the next trams on their displays.
   const stops = tramData ? new Stops(physics, tramData.table, tramData.runs, tramData.links) : null;
   if (stops) scene.add(stops.group);
@@ -306,6 +319,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   const inCity = (x: number, z: number) => x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1;
   const place = options.resume ? savedPlace() : null;
   if (place && inCity(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
+  if (staged) player.teleport(new Vector3(PLACES.Brunnsparken[0], STREET_Y + DROP, PLACES.Brunnsparken[1]), yawToward(PLACES.Brunnsparken, PLACES.Stenpiren));
+  const rider = evening?.addRider(physics, player, hud) ?? null;
   let boundKeys = '';
   settings.on((s) => {
     if (player.camera.fov !== s.fov) {
@@ -328,11 +343,16 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     }
   }, { capture: true });
 
-  const weather = new Weather(scene, [], debug ? params.get('weather') : null, time);
+  const weather = new Weather(scene, [], (debug ? params.get('weather') : null) ?? (staged ? 'rain' : null), time);
   const openWeather = new OpenAirWeather(scene);
   const warnings = new Warnings(debug ? params.get('warning') : null);
 
   let renderNeeded = true;
+  /** Draws the frame: straight to the screen, or through the evening's last pass. */
+  const draw = () => {
+    if (evening) evening.render(renderer, player.camera, scene.fog as Fog);
+    else renderer.render(scene, player.camera);
+  };
   let pixel = false;
   const resolution = new AdaptiveResolution();
   let batteryTold = false;
@@ -446,7 +466,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     move: (forward, side) => player.setTouchMovement(forward, side),
     look: (dx, dy) => player.look(dx, dy),
     run: (enabled) => player.setTouchRunning(enabled),
-    jump: () => player.jump(), sit: nothing, climb: nothing, use: nothing,
+    jump: () => player.jump(), sit: nothing, climb: nothing, use: () => rider?.use(),
     throttle: nothing, doors: nothing,
     pause, map: nothing, activateAudio: () => audio.start(),
   });
@@ -463,13 +483,14 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     if (action === 'pixels') togglePixels();
     if (action === 'help') hud.toggleHelp();
     if (action === 'motion') toggleMotion();
+    if (action === 'use' && !paused) rider?.use();
   });
   // A gamepad, polled every frame: it can also resume from the menu without the mouse.
   const pads = new Gamepads({
     move: (forward, side, running) => player.setPadMovement(forward, side, running),
     look: (dx, dy) => { if (player.enabled) player.look(dx, dy); },
     jump: () => player.jump(),
-    use: nothing, sit: nothing, map: nothing,
+    use: () => { if (!paused) rider?.use(); }, sit: nothing, map: nothing,
     help: () => hud.toggleHelp(),
     pause: () => {
       if (!paused) { pause(); return; }
@@ -515,6 +536,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       rang = performance.now();
       audio.bell();
       hud.say(text.tram.aside, 4);
+      rider?.rang();
     }
     const to = stepAside(player.feet.x, player.feet.z, hit.section, trams!.obstacles(), trams!.tracksNear(player.feet.x, player.feet.z, 30), TRAM_WIDTH / 2,
       (x, z) => physics.free(x, STREET_Y, z, player.collider));
@@ -592,6 +614,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
         warned.set(tram.state.id, now);
         rang = now;
         audio.bell(0.8);
+        rider?.rang();
       }
     }
     if (warned.size > 64) warned.clear();
@@ -647,7 +670,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     pads.poll(dt, !paused && player.enabled, false);
     if (paused) {
       if (renderNeeded) {
-        renderer.render(scene, player.camera);
+        draw();
         renderNeeded = false;
       }
       return;
@@ -711,6 +734,11 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     const doorway = under ? null : trams?.doorway(player.feet);
     if (doorway) player.teleport(new Vector3(doorway[0], player.feet.y + 0.02, doorway[1]));
     player.update(dt);
+    if (rider) {
+      rider.update(dt, !aboard && !under, sky.daylight);
+      hud.setInteraction(!touchMode && rider.canUse ? (rider.scooter ? text.kvall.off : text.kvall.on) : null);
+      touch?.setContext(false, false, false, rider.canUse);
+    }
     world.keepUp(player.feet.x, player.feet.z, 6);
     lap('build');
     if (player.feet.y < (under ? RAIL_HAGA - 20 : FALL_Y)) respawn(text.unstuck.done);
@@ -727,7 +755,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     // How late Västtrafik's word has it, from a minute late.
     const late = riding && riding.next >= 0 ? tramData!.table.lateAt(riding.id, riding.next) : null;
     if (ridingLine && late !== null && late >= 60) ridingLine += `, ${sv.tram.late.replace('{min}', String(Math.floor(late / 60)))}`;
-    hud.setStatus(under && underground ? underground.where(player.feet.x, player.feet.z) : near.name, ridingLine);
+    hud.setStatus(under && underground ? underground.where(player.feet.x, player.feet.z) : near.name, ridingLine || rider?.status || '');
     const out = listening ? audio.output : null;
     if (out) placeListener(out, player.camera.position, player.yaw);
     weather.update(dt, time, null, out);
@@ -737,10 +765,11 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     setDaylight(sky.daylight);
     const fog = scene.fog as Fog;
     // Under the street, a tunnel's dark and its shorter sight.
-    const far = under ? UNDER_FOG.far : FOG.far;
+    const open = evening && windowLight() > 0.5 ? evening.fog : FOG;
+    const far = under ? UNDER_FOG.far : open.far;
     if (under) fog.color.setHex(UNDER_FOG.color);
     else fog.color.copy(sky.horizon);
-    fog.near = under ? UNDER_FOG.near : FOG.near;
+    fog.near = under ? UNDER_FOG.near : open.near;
     fog.far = far;
     (scene.background as Color).copy(fog.color);
     if (Math.abs(player.camera.far - (far + 10)) > 4) {
@@ -748,6 +777,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       player.camera.updateProjectionMatrix();
     }
     hemisphere.intensity = 2.4 * (1 + Math.max(0, sky.daylight - 0.4));
+    evening?.update(dt, windowLight(), isWet(weather.state) ? 0.4 + 0.6 * weather.state.intensity : 0, sky, player.feet.x, player.feet.z, !motion, under);
     openWeather.update(dt, time, weather.state, player.camera.position, under ? 0 : 1, STREET_Y);
     lap('sky');
     if (trams && !under) tramSound(dt);
@@ -759,6 +789,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     }
     // Under the street no rain, no gulls and no bell from Domkyrkan's tower.
     sounds.update(time, out, under ? CALM : weather.state, under ? 0 : sky.daylight, player.feet.x, player.feet.z, under);
+    evening?.hear(out, player.feet.x, player.feet.z);
     if (player.stepped > 0) footsteps.update(player.stepped, player.running, 'stone', out);
     else footsteps.rest();
     secondTimer -= dt;
@@ -771,7 +802,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       if (placeTimer % 60 === 0) void tramData?.ensure(time + 120);
     }
     lap('hud');
-    renderer.render(scene, player.camera);
+    draw();
     lap('render');
     workMs = performance.now() - now;
     if (debug && workMs > 40) {
@@ -812,6 +843,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       /** The sound, and the city's own (rain, gulls, the bell). */
       audio,
       sounds,
+      /** The evening look (`?kvall`), null without it. */
+      evening,
       /** Aboard the nearest tram standing at a stop with its doors open (else the nearest), in its second section's aisle, facing ahead. */
       ride() {
         const tram = trams?.drawn.find((t) => t.state.doors > 0.5 && t.state.line) ?? trams?.drawn[0];
@@ -914,7 +947,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   await world.settle(player.feet.x, player.feet.z);
   await setProgress(0.95);
   await renderer.compileAsync(scene, player.camera);
-  renderer.render(scene, player.camera);
+  draw();
   renderNeeded = false;
   await setProgress(1);
   const loadS = (performance.now() - (options.since ?? loadStart)) / 1000;

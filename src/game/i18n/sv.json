@@ -1000,5 +1000,15 @@
     "greets": "{name}: ”{line}”",
     "morning": "God morron!",
     "hello": "Hej hej!"
+  },
+  "kvall": {
+    "on": "E · Ta elsparkcykeln",
+    "off": "E · Kliv av",
+    "fetch": "Hämta paketet: {m} m",
+    "carry": "Domkyrkan: {m} m · {left} kvar",
+    "picked": "Paketet ska till Domkyrkan inom {limit}. Plingar spårvagnen åt dig är det förlorat.",
+    "delivered": "Framme på {time}. Bästa tid: {best}.",
+    "late": "För sent. Mottagaren har gått hem. Hämta ett nytt paket i Brunnsparken.",
+    "rung": "Spårvagnen plingade och paketet for i spåret. Hämta ett nytt i Brunnsparken."
   }
 }

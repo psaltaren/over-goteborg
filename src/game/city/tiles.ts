@@ -10,6 +10,10 @@ import { Section } from '../world/section';
 import { streetOsmSteps, type StreetLook, type StreetPlace } from '../world/streetOsm';
 import { grow, STREET_Y, TILE, type Pt, type Rect } from './geo';
 import { Rails } from './rails';
+import { houseSteps } from './real/build';
+import type { House } from './real/data';
+import { layDrottningtorget, SQUARE_TILE } from './real/square';
+import { letters } from './osm/signs.json';
 import type { Link } from './trackData';
 
 const OPEN_AMBIENT = rgb(0x4a4a4a);
@@ -35,6 +39,9 @@ export interface TileFile {
   buildings: Array<Array<number | null>>;
   roads: number[][];
   areas: number[][];
+  /** The houses drawn as they stand, and the city's own lamp posts, where the square has them (`scripts/gbg-houses.ts`). */
+  houses?: House[];
+  lamps?: number[];
 }
 
 /** Where each square's file is served, by key: Vite fills the list in at build time (a static list, not a build's). */
@@ -174,10 +181,10 @@ export class Tiles {
   private rails: Rails | null | undefined = undefined;
 
   /** The look the squares are built in, one for each square (the evening's, `evening/houses.ts`): plain without. */
-  look: ((seed: number) => StreetLook & { finish(s: Section): () => void }) | null = null;
+  look: ((seed: number) => StreetLook & { shop(x: number, z: number): void; finish(s: Section): () => void }) | null = null;
 
-  /** @param windowLight how lit the windows are now, 0 by day to 1 at night. */
-  constructor(private readonly physics: Physics, private readonly windowLight: () => number) {}
+  /** @param windowLight how lit the windows are now, 0 by day to 1 at night; `phone` for the facades at half the size. */
+  constructor(private readonly physics: Physics, private readonly windowLight: () => number, private readonly phone = false) {}
 
   /** The tram tracks, once fetched (null when they cannot be): the squares with files wait for them. */
   setTracks(links: Link[] | null): void {
@@ -210,7 +217,10 @@ export class Tiles {
     // The whole city is paved between its houses: the parks, squares and water come as areas of their own. One base for
     // every square, so no seam shows where a square that reads as suburb meets one that reads as city.
     const look = this.look?.(seed);
-    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, { ...squarePlace(rect, seed), look });
+    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, { ...squarePlace(rect, seed), look, posts: file.lamps && unpack(file.lamps, 0, file.lamps.length / 2).map(([x, z]) => [x + cx, z + cz]) });
+    yield;
+    const real = file.houses ? yield* houseSteps(s, this.physics, file.houses, cx, cz, this.phone, look ? (x, z) => look.shop(x, z) : null) : null;
+    const furniture = key === SQUARE_TILE && known !== 'failed' ? layDrottningtorget(s, this.physics, letters[0]) : [];
     yield;
     const quay: StaticCollider[] = [];
     for (const [a, b] of quayWalls(file)) {
@@ -225,13 +235,13 @@ export class Tiles {
     yield;
     const putOut = look?.finish(s);
     const group = yield* s.finishSteps();
-    const windows: Mesh | null = built.windows;
-    if (windows) this.windows.add(windows);
+    const windows = [built.windows, real?.windows].filter((w): w is Mesh => !!w);
+    for (const w of windows) this.windows.add(w);
     return {
       group,
       release: () => {
-        for (const c of [...built.colliders, ...quay, ...poles]) this.physics.remove(c);
-        if (windows) this.windows.delete(windows);
+        for (const c of [...built.colliders, ...(real?.colliders ?? []), ...furniture, ...quay, ...poles]) this.physics.remove(c);
+        for (const w of windows) this.windows.delete(w);
         putOut?.();
       },
     };

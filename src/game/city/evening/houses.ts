@@ -9,7 +9,7 @@ import { rgb, scale } from '../../gfx/color';
 import type { Section } from '../../world/section';
 import type { StreetLook, StreetWall } from '../../world/streetOsm';
 import type { CityLight, LightMap } from './light';
-import { BAY, facadeSheet, rowOf, SHOP_ROW } from './sheet';
+import { BAY, facadeSheet, rowOf, SHOP_ROW } from '../real/sheet';
 import { AIR, FACADES, SHOPS } from './style';
 
 /** The shops' storey, and a shop's width as near as the wall allows. */
@@ -102,6 +102,11 @@ export class EveningHouses implements StreetLook {
       const [c0, s0, c1, s1] = [i, i + 1].flatMap((k) => [Math.cos((k / sides) * Math.PI * 2), Math.sin((k / sides) * Math.PI * 2)]);
       this.beams.quad(new Vector3(x + c0 * r1 * part, y + 0.3, z + s0 * r1 * part), new Vector3(x + c1 * r1 * part, y + 0.3, z + s1 * r1 * part), new Vector3(x + c1 * r0, y + top, z + s1 * r0), new Vector3(x + c0 * r0, y + top, z + s0 * r0), none, { colors: [none, none, bright, bright] });
     }
+  }
+
+  /** A real house's shop window (`real/build.ts`), as light on the pavement. */
+  shop(x: number, z: number): void {
+    this.lights.push({ x, z, r: 6.5, colour: AIR.shop, power: 0.55 });
   }
 
   /** The square's lights onto the map, and its beams into the section; returns what puts them out again. */

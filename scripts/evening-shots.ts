@@ -1,4 +1,4 @@
-// Pictures of Brunnsparken from fixed places, to compare one look with another: `bun scripts/evening-shots.ts` (with
+// Pictures of Brunnsparken and Drottningtorget from fixed places, to compare one look with another: `bun scripts/evening-shots.ts` (with
 // `bun run dev` running). They go to `shots/evening/<name>/` (ignored by git) with a contact sheet, `sheet.png`.
 //
 //   bun scripts/evening-shots.ts --name before              the city as it is, by day and in the evening
@@ -21,6 +21,14 @@ export const VIEWS: Record<string, { at: Pt; to: Pt }> = {
   north: { at: [bx + 34, bz + 12], to: [bx + 30, bz - 90] },
   east: { at: [bx, bz], to: PLACES.Drottningtorget },
   west: { at: [bx - 4, bz], to: PLACES.Stenpiren },
+  // Drottningtorget, from where the photographs of its houses were taken.
+  station: { at: [86, -326], to: [58, -292] },
+  kiosk: { at: [106, -368], to: [80, -332] },
+  eggers: { at: [100, -366], to: [140, -318] },
+  post: { at: [84, -372], to: [20, -360] },
+  radisson: { at: [72, -384], to: [138, -434] },
+  opera: { at: [112, -372], to: [202, -322] },
+  hyatt: { at: [136, -262], to: [112, -212] },
   cathedral: { at: PLACES.Domkyrkan, to: PLACES.Brunnsparken },
 };
 

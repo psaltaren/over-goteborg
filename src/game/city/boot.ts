@@ -41,6 +41,8 @@ import { areaOf } from './liveMatch';
 import { LiveTrams, situationsFor, type LiveStatus } from './liveTrams';
 import { CitySounds } from './citySounds';
 import { Landmarks } from './landmarks';
+import { RealSigns, type SignFile } from './real/signs';
+import signFile from './osm/signs.json';
 import { Stops } from './stops';
 import { Trams, type Aboard } from './trams';
 import { BUILD_REACH, CityWorld } from './world';
@@ -159,7 +161,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   const followClock = !staged && (!debug || !params.has('clock'));
   /** How lit the city's windows are: none by day, all at night (as the metro's streets have them, `weather.ts`). */
   const windowLight = () => Math.min(1, (1 - daylight(time)) * 1.4);
-  const world = new CityWorld(physics, windowLight);
+  const world = new CityWorld(physics, windowLight, touchMode);
   scene.add(world.group);
   // The trams' tracks and timetable, fetched alongside the rest; offline, the city opens without them.
   // The squares lay the tracks in their streets, and wait for them (not for the timetable).
@@ -281,6 +283,9 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   // Kopparmärra, and the city's sounds: rain, gulls, Domkyrkan's bell.
   const landmarks = new Landmarks(physics);
   scene.add(landmarks.group);
+  // The names on the houses from Centralstationen on, as they are.
+  const signs = new RealSigns(signFile as unknown as SignFile, touchMode);
+  scene.add(signs.mesh);
   const underFile = await undergroundUp;
   const underground = underFile ? new Underground(underFile, physics, world, () => time) : null;
   /** The door last stepped into, so standing in one says or does it once; and no door at all for a moment after one. */
@@ -777,6 +782,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       player.camera.updateProjectionMatrix();
     }
     hemisphere.intensity = 2.4 * (1 + Math.max(0, sky.daylight - 0.4));
+    signs.mesh.visible = !under;
+    signs.update(1 - windowLight());
     evening?.update(dt, windowLight(), isWet(weather.state) ? 0.4 + 0.6 * weather.state.intensity : 0, sky, player.feet.x, player.feet.z, !motion, under);
     openWeather.update(dt, time, weather.state, player.camera.position, under ? 0 : 1, STREET_Y);
     lap('sky');

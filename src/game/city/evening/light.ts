@@ -7,7 +7,7 @@
 
 import { CanvasTexture, Color, LinearFilter, NoColorSpace, Vector3, type Material } from 'three';
 import { STREET_Y } from '../geo';
-import { SHOP_ROW, ROWS } from './sheet';
+import { SHOP_ROW, ROWS } from '../real/sheet';
 import { AIR, LIT_WINDOWS } from './style';
 
 /** A light seen from above: where, how far it reaches, its colour, and how strong it is (1 is a street lamp). */

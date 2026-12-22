@@ -54,15 +54,15 @@ export interface NeonSign {
 export const SIGNS: NeonSign[] = [
   { text: 'GÖTEBORG', at: [395.7, -428.4, -0.02, 1, 15.5], kind: 'roof', colour: '#ff3d5a', accent: '#ff8fa0' },
   { text: 'HOTELL KANALEN', at: [462.1, -290.0, 0.029, -1, 18], kind: 'roof', colour: '#54d8ff', accent: '#b6f0ff' },
-  { text: 'NATTKAFÉ', at: [385.7, -354.9, 0.025, -1, 34.5], kind: 'wall', colour: '#ffb347', accent: '#ff5a36' },
-  { text: 'BIOGRAF', at: [350.5, -355.5, -0.012, -1, 34.5], kind: 'blade', colour: '#ff4fa3', accent: '#ffd166' },
-  { text: 'JAZZ', at: [402.0, -354.5, 0.025, -1, 34.5], kind: 'blade', colour: '#7c6bff', accent: '#57e0ff', flickers: true },
+  { text: 'NATTKAFÉ', at: [385.7, -354.4, 0.025, -1, 34.5], kind: 'wall', colour: '#ffb347', accent: '#ff5a36' },
+  { text: 'BIOGRAF', at: [350.5, -354.6, -0.012, -1, 34.5], kind: 'blade', colour: '#ff4fa3', accent: '#ffd166' },
+  { text: 'JAZZ', at: [402.0, -353.9, 0.025, -1, 34.5], kind: 'blade', colour: '#7c6bff', accent: '#57e0ff', flickers: true },
   { text: 'RÄKOR', at: [353.9, -429.2, -0.016, 1, 15.5], kind: 'wall', colour: '#ff6f59', accent: '#8ff5ff' },
   { text: 'HOTELL', at: [447.7, -435.7, -1, -0.026, 18], kind: 'blade', colour: '#ff3d4f', accent: '#ffe3a3' },
   { text: 'SPELHALL', at: [463.3, -427.3, -0.027, 1, 18], kind: 'wall', colour: '#5cffb1', accent: '#ff5fd0', flickers: true },
   { text: 'RAMEN', at: [372.3, -428.9, -0.016, 1, 15.5], kind: 'blade', colour: '#ff5a36', accent: '#fff0c2' },
   { text: 'RADIO & TV', at: [445.9, -290.5, 0.029, -1, 18], kind: 'wall', colour: '#67c8ff', accent: '#ffffff' },
-  { text: 'BAR', at: [308.4, -356.1, 0.023, -1, 34.5], kind: 'blade', colour: '#ffd23f', accent: '#ff4f7b' },
+  { text: 'BAR', at: [308.3, -355.0, 0.023, -1, 34.5], kind: 'blade', colour: '#ffd23f', accent: '#ff4f7b' },
   { text: 'DANS', at: [298.2, -390.7, 1, 0.025, 13], kind: 'wall', colour: '#e36bff', accent: '#ffd9ff' },
 ];
 

@@ -56,6 +56,8 @@ export interface StreetPlace {
   reach?: number;
   /** The most street lamps laid (24). */
   lamps?: number;
+  /** The street lamps' own places, where they are known: along the streets near them no others are laid. */
+  posts?: Array<[number, number]>;
   /** More kept clear of buildings (a hall's own building). */
   clear: Rect[];
   /** Where one can walk: the walls within it get colliders. */
@@ -513,7 +515,7 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
         const side = (lamps % 2) * 2 - 1;
         const x = a0.x + dir.x * t - dir.y * side * (width / 2 + 0.8);
         const z = a0.y + dir.y * t + dir.x * side * (width / 2 + 0.8);
-        if (!within(walk, x, z) || keepClear.some((q) => within(q, x, z, 1))) continue;
+        if (!within(walk, x, z) || keepClear.some((q) => within(q, x, z, 1)) || at.posts?.some(([px, pz]) => Math.hypot(px - x, pz - z) < 35)) continue;
         s.lit.box({ x: x - 0.07, y: G, z: z - 0.07 }, { x: x + 0.07, y: G + 5.4, z: z + 0.07 }, rgb(0x2e3238));
         s.unlit.box({ x: x - 0.25, y: G + 5.1, z: z - 0.18 }, { x: x + 0.25, y: G + 5.3, z: z + 0.18 }, LAMP);
         if (look) look.lamp(s, x, G, z);
@@ -523,6 +525,17 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
       }
       carry = Math.max(0, carry - len);
     }
+  }
+
+  // The city's own posts: grey steel with a lamp on an arm to either side.
+  for (const [k, [x, z]] of (at.posts ?? []).entries()) {
+    const [ex, ez] = k % 2 ? [1, 0.12] : [0.12, 1];
+    s.lit.box({ x: x - 0.09, y: G, z: z - 0.09 }, { x: x + 0.09, y: G + 6.6, z: z + 0.09 }, rgb(0x8b9092));
+    s.lit.box({ x: x - ex, y: G + 6.45, z: z - ez }, { x: x + ex, y: G + 6.55, z: z + ez }, rgb(0x8b9092));
+    for (const side of [-1, 1]) s.unlit.box({ x: x + side * (ex - 0.12) - 0.2, y: G + 6.1, z: z + side * (ez - 0.12) - 0.2 }, { x: x + side * (ex - 0.12) + 0.2, y: G + 6.4, z: z + side * (ez - 0.12) + 0.2 }, LAMP);
+    if (look) look.lamp(s, x, G, z);
+    else s.light(x, G + 6, z, rgb(0xffdca8), 1.1, 13);
+    colliders.push(physics.box({ x: x - 0.12, y: G, z: z - 0.12 }, { x: x + 0.12, y: G + 3, z: z + 0.12 }));
   }
 
   // The streets' names, in white on blue, on the nearest house at each corner of the square's neighbourhood.

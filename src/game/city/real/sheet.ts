@@ -1,20 +1,22 @@
 // The facade sheet: every kind of storey, and the shops along the street, painted once at the start into one texture,
-// so the whole city's walls stay one layer per square. Each row is one storey high and four bays wide, and repeats
+// so the whole city's walls stay one layer per square: the evening's made-up kinds and the real houses' own (`rows.ts`). Each row is one storey high and four bays wide, and repeats
 // along the wall. The colour says what the wall looks like (greys, times the house's own colour); the alpha says how
 // much of it is glass, which the evening lights from inside (`light.ts`).
 
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace, ClampToEdgeWrapping, type Texture } from 'three';
 import { canvas, mulberry32 } from '../../gfx/textures';
-import { FACADES, SHOPS, type FacadeStyle, type Goods } from './style';
+import { FACADES, SHOPS, type FacadeStyle, type Goods } from '../evening/style';
+import { GROUNDS, STOREYS, type Ground, type Storey } from './rows';
 
 /** Pixels: a row's height, and the sheet's width (four bays). */
 const ROW = 256;
 const WIDE = 1024;
 const BAYS = 4;
 /** The shops' rows start here, over the storeys' (the shader tells them apart by it). */
-export const SHOP_ROW = FACADES.length;
+export const SHOP_ROW = FACADES.length + STOREYS.length;
 export const SHOP_ROWS = Math.ceil(SHOPS.length / 2);
-export const ROWS = SHOP_ROW + SHOP_ROWS;
+export const GROUND_ROW = SHOP_ROW + SHOP_ROWS;
+export const ROWS = GROUND_ROW + GROUNDS.length;
 /** A bay's width, and a storey's height, as near as the house allows, in meters. */
 export const BAY = 3.2;
 
@@ -264,19 +266,204 @@ function shops(p: Painter, row: number, y: number): void {
   }
 }
 
+/** Bricks over a whole row, each a little different, about the colour given. */
+function bricks(p: Painter, y: number, [r, g, b]: [number, number, number], spread = 26): void {
+  p.wall(0, y, WIDE, ROW, `rgb(${r * 0.8},${g * 0.8},${b * 0.8})`);
+  for (let k = 0; k < ROW / 8; k++) for (let x = (k % 2) * -11; x < WIDE; x += 22) {
+    const v = (p.rnd() - 0.5) * spread;
+    p.on(x + 1, y + k * 8 + 1, 20, 6, `rgb(${r + v},${g + v},${b + v * 0.8})`);
+  }
+}
+
+/** A round-headed opening: its frame, and the glass in it. `w` wide, its arch springing at `spring`, down to `foot`. */
+function arch(p: Painter, cx: number, w: number, spring: number, foot: number, frame: string, bars: string, lamp = false): void {
+  const path = (c: Ctx, r: number, grow: number) => { c.beginPath(); c.arc(cx, spring, r, Math.PI, 0); c.rect(cx - r, spring, r * 2, foot - spring + grow); c.fill(); };
+  p.c.fillStyle = frame;
+  path(p.c, w / 2 + 9, 0);
+  const g = p.c.createLinearGradient(0, spring - w / 2, 0, foot);
+  g.addColorStop(0, lamp ? '#fff6dc' : '#ffeccb');
+  g.addColorStop(1, lamp ? '#d8a565' : '#b98f62');
+  p.c.fillStyle = g;
+  path(p.c, w / 2, 0);
+  p.m.fillStyle = '#fff';
+  path(p.m, w / 2, 0);
+  p.wall(cx - 2, spring - w / 2, 4, foot - spring + w / 2, bars);
+  for (const k of [0, 0.4]) p.wall(cx - w / 2, spring + (foot - spring) * k, w, 4, bars);
+}
+
+/** Four bays of a real house's storey, after photographs of it. */
+function realStorey(p: Painter, kind: Storey, y: number): void {
+  const B = WIDE / BAYS;
+  const each = (paint: (x: number, b: number) => void) => { for (let b = 0; b < BAYS; b++) paint(b * B, b); };
+  if (kind === 'station') {
+    // Yellow-brown brick, windows in pairs under round white awnings, a dentilled band.
+    bricks(p, y, [204, 176, 126], 44);
+    p.on(0, y + ROW - 14, WIDE, 14, '#8a714c');
+    for (let x = 0; x < WIDE; x += 32) p.on(x, y + 6, 16, 14, '#8a714c');
+    each((x) => {
+      room(p, x + 60, y + 96, B - 120, 118);
+      p.wall(x + B / 2 - 5, y + 96, 10, 118, '#4e4334');
+      p.wall(x + 60, y + 150, B - 120, 5, '#4e4334');
+      p.on(x + 48, y + 214, B - 96, 9, '#c9b48a');
+      p.c.fillStyle = '#efeae0';
+      p.m.fillStyle = '#000';
+      for (const c of [p.c, p.m]) { c.beginPath(); c.arc(x + B / 2, y + 122, 78, Math.PI, 0); c.fill(); }
+      for (let k = -3; k <= 3; k++) p.on(x + B / 2 + k * 21, y + 60 + Math.abs(k) * 8, 2, 62 - Math.abs(k) * 8, 'rgba(90,84,72,0.35)');
+      p.shade(x + B / 2 - 78, y + 122, 156, 16, 0.4);
+    });
+  } else if (kind === 'post' || kind === 'postAttic') {
+    bricks(p, y, [190, 152, 92], 34);
+    each((x) => {
+      const [w, h, top] = kind === 'post' ? [98, 124, 70] : [78, 90, 86];
+      p.on(x + (B - w) / 2 - 7, y + top - 8, w + 14, h + 16, '#d3bf94');
+      room(p, x + (B - w) / 2, y + top, w, h);
+      p.wall(x + B / 2 - 3, y + top, 6, h, '#54604f');
+      p.wall(x + (B - w) / 2, y + top + h * 0.38, w, 5, '#54604f');
+    });
+    if (kind === 'postAttic') { p.on(0, y, WIDE, 20, '#7f8f78'); p.shade(0, y + 20, WIDE, 20, 0.5); }
+  } else if (kind === 'mosaic') {
+    // The tower's patchwork of blue-grey glass and tin.
+    p.wall(0, y, WIDE, ROW, '#6f7d88');
+    for (let k = 0; k < 4; k++) for (let x = 0; x < WIDE; x += 64) {
+      const c = ['#5b6b78', '#8794a0', '#a9b4ba', '#46545f', '#7a8790'][Math.floor(p.rnd() * 5)];
+      p.on(x + 1, y + k * 64 + 1, 62, 62, c);
+    }
+    each((x) => { room(p, x + 26, y + 50, 132, 154); p.wall(x + 90, y + 50, 4, 154, '#39444c'); });
+  } else if (kind === 'eggers' || kind === 'eggersTop') {
+    p.wall(0, y, WIDE, ROW, '#e9dfc6');
+    p.on(0, y + ROW - 16, WIDE, 16, '#f6efdc');
+    p.shade(0, y, WIDE, 14, 0.3);
+    each((x) => {
+      const cx = x + B / 2;
+      if (kind === 'eggers') {
+        p.on(cx - 62, y + 44, 124, 176, '#f7f1e0');
+        p.on(cx - 72, y + 34, 144, 13, '#fbf7ea');
+        room(p, cx - 48, y + 60, 96, 158);
+        p.wall(cx - 3, y + 60, 6, 158, '#4a4038');
+        p.wall(cx - 48, y + 112, 96, 5, '#4a4038');
+        // The hotel's red awnings.
+        p.wall(cx - 54, y + 54, 108, 36, '#8e1f2e');
+        p.on(cx - 54, y + 86, 108, 6, '#6d1623');
+        p.on(cx - 66, y + 218, 132, 9, '#fbf7ea');
+      } else {
+        for (const s of [-1, 1]) arch(p, cx + s * 40, 52, y + 98, y + 206, '#f7f1e0', '#4a4038');
+        p.on(x + 6, y + 40, 14, 190, '#f7f1e0');
+        p.on(cx - 80, y + 206, 160, 9, '#fbf7ea');
+      }
+    });
+  } else if (kind === 'granite' || kind === 'graniteBays') {
+    // Slabs of pink granite, veined; windows in white frames.
+    p.wall(0, y, WIDE, ROW, '#9c6e6c');
+    for (let k = 0; k < 4; k++) for (let x = 0; x < WIDE; x += 85.33) {
+      const v = Math.floor(p.rnd() * 34);
+      p.on(x + 1, y + k * 64 + 1, 84, 62, `rgb(${148 + v},${104 + v},${102 + v})`);
+      p.c.strokeStyle = 'rgba(92,52,56,0.28)';
+      p.c.lineWidth = 3;
+      for (let l = 0; l < 3; l++) { const o = p.rnd() * 60; p.c.beginPath(); p.c.moveTo(x + 2, y + k * 64 + o); p.c.lineTo(x + 82, y + k * 64 + 62 - o); p.c.stroke(); }
+    }
+    each((x) => {
+      const w = kind === 'granite' ? 112 : 164, cx = x + B / 2;
+      if (kind === 'graniteBays') p.shade(cx - w / 2 - 18, y + 28, w + 36, 200, 0.35);
+      p.on(cx - w / 2 - 8, y + 52, w + 16, 146, '#e6e3dc');
+      room(p, cx - w / 2, y + 60, w, 130);
+      for (const k of kind === 'granite' ? [0.5] : [0.25, 0.75]) p.wall(cx - w / 2 + w * k - 4, y + 60, 8, 130, '#e6e3dc');
+    });
+  } else if (kind === 'timber') {
+    // Upright boards, a narrow window here and there, red steel at the floor.
+    p.wall(0, y, WIDE, ROW, '#8a5a34');
+    for (let x = 0; x < WIDE; x += 13) p.on(x, y, 12, ROW, `rgb(${128 + p.rnd() * 34},${82 + p.rnd() * 24},${46 + p.rnd() * 18})`);
+    each((x, b) => {
+      for (const o of b % 2 ? [40, 150] : [22, 176]) { p.wall(x + o - 5, y + 40, 60, 186, '#3a2f2a'); room(p, x + o, y + 46, 50, 174); }
+    });
+    p.on(0, y + ROW - 12, WIDE, 12, '#7c2a22');
+  } else if (kind === 'redGlass') {
+    p.wall(0, y, WIDE, ROW, '#a8412f');
+    for (let x = 0; x < WIDE; x += 128) p.on(x, y, 3, ROW, '#7f2c20');
+    each((x) => {
+      p.wall(x + 14, y + 34, B - 28, 150, '#dfe3e4');
+      for (let k = 0; k < 3; k++) room(p, x + 22 + k * 72, y + 42, 64, 134);
+    });
+    p.shade(0, y, WIDE, 16, 0.4);
+  } else if (kind === 'ashlar') {
+    p.wall(0, y, WIDE, ROW, '#a39c8c');
+    for (let k = 0; k < 6; k++) for (let x = (k % 2) * -48; x < WIDE; x += 96) {
+      const v = Math.floor(p.rnd() * 20);
+      p.on(x + 1, y + k * 43 + 1, 94, 41, `rgb(${156 + v},${149 + v},${133 + v})`);
+    }
+    each((x) => {
+      p.on(x + 62, y + 48, B - 124, 158, '#bdb5a3');
+      room(p, x + 74, y + 58, B - 148, 144);
+      p.wall(x + B / 2 - 3, y + 58, 6, 144, '#e9e4d8');
+      p.wall(x + 74, y + 106, B - 148, 5, '#e9e4d8');
+    });
+  } else {
+    // Yellow brick with tall pointed-looking windows and pale surrounds, its tint from the house.
+    p.wall(0, y, WIDE, ROW, '#cfcac2');
+    for (let r = 0; r < ROW / 8; r++) for (let x = (r % 2) * -10; x < WIDE; x += 20) { const v = 214 + Math.floor(p.rnd() * 40); p.on(x + 1, y + r * 8 + 1, 18, 6, `rgb(${v},${v},${v})`); }
+    each((x) => arch(p, x + B / 2, 92, y + 100, y + 212, '#fffaf0', '#4a3c30'));
+    p.on(0, y + ROW - 10, WIDE, 10, '#fffaf0');
+  }
+}
+
+/** Four bays of a real house's ground floor. */
+function realGround(p: Painter, kind: Ground, y: number): void {
+  const B = WIDE / BAYS;
+  if (kind === 'stationDoors') bricks(p, y, [194, 166, 118], 44);
+  else if (kind === 'postArches') bricks(p, y, [184, 146, 88], 30);
+  else p.wall(0, y, WIDE, ROW, { eggersArches: '#e2d6bb', brass: '#5f4a2c', shopfront: '#2b2c2f', plainDoors: '#a59d8d', veranda: '#eee6d0' }[kind]);
+  for (let b = 0; b < BAYS; b++) {
+    const x = b * B, cx = x + B / 2;
+    if (kind === 'stationDoors') arch(p, cx, 118, y + 92, y + ROW, '#d6c096', '#3d2f22', true);
+    else if (kind === 'postArches') { arch(p, cx, 122, y + 98, y + 214, '#d8c598', '#4b5648', true); p.on(x, y + 222, B, 34, '#8f897c'); }
+    else if (kind === 'eggersArches') { arch(p, cx, 126, y + 96, y + 232, '#f4ecd8', '#4a3a2c', true); p.on(x, y + 240, B, 16, '#a89f8c'); for (let k = 0; k < 5; k++) p.on(x, y + 44 + k * 44, 44, 3, 'rgba(90,78,56,0.3)'); }
+    else if (kind === 'veranda') {
+      // A glazed veranda: cream posts, tall panes with small ones over them, a low panelled wall.
+      for (let k = 0; k < 3; k++) {
+        const [l, w] = [x + 10 + k * 82, 72];
+        p.glass(l, y + 62, w, 34, '#fff3d8', '#efcf9a');
+        p.glass(l, y + 104, w, 96, '#fff3d8', '#d9ab72');
+        p.on(l, y + 212, w, 34, '#ddd3b8');
+      }
+      p.on(x, y + 22, B, 26, '#86b09a');
+    } else if (kind === 'plainDoors') {
+      for (let k = 0; k < 4; k++) p.on(x, y + k * 64, B, 3, 'rgba(50,44,34,0.35)');
+      if (b === 2) { p.wall(cx - 52, y + 70, 104, 186, '#4a3423'); p.glass(cx - 40, y + 82, 80, 44, '#ffeccb', '#c79c6c'); }
+      else { p.on(cx - 66, y + 62, 132, 142, '#c9c1b0'); room(p, cx - 56, y + 72, 112, 124); p.wall(cx - 3, y + 72, 6, 124, '#e9e4d8'); }
+    } else {
+      // Shop windows the whole way, under a band for the names: brass and round pillars, or dark steel.
+      const frame = kind === 'brass' ? '#7d6238' : '#1a1b1d';
+      p.wall(x, y, B, 66, kind === 'brass' ? '#8a6c3c' : '#26272a');
+      p.wall(x, y + 66, B, ROW - 66, frame);
+      const door = b === 1;
+      p.glass(x + 14, y + 74, B - 28, (door ? ROW : 222) - 74, '#fff8e8', '#dcb27a');
+      if (door) { p.wall(cx - 3, y + 74, 6, ROW - 74, frame); p.wall(x + 14, y + 112, B - 28, 6, frame); }
+      else goods(p, (['clothes', 'cafe', 'books', 'lamps'] as const)[b], x + 14, y + 74, B - 28, y + 222);
+      if (kind === 'brass') { p.wall(x - 13, y + 66, 26, ROW - 66, '#8c5c5a'); p.on(x - 9, y + 66, 7, ROW - 66, '#b08482'); }
+      p.shade(x, y + 66, B, 14, 0.5);
+    }
+  }
+  if (kind !== 'shopfront') { p.on(0, y, WIDE, 9, 'rgba(255,246,224,0.55)'); p.shade(0, y + 9, WIDE, 12, 0.35); }
+}
+
 let sheet: Texture | null = null;
 
-/** The sheet, painted the first time it is asked for. */
-export function facadeSheet(anisotropy = 8): Texture {
+/**
+ * The sheet, painted the first time it is asked for: at half the size on a `phone`. In the evening look the alpha says
+ * what is glass; without it (`plain`) the glass is painted as it looks by day, dark with the sky in it.
+ */
+export function facadeSheet(phone = false, plain = false): Texture {
   if (sheet) return sheet;
-  const H = ROWS * ROW;
-  const [c, ctx] = canvas(WIDE, H);
-  const [m, mask] = canvas(WIDE, H);
+  const scale = phone ? 0.5 : 1;
+  const [W, H] = [WIDE * scale, ROWS * ROW * scale];
+  const [c, ctx] = canvas(W, H);
+  const [m, mask] = canvas(W, H);
+  ctx.scale(scale, scale);
+  mask.scale(scale, scale);
   mask.fillStyle = '#000';
-  mask.fillRect(0, 0, WIDE, H);
+  mask.fillRect(0, 0, WIDE, ROWS * ROW);
   const p = new Painter(ctx, mask, mulberry32(1621));
   // Rows count upward in the texture and downward on the canvas.
-  const top = (row: number) => H - (row + 1) * ROW;
+  const top = (row: number) => (ROWS - row - 1) * ROW;
   const clipped = (row: number, paint: () => void) => {
     for (const g of [ctx, mask]) { g.save(); g.beginPath(); g.rect(0, top(row), WIDE, ROW); g.clip(); }
     paint();
@@ -284,24 +471,32 @@ export function facadeSheet(anisotropy = 8): Texture {
   };
   FACADES.forEach((f, i) => clipped(i, () => storey(p, f.id, top(i))));
   for (let r = 0; r < SHOP_ROWS; r++) clipped(SHOP_ROW + r, () => shops(p, r, top(SHOP_ROW + r)));
+  STOREYS.forEach((k, i) => clipped(FACADES.length + i, () => realStorey(p, k, top(FACADES.length + i))));
+  GROUNDS.forEach((k, i) => clipped(GROUND_ROW + i, () => realGround(p, k, top(GROUND_ROW + i))));
   // Colour and glass in one texture. A canvas would lose the colour where its alpha is none, so it is put together here.
-  const a = ctx.getImageData(0, 0, WIDE, H).data, b = mask.getImageData(0, 0, WIDE, H).data;
-  const data = new Uint8Array(WIDE * H * 4);
+  const a = ctx.getImageData(0, 0, W, H).data, b = mask.getImageData(0, 0, W, H).data;
+  const data = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) {
-    const from = (H - 1 - y) * WIDE * 4;
-    data.set(a.subarray(from, from + WIDE * 4), y * WIDE * 4);
-    for (let x = 0; x < WIDE; x++) data[(y * WIDE + x) * 4 + 3] = b[from + x * 4];
+    const from = (H - 1 - y) * W * 4;
+    data.set(a.subarray(from, from + W * 4), y * W * 4);
+    for (let i = y * W * 4, k = from; k < from + W * 4; i += 4, k += 4) {
+      data[i + 3] = plain ? 255 : b[k];
+      if (!plain || b[k] < 128) continue;
+      data[i] = 44 + data[i] * 0.2;
+      data[i + 1] = 54 + data[i + 1] * 0.2;
+      data[i + 2] = 64 + data[i + 2] * 0.2;
+    }
   }
   // The canvases' memory goes back at once.
   c.width = m.width = 0;
-  const t = new DataTexture(data, WIDE, H, RGBAFormat);
+  const t = new DataTexture(data, W, H, RGBAFormat);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = RepeatWrapping;
   t.wrapT = ClampToEdgeWrapping;
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = anisotropy;
+  t.anisotropy = phone ? 4 : 8;
   t.needsUpdate = true;
   return (sheet = t);
 }

@@ -87,7 +87,7 @@ export class CityWorld {
   }
 
   /** @param windowLight how lit the city's windows are now, 0 by day to 1 at night. */
-  constructor(physics: Physics, windowLight: () => number) {
+  constructor(physics: Physics, windowLight: () => number, phone = false) {
     this.group.name = 'city';
     // The ground, everywhere at once: no square can be walked off while its file is on the way.
     this.ground = physics.ground(STREET_Y);
@@ -98,7 +98,7 @@ export class CityWorld {
     physics.box({ x: x0 - 1, y: y0, z: z1 }, { x: x1 + 1, y: y1, z: z1 + 1 });
     physics.box({ x: x0 - 1, y: y0, z: z0 }, { x: x0, y: y1, z: z1 });
     physics.box({ x: x1, y: y0, z: z0 }, { x: x1 + 1, y: y1, z: z1 });
-    this.tiles = new Tiles(physics, windowLight);
+    this.tiles = new Tiles(physics, windowLight, phone);
     for (const t of cityTiles()) {
       let release: (() => void) | null = null;
       const self = this;

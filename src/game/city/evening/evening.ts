@@ -17,7 +17,7 @@ import { Neon } from './neon';
 import { Rider } from './rider';
 import { EveningSounds } from './sounds';
 import { EveningPost } from './post';
-import { facadeSheet } from './sheet';
+import { facadeSheet } from '../real/sheet';
 import { AIR } from './style';
 
 export class Evening {
@@ -34,7 +34,7 @@ export class Evening {
   /** Before anything in the open is built: its materials are patched as they are made. */
   constructor(private readonly scene: Scene, tiles: Tiles, phone: boolean) {
     this.lights = new LightMap(phone ? 512 : 1024);
-    const sheet = facadeSheet(phone ? 4 : 8);
+    const sheet = facadeSheet(phone);
     setOpenPatch((m, layer) => lit(m, layer === 'ground' ? 'open' : layer === sheet ? 'facade' : 'plain'));
     tiles.look = (seed) => new EveningHouses(seed, this.lights);
     this.neon = new Neon(this.lights);

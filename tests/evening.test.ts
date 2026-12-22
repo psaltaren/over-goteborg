@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { PLACES } from '../src/game/city/geo';
+import en from '../src/game/i18n/en.json';
+import sv from '../src/game/i18n/sv.json';
 import trackFile from '../src/game/city/osm/tracks.json';
 import { readLinks, type TrackFile } from '../src/game/city/trackData';
 import { TrackIndex } from '../src/game/city/trackIndex';
@@ -76,6 +78,10 @@ describe('the parcel', () => {
     quick.update(80, 0, 0);
     quick.update(DT, ...GOAL);
     expect(quick.best).toBeCloseTo(80, 1);
+  });
+
+  test('and every message sends one to where the next one lies', () => {
+    for (const [lang, at] of [[sv, 'vid Centralstationen'], [en, 'at Centralstationen']] as const) for (const say of [lang.kvall.late, lang.kvall.rung]) expect(say).toContain(at);
   });
 
   test('is lost when a tram rings, or the time runs out, and a new one lies ready after a while', () => {

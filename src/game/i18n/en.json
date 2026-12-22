@@ -303,7 +303,7 @@
     "carry": "Domkyrkan: {m} m · {left} left",
     "picked": "The parcel goes to Domkyrkan within {limit}. If a tram rings at you, it is lost.",
     "delivered": "There in {time}. Best time: {best}.",
-    "late": "Too late. They have gone home. Fetch a new parcel at Brunnsparken.",
-    "rung": "The tram rang and the parcel flew onto the tracks. Fetch a new one at Brunnsparken."
+    "late": "Too late. They have gone home. Fetch a new parcel at Centralstationen.",
+    "rung": "The tram rang and the parcel flew onto the tracks. Fetch a new one at Centralstationen."
   }
 }

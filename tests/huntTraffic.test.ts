@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { inFootprint, type Footprint } from '../src/game/city/aside';
-import { Ground, SHUT, type WalkFile } from '../src/game/city/hunt/nav';
+import { Ground, SHUT, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
+import { minding } from '../src/game/city/hunt/crowd';
+import { Walker } from '../src/game/city/hunt/walker';
 import { Driving, Streets, Traffic, type World } from '../src/game/city/hunt/traffic';
 import { COOL, Wanted } from '../src/game/city/hunt/wanted';
 import walk from '../src/game/city/hunt/walk.json';
@@ -17,6 +19,26 @@ describe('the streets', () => {
   test('lead on for ever, and are many enough', () => {
     expect(streets.lanes.every((l) => l.next.length > 0)).toBe(true);
     expect(streets.lanes.reduce((s, l) => s + l.length, 0)).toBeGreaterThan(4000);
+  });
+
+  test('cross the tram tracks, and never run along them', () => {
+    const { ground } = streets;
+    let along = 0;
+    for (const { from, to } of streets.lanes) {
+      const d = Math.hypot(to[0] - from[0], to[1] - from[1]), dx = (to[0] - from[0]) / d, dz = (to[1] - from[1]) / d;
+      for (let s = 0; s < d; s++) if ([-10, -5, 0, 5, 10].every((k) => ground.kind(from[0] + dx * (s + k), from[1] + dz * (s + k)) === TRACK)) along++;
+    }
+    expect(along).toBeLessThan(12);
+  });
+
+  test('turn back only clear of the tracks', () => {
+    const { lanes, ground } = streets;
+    const turns = lanes.flatMap((l) => l.next.map((j) => [l, lanes[j]] as const)).filter(([l, o]) => {
+      const u = [l.to[0] - l.from[0], l.to[1] - l.from[1]], v = [o.to[0] - o.from[0], o.to[1] - o.from[1]];
+      return (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(u[0], u[1]) * Math.hypot(v[0], v[1])) < -0.8;
+    });
+    expect(turns.length).toBeGreaterThan(0);
+    expect(turns.filter(([l, o]) => ground.kind(...l.to) === TRACK || ground.kind(...o.from) === TRACK).map(([l]) => l.to)).toEqual([]);
   });
 });
 
@@ -61,6 +83,41 @@ describe('the cars', () => {
     let hit = false;
     for (let s = 0; s < 1.5; s += DT) { t.update(DT, w); hit ||= inFootprint(car.foot, near[0], near[1], 0.3); }
     expect(hit).toBe(true);
+  });
+});
+
+describe('people by the tracks', () => {
+  const open = { open: () => true, clear: () => true, nearest: () => 0, at: () => [0, 0], path: (_x: number, _z: number, x: number, z: number) => [[x, z]] } as unknown as Ground;
+  /** Someone on their way over a track at x = 0, with a tram on it coming from `far` meters off, 11 m/s, along +z. */
+  const cross = (start: number, far: number, pace: number) => {
+    const w = new Walker(open, start, 0), f: Footprint = { x: 0, z: -far - 15, dx: 0, dz: 1, hl: 15, hw: 1.3 }, trams = [{ sections: [f], speed: 11 }];
+    let hit = false, over = 0;
+    for (let s = 0; s < 30 && !over; s += DT) {
+      f.z += 11 * DT;
+      if (!minding(DT, w, trams, () => true) && w.go(DT, [8, 0], pace)) over = s;
+      hit ||= inFootprint(f, w.x, w.z, 0.25);
+    }
+    return { hit, over };
+  };
+
+  test('wait for a tram that comes, or get out of its way, and then go on', () => {
+    for (const start of [-8, -5, -3, -1.5, 0, 1]) for (const far of [12, 20, 30, 45]) for (const pace of [1.2, 4.6]) {
+      const { hit, over } = cross(start, far, pace);
+      expect([start, far, pace, hit]).toEqual([start, far, pace, false]);
+      expect(over).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the cars nose to nose', () => {
+  test('do not hold up the street west of Centralen', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const t = new Traffic(streets, 10, chance(seed * 997)), w = world(66, -306, { visible: () => true });
+      let longest = 0;
+      for (let s = 0; s < 300; s += DT) { t.update(DT, w); for (const c of t.cars) longest = Math.max(longest, c.still); }
+      // What the game itself counts as standing fast.
+      expect(longest).toBeLessThan(25);
+    }
   });
 });
 

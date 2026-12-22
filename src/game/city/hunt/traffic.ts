@@ -54,6 +54,12 @@ export class Streets {
     const { points, drive } = ground.file;
     const node = (this.node = (n: number): Pt => [points[n * 2] / 10, points[n * 2 + 1] / 10]);
     const all: Lane[] = [];
+    // Meters of a lane that follow the rails: a crossing has track under it too, but not far before and behind.
+    const along = (from: Pt, to: Pt, dx: number, dz: number): number => {
+      let n = 0;
+      for (let s = 0; s < Math.hypot(to[0] - from[0], to[1] - from[1]); s++) if ([-10, -5, 0, 5, 10].every((k) => ground.kind(from[0] + dx * (s + k), from[1] + dz * (s + k)) === TRACK)) n++;
+      return n;
+    };
     const add = (a: number, b: number, side: number): void => {
       const [ax, az] = node(a), [bx, bz] = node(b), length = Math.hypot(bx - ax, bz - az);
       if (length < 0.5) return;
@@ -62,6 +68,15 @@ export class Streets {
       // Nearer the middle where the walls stand close.
       const tight = [from, to].some(([x, z]) => !ground.open(x, z));
       if (tight && side > 0.7) { add(a, b, 0.6); return; }
+      // Beside the rails, not along them: where the lane would lie on them, as little to the side as clears them.
+      if (along(from, to, dx, dz) > 2) {
+        const out = [side - 0.6, side - 1.2, -0.6, -1.8, -3].find((more) => {
+          const [p, q] = [from, to].map(([x, z]): Pt => [x - dz * (more - side), z + dx * (more - side)]);
+          return ground.open(...p) && ground.open(...q) && along(p, q, dx, dz) <= 1;
+        });
+        if (out === undefined) return;
+        for (const p of [from, to]) { p[0] -= dz * (out - side); p[1] += dx * (out - side); }
+      }
       all.push({ a, b, length, next: [], from, to });
     };
     for (let i = 0; i < drive.length; i += 3) {
@@ -89,23 +104,40 @@ export class Streets {
     });
     // Where a road ends one turns back, on it or on the one beside it.
     const dir = (l: Lane): Pt => [(l.to[0] - l.from[0]) / Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]), (l.to[1] - l.from[1]) / Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1])];
-    for (const l of all) {
-      if (l.next.length) continue;
+    const before = (l: Lane): Lane | null => {
+      const from = all.filter((o) => o.b === l.a && o.a !== l.b);
+      return from.length === 1 && from[0].next.length === 1 ? from[0] : null;
+    };
+    for (const end of all.filter((o) => !o.next.length)) {
+      // Never among the rails: sooner, then.
+      let l: Lane | null = end;
+      for (let k = 0; l && k < 12 && ground.kind(...l.to) === TRACK; k++) l = before(l);
+      if (!l || ground.kind(...l.to) === TRACK) continue;
+      const last = l;
       const [dx, dz] = dir(l);
       let best = -1, near = 34;
       all.forEach((o, j) => {
-        const d = Math.hypot(o.from[0] - l.to[0], o.from[1] - l.to[1]), [ex, ez] = dir(o);
-        if (d >= near || d < 0.1 || dx * ex + dz * ez > -0.5) return;
+        const d = Math.hypot(o.from[0] - last.to[0], o.from[1] - last.to[1]), [ex, ez] = dir(o);
+        if (ground.kind(...o.from) === TRACK || d >= near || d < 0.1 || dx * ex + dz * ez > -0.5) return;
         // Over a refuge, but not over water or through a house.
         let shut = 0;
         for (let m = 0; m <= d; m++) {
-          shut = ground.open(l.to[0] + ((o.from[0] - l.to[0]) * m) / d, l.to[1] + ((o.from[1] - l.to[1]) * m) / d) ? 0 : shut + 1;
+          shut = ground.open(last.to[0] + ((o.from[0] - last.to[0]) * m) / d, last.to[1] + ((o.from[1] - last.to[1]) * m) / d) ? 0 : shut + 1;
           if (shut > 3) return;
         }
         near = d;
         best = j;
       });
-      if (best >= 0) l.next = [best];
+      if (best < 0) continue;
+      // Turned where the way back begins, not at the very end and then back past everyone who waits behind.
+      const back = all[best].from, off = (o: Lane) => Math.hypot(back[0] - o.to[0], back[1] - o.to[1]);
+      let at = last;
+      for (let k = 0; k < 8; k++) {
+        const sooner = before(at);
+        if (!sooner || ground.kind(...sooner.to) === TRACK || off(sooner) >= off(at)) break;
+        at = sooner;
+      }
+      at.next = [best];
     }
     const ring = [...rings(all.map((l) => l.next), (r) => r.reduce((n, i) => n + all[i].length, 0) > 220)].sort((a, b) => a - b), place = new Map(ring.map((i, k) => [i, k]));
     this.lanes = ring.map((i) => ({ ...all[i], next: all[i].next.filter((j) => place.has(j)).map((j) => place.get(j)!) }));
@@ -256,7 +288,9 @@ export class Traffic {
     const bend = Math.atan2(q[0] - p[0], q[1] - p[1]) - car.yaw, turn = Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend)));
     let top = TOP * (1 - 0.68 * Math.min(1, turn / 1.1));
     // Pushing past, slowly, when two have waited for each other long enough.
-    const push = car.still > 9;
+    // Nose to nose neither has anything to wait for.
+    const facing = car.still > 2.5 && this.cars.some((o) => o !== car && o.still > 1 && Math.cos(o.yaw - car.yaw) < -0.4 && Math.hypot(o.x - car.x, o.z - car.z) < 9);
+    const push = car.still > 9 || facing;
     for (let d = CAR.hl + 0.3; d < CAR.hl + reach; d += 0.8) {
       car.point(car.s + d, p);
       const gap = d - CAR.hl - 0.9;
@@ -298,7 +332,13 @@ export class Traffic {
         let room = true;
         for (let d = onto; d < off + BEYOND + CAR.hl && room; d += 0.9) {
           car.point(car.s + d, p);
-          if (this.cars.some((o) => o !== car && o.speed < 2.5 && inFootprint(o.foot, p[0], p[1], 0.7))) room = false;
+          if (this.cars.some((o) => o !== car && o.speed < 5 && inFootprint(o.foot, p[0], p[1], 0.7))) room = false;
+          // Every track of the crossing free for as long as it takes to be over the last of them.
+          if (d <= off + 1) for (const t of w.trams) for (const f of t.sections) {
+            if (Math.abs(f.x - p[0]) > 90 || Math.abs(f.z - p[1]) > 90) continue;
+            const way = t.speed < 0 ? -1 : 1;
+            if (inFootprint({ ...f, dx: f.dx * way, dz: f.dz * way }, p[0], p[1], 1.2, Math.abs(t.speed) * (TRAM + (off - CAR.hl) / 6) + 5)) room = false;
+          }
         }
         if (!room) free = Math.min(free, onto - CAR.hl - 1);
       }

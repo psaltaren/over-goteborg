@@ -7,6 +7,7 @@ import { Actor, type Around } from './actor';
 import type { Blow } from './body';
 import type { Marks } from './marks';
 import type { Ground } from './nav';
+import type { Walker } from './walker';
 import type { Person } from './person';
 import type { HuntSounds } from './sounds';
 import type { Car, Soul } from './traffic';
@@ -29,6 +30,35 @@ export function blowOf(f: Footprint, speed: number, x: number, z: number, low: b
 }
 
 const HIT = 2.4;
+
+type Trams = Array<{ sections: Footprint[]; speed: number }>;
+
+/** Whether a place is where a tram is about to be, some three seconds from now. */
+function before(trams: Trams, x: number, z: number, margin: number): Footprint | null {
+  for (const t of trams) if (Math.abs(t.speed) > 0.5) for (const f of t.sections) {
+    if (Math.abs(f.x - x) > 70 || Math.abs(f.z - z) > 70) continue;
+    const way = Math.sign(t.speed);
+    if (inFootprint({ ...f, dx: f.dx * way, dz: f.dz * way }, x, z, margin, Math.abs(t.speed) * 3 + 4)) return f;
+  }
+  return null;
+}
+
+/** Trams are heard and seen: whoever is in the way of one runs aside, and whoever is about to cross waits. True while they do. */
+export function minding(dt: number, w: Walker, trams: Trams, open: (x: number, z: number) => boolean): boolean {
+  const f = before(trams, w.x, w.z, 0.5);
+  if (f) {
+    const side = Math.sign(-(w.x - f.x) * f.dz + (w.z - f.z) * f.dx) || 1;
+    const spots = [side, -side].map((s): Pt => [w.x - f.dz * s * 2.6, w.z + f.dx * s * 2.6]).filter(([x, z]) => open(x, z));
+    const to = spots.find(([x, z]) => !before(trams, x, z, 0.5)) ?? spots[0];
+    if (!to) return false;
+    w.go(dt, to, 5.2, 0.1);
+    return true;
+  }
+  const way = w.next;
+  const yaw = way ? Math.atan2(way[0] - w.x, way[1] - w.z) : w.yaw;
+  for (const d of [0.7, 1.4]) if (before(trams, w.x + Math.sin(yaw) * d, w.z + Math.cos(yaw) * d, 0.5)) { w.stand(dt); return true; }
+  return false;
+}
 
 export class Crowd {
   readonly minds: Mind[] = [];
@@ -85,7 +115,7 @@ export class Crowd {
     for (const m of [...this.minds]) {
       const { actor: a } = m, w = a.walker, far = a.distance(feet);
       if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
-      if (!a.helpless) this.walk(dt, m, cars);
+      if (!a.helpless && !minding(dt, w, trams, (x, z) => ground.open(x, z))) this.walk(dt, m, cars);
       this.meet(a, cars, mine, trams, struck);
       a.update(dt, !hidden && far < 130);
     }

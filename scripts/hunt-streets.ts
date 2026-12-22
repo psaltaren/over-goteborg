@@ -38,7 +38,9 @@ async function watch(name: string, x: number, z: number): Promise<string[]> {
 }
 
 const only = process.argv[2];
-const bad = (await Promise.all(([['Brunnsparken', 322, -400], ['Domkyrkan', 700, -540], ['Centralen', 66, -306]] as const).filter(([n]) => !only || n === only).map(([n, x, z]) => watch(n, x, z)))).flat();
+const places = ([['Brunnsparken', 322, -400], ['Domkyrkan', 700, -540], ['Centralen', 66, -306]] as const).filter(([n]) => !only || n === only);
+if (!places.length) { console.log(`FAIL no such place: ${only}`); process.exit(1); }
+const bad = (await Promise.all(places.map(([n, x, z]) => watch(n, x, z)))).flat();
 for (const b of bad) console.log('FAIL', b);
 if (bad.length) process.exit(1);
 console.log('The streets keep moving.');

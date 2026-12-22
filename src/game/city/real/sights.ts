@@ -22,7 +22,7 @@ class Kit {
 
   /** A round shaft from `r0` at the foot to `r1`; `turn` sets its corners. */
   round(x: number, y: number, z: number, h: number, r0: number, r1: number, sides: number, paint: RGB, turn = 0): void {
-    const geo = new CylinderGeometry(r1, r0, h, sides, 1, false, turn);
+    const geo = new CylinderGeometry(r1, r0, h, this.phone ? Math.min(sides, 8) : sides, 1, false, turn);
     this.s.lit.geometry(geo, new Matrix4().makeTranslation(x, G + y + h / 2, z), paint);
     geo.dispose();
   }
@@ -140,10 +140,10 @@ export const SIGHTS: Sight[] = [
     k.round(x, 6, z + 0.35, 1.9, 0.75, 0.35, 8, scale(COPPER, 0.68));
     k.stop(x, z, 2.6, 2.6);
   } },
-  { name: 'Tyska kyrkan', at: [626.7, -327.8], lay(k, x, z) {
+  { name: 'Tyska kyrkan', at: [628, -329.9], lay(k, x, z) {
     // The lantern in two storeys, dark copper, a dial each way, the spire over it.
     const [y, dark, green] = [TOWERS.tyska, rgb(0x4a4038), rgb(0x67907e)], e = Math.PI / 8;
-    k.box(x, y, z, 10.2, 0.7, 11.2, rgb(0xcdbb8c));
+    k.box(x, y, z, 12.5, 0.7, 12.1, rgb(0xcdbb8c));
     k.round(x, y + 0.7, z, 1.9, 6.2, 4.4, 8, scale(dark, 1.2), e);
     k.round(x, y + 2.6, z, 6.2, 3.9, 3.7, 8, dark, e);
     k.round(x, y + 8.8, z, 0.5, 4.5, 4.5, 8, scale(dark, 1.3), e);
@@ -161,20 +161,20 @@ export const SIGHTS: Sight[] = [
     const [y, green, dark] = [TOWERS.dom, rgb(0x5f8f82), rgb(0x3f6a60)], e = Math.PI / 8;
     k.box(x, y, z, 13.6, 0.6, 13.2, rgb(0xe9dcb4));
     k.round(x, y + 0.6, z, 1.2, 6.4, 6.4, 8, scale(green, 0.9), e);
-    k.round(x, y + 1.8, z, 6.6, 4.9, 4.7, 8, dark, e);
-    k.round(x, y + 8.4, z, 0.5, 5.5, 5.5, 8, scale(green, 1.1), e);
+    k.round(x, y + 1.8, z, 9.2, 4.9, 4.7, 8, dark, e);
+    k.round(x, y + 11.0, z, 0.5, 5.5, 5.5, 8, scale(green, 1.1), e);
     for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      k.box(x + nx * 4.6, y + 1.8, z + nz * 4.6, nz ? 4 : 1, 6.6, nx ? 4 : 1, green);
-      k.dial(x + nx * 5.15, y + 6.1, z + nz * 5.15, nx, nz, 1.35, DIAL, rgb(0xe2c477));
-      k.box(x + nx * 4.7, y + 8.8, z + nz * 4.7, nz ? 3 : 1, 0.8, nx ? 3 : 1, scale(green, 1.1));
+      k.box(x + nx * 4.6, y + 1.8, z + nz * 4.6, nz ? 4 : 1, 9.2, nx ? 4 : 1, green);
+      k.dial(x + nx * 5.15, y + 8.7, z + nz * 5.15, nx, nz, 1.35, DIAL, rgb(0xe2c477));
+      k.box(x + nx * 4.7, y + 11.4, z + nz * 4.7, nz ? 3 : 1, 0.8, nx ? 3 : 1, scale(green, 1.1));
     }
-    k.ball(x, y + 8.9, z, 4.5, 4.4, 4.5, green);
-    k.round(x, y + 12.8, z, 2.6, 1.25, 1.15, 8, dark, e);
-    k.round(x, y + 15.4, z, 0.25, 1.6, 1.6, 8, scale(green, 1.1), e);
-    k.ball(x, y + 15.6, z, 1.15, 1.2, 1.15, green);
+    k.ball(x, y + 11.5, z, 4.5, 4.4, 4.5, green);
+    k.round(x, y + 15.4, z, 2.6, 1.25, 1.15, 8, dark, e);
+    k.round(x, y + 18.0, z, 0.25, 1.6, 1.6, 8, scale(green, 1.1), e);
+    k.ball(x, y + 18.2, z, 1.15, 1.2, 1.15, green);
     const gold = rgb(0xe2b84c);
-    k.box(x, y + 16.7, z, 0.14, 2.1, 0.14, gold);
-    k.box(x, y + 17.9, z, 0.14, 0.14, 1.1, gold);
+    k.box(x, y + 19.3, z, 0.14, 2.1, 0.14, gold);
+    k.box(x, y + 20.5, z, 0.14, 0.14, 1.1, gold);
   } },
   { name: 'Sahlgrenska husets trappa', at: [649, -350.2], lay(k, x, z) {
     // Up from either side to the door in the middle.
@@ -187,9 +187,18 @@ export const SIGHTS: Sight[] = [
   { name: 'Skandiahusets torn', at: [733.5, -428.5], lay(k, x, z) {
     // The copper turret on the top of its tent of a roof.
     const c = rgb(0x7fae98);
-    k.box(x, 27.6, z, 2.6, 2.2, 2.6, c);
-    k.round(x, 29.8, z, 1.4, 1.1, 0.9, 8, scale(c, 0.8));
-    k.round(x, 31.2, z, 1.6, 1.3, 0.1, 8, c);
+    k.box(x, 27.4, z, 4, 1.6, 4, scale(c, 0.85));
+    k.box(x, 29, z, 3, 2, 3, c);
+    k.box(x, 31, z, 3.7, 0.3, 3.7, scale(c, 0.8));
+    k.round(x, 31.3, z, 1.8, 0.9, 0.7, 8, scale(c, 0.85));
+    k.round(x, 33.1, z, 1.8, 0.7, 0.08, 8, c);
+  } },
+  { name: 'Termometern', at: [746.6, -600.6], lay(k, x, z) {
+    // The thermometer up the corner of Ströms: a white scale from 30 below to 40 above, red along its edge.
+    const [low, high] = [4.6, 20];
+    k.box(x - 0.95, low, z, 1.1, high - low, 0.24, WHITE);
+    k.box(x - 0.3, low, z - 0.05, 0.22, high - low, 0.4, rgb(0xc4262e));
+    for (let i = 0; i <= 14; i++) k.box(x - 0.85, low + 0.4 + (i * (high - low - 0.8)) / 14, z + 0.13, i % 2 ? 0.35 : 0.7, 0.12, 0.03, BLACK);
   } },
   { name: 'Peter Wieselgren', at: toGame(57.7045727, 11.9643506), lay(k, x, z) {
     k.box(x, 0, z, 2, 0.4, 2, scale(GRANITE, 0.9));

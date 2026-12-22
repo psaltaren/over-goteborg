@@ -82,10 +82,19 @@ function frame(lat: number, lon: number): { to(e: number, n: number): Pt; e: num
   };
 }
 
-export interface Edge { a: Pt; b: Pt; h: number; canopy: boolean }
+/** An edge this much higher at one end than the other is not level, and this much of it by each end is at that end's height. */
+const LEVEL = 1.2, END = 5;
+
+/** `end`: only an end of a sloping edge, whose height may be the neighbour's or an attic's. */
+export interface Edge { a: Pt; b: Pt; h: number; canopy: boolean; end?: boolean }
 export interface CityMap {
   /** The roofs' edges, in the game's frame, with their height above the sea. */
   edges: Edge[];
+  /**
+   * Where the edges' heights hold. A level edge does all along; one drawn across a tall house and a low one slopes from the
+   * one to the other, and only its ends were measured: a short piece at each. A short sloping one is a gable's, no eaves.
+   */
+  heights: Edge[];
   /** The street lamps' posts. */
   lamps: Pt[];
   /** The ground's height above the sea, near a point. */
@@ -107,7 +116,7 @@ export async function baskarta(lat: number, lon: number, reach: number): Promise
     }
     throw new Error('Baskarta: no typ');
   };
-  const edges: Edge[] = [];
+  const edges: Edge[] = [], heights: Edge[] = [];
   const lines = f.get('byggnad_l.shp')!, lineKind = kinds(f.get('byggnad_l.dbf')!);
   for (let p = 100, i = 0; p < lines.length; p += 8 + lines.readInt32BE(p + 4) * 2, i++) {
     const q = p + 12;
@@ -120,6 +129,12 @@ export async function baskarta(lat: number, lon: number, reach: number): Promise
     const starts = new Set(Array.from({ length: parts }, (_, k) => lines.readInt32LE(q + 40 + 4 * k)));
     const pt = (k: number) => at.to(lines.readDoubleLE(xy + 16 * k), lines.readDoubleLE(xy + 16 * k + 8));
     for (let k = 1; k < n; k++) if (!starts.has(k)) edges.push({ a: pt(k - 1), b: pt(k), h: (lines.readDoubleLE(z + 8 * k - 8) + lines.readDoubleLE(z + 8 * k)) / 2, canopy: typ === 'Skärmtak' });
+    for (let k = 1; k < n; k++) if (!starts.has(k)) {
+      const [a, b, ha, hb] = [pt(k - 1), pt(k), lines.readDoubleLE(z + 8 * k - 8), lines.readDoubleLE(z + 8 * k)], canopy = typ === 'Skärmtak';
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), along = (d: number): Pt => [a[0] + ((b[0] - a[0]) * d) / len, a[1] + ((b[1] - a[1]) * d) / len];
+      if (Math.abs(ha - hb) <= LEVEL) heights.push({ a, b, h: (ha + hb) / 2, canopy });
+      else if (len >= 2 * END) heights.push({ a, b: along(END), h: ha, canopy, end: true }, { a: along(len - END), b, h: hb, canopy, end: true });
+    }
   }
   const points = (d: Buffer, take: (i: number, p: Pt, z: number) => void) => {
     for (let p = 100, i = 0; p < d.length; p += 8 + d.readInt32BE(p + 4) * 2, i++) {
@@ -128,14 +143,14 @@ export async function baskarta(lat: number, lon: number, reach: number): Promise
       if (e > box[0] && e < box[2] && n > box[1] && n < box[3]) take(i, at.to(e, n), d.readDoubleLE(p + 28));
     }
   };
-  const lamps: Pt[] = [], heights: Array<[number, number, number]> = [];
+  const lamps: Pt[] = [], ground: Array<[number, number, number]> = [];
   const postKind = kinds(f.get('anlaggningar_p.dbf')!);
   points(f.get('anlaggningar_p.shp')!, (i, p) => { if (postKind(i) === 'Belysningsstolpe') lamps.push(p); });
-  points(f.get('hojdpunkt.shp')!, (_, [x, z], h) => { heights.push([x, z, h]); });
+  points(f.get('hojdpunkt.shp')!, (_, [x, z], h) => { ground.push([x, z, h]); });
   return {
-    edges, lamps,
+    edges, heights, lamps,
     ground([x, z]) {
-      const near = heights.map(([hx, hz, h]) => [Math.hypot(hx - x, hz - z), h]).sort((a, b) => a[0] - b[0]).slice(0, 7).map((v) => v[1]).sort((a, b) => a - b);
+      const near = ground.map(([hx, hz, h]) => [Math.hypot(hx - x, hz - z), h]).sort((a, b) => a[0] - b[0]).slice(0, 7).map((v) => v[1]).sort((a, b) => a - b);
       return near[3];
     },
   };

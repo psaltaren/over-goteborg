@@ -35,21 +35,23 @@ const CUT: Record<number, Cut> = {
   // heights after photographs from the north and the east, measured against its eight-meter hall.
   23096726: { along: [1, 0], at: [41.6, 80.7, 98.6, 116.5], eaves: [20.5, 18.3, 17, 16, 15] },
   73851090: { along: [0, 1], at: [-466], eaves: [[13.7, 23], [15.5, 25]] }, // Radisson Blu Scandinavia, lower to Stora Nygatan
-  1229859: { along: [0, 1], at: [-437], eaves: [17.9, 24.7] }, // the brick block on Hotellplatsen, the same way
-  9552812: { along: [1, 0], at: [822], eaves: [[16.2, 19.9], [12.4, 16.4]] }, // Sveahuset, lower down Magasinsgatan
+  1229859: { along: [0, 1], at: [-437], eaves: [17.9, 26.3] }, // the brick block on Hotellplatsen, the same way
+  9552812: { along: [1, 0], at: [822], eaves: [[19.6, 22.6], [12.4, 16.4]] }, // Sveahuset, lower down Magasinsgatan
   83739524: { along: [0, 1], at: [-461], eaves: [[12.8, 16], [16.1, 19.6]] }, // the bank palace on Södra Hamngatan and its wing on Drottninggatan
-  1270702: { along: [1, 0], at: [812], eaves: [[16.5, 19.5], [11.5, 17.5]], then: { along: [0, 1], at: [-625], eaves: [[11.9, 16.6], [16.5, 19.5]] } },
+  1270702: { along: [1, 0], at: [812], eaves: [[17.9, 21.2], [11.5, 17.5]], then: { along: [0, 1], at: [-625], eaves: [[11.9, 16.6], [17.9, 21.2]] } },
 };
 /** Eaves and tops the map does not give, or gives of another part: measured along the streets, the roofs after photographs. */
 const HEIGHT: Record<number, [number, number]> = {
-  149980419: [16, 22.6], 2416394: [15.8, 19.5], 1136809: [13.3, 18], 2122303: [11.2, 17.3], 83739521: [13.7, 17], 83739565: [22.7, 28], 1590072411: [14.8, 20], 1590072407: [15.2, 20.6],
-  85144769: [16.9, 20.6], 158418814: [15.3, 19],
-  2122268: [13.2, 16], 2122270: [13.5, 16], 5623934: [12.5, 16], 232120028: [17.4, 19.2], 1356517608: [31.5, 31.5], 232420031: [16, 21.8], 1561672004: [14.8, 14.8], 1561672009: [17, 17],
+  85144091: [11.6, 14.5], 149980419: [17.4, 22.6], 2416394: [15.8, 19.5], 1136809: [13.3, 18], 2122303: [11.2, 17.3], 83739521: [15.8, 18], 83739565: [22.7, 28], 1590072411: [16.4, 20], 1590072407: [16.9, 20.6],
+  85144769: [20.4, 23.6], 158418814: [17.2, 19], 2124185: [17.2, 19.6], 158623438: [16.2, 19], 2122267: [13.2, 15.7], 1561672016: [17.8, 17.8],
+  2122268: [13.2, 16], 2122270: [13.5, 16], 5623934: [12.5, 16], 232120028: [19, 19.2], 1356517608: [31.5, 31.5], 232420031: [18.2, 21.8], 1561672004: [14.8, 14.8], 1561672009: [17, 17],
 };
 /** Low houses in yards behind the way, and far ones: they keep their plain looks. */
 const PLAIN = [183618951, 158623436, 158449670, 85144078, 85144089, 73849929, 158420116, 1388221272, 183924439, 183924440, 183628591, 158449662];
 /** Parts drawn by hand instead (`real/sights.ts`): the lantern on Domkyrkan's tower. */
 const LANTERN = [232120025, 232120026];
+/** Tyska kyrkan's tower as surveyed, flush with the church's west front: the map has it 3 m too far in and too narrow. */
+const TOWER: Record<number, Pt[]> = { 1356517608: [[633.9, -335.6], [622, -335.6], [622, -324.1], [633.9, -324.1]] };
 const DIR = 'src/game/city/osm/tiles';
 
 const area = (r: Pt[]) => r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2;
@@ -173,7 +175,7 @@ function eavesOf(r: Pt[], about: number | null = null, within = 4.5, sides: Arra
     if (close !== null) return close;
   }
   const found: Array<[number, number]> = [];
-  for (const e of city.edges) {
+  for (const e of city.heights) {
     const m: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
     if (e.canopy || (about !== null && Math.abs(over(e) - about) > within) || !sides.some(([p, q]) => toLine(m, p, q) < 0.9)) continue;
     found.push([over(e), Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])]);
@@ -301,7 +303,7 @@ for (const e of els) {
     const out: Array<HousePart & { ring: Pt[] }> = [];
     for (const { p, r } of list) {
       const own = p.tags!;
-      const ring = r === raw ? moved : own['building:part'] === 'cut' ? r.map(([x, z]) => [x + dx, z + dz] as Pt) : own.man_made === 'tower' ? r.map(([x, z]) => [x + dx, z + dz] as Pt) : snapped(simplify(r.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
+      const ring = r === raw ? moved : own['building:part'] === 'cut' ? r.map(([x, z]) => [x + dx, z + dz] as Pt) : TOWER[p.id] ? TOWER[p.id] : own.man_made === 'tower' ? r.map(([x, z]) => [x + dx, z + dz] as Pt) : snapped(simplify(r.map(([x, z]) => [x + dx, z + dz] as Pt), 0.25));
       if (ring.length < 3) continue;
       const top = num(own.height);
       const known = eavesOf(ring, null, 4.5, fronts(ring)) ?? eavesOf(ring);

@@ -134,12 +134,12 @@ export const LOOKS: Record<number, Look> = {
   ] },
   83739524.1: { row: 'classic', ground: 'shopfront', colour: 0xc4b9a6, roof: 0x7fa595 },
   // Chalmerska huset: cream plaster, eight half columns two storeys high, green copper.
-  5623934: { row: 'classic', ground: 'rustic', groundH: 4.4, storeys: 2, colour: 0xe8d08c, roof: GREEN, bay: 2.7, extras: [
+  5623934: { row: 'classic', ground: 'rustic', groundH: 4.4, storeys: 2, colour: 0xf4e6bc, roof: GREEN, bay: 2.7, extras: [
     { kind: 'columns', faces: [0, 1], paint: 0xb39d78, at: [0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78], from: 4.4, to: 11.4, r: 0.36 },
     { kind: 'chimneys', faces: [0, 1], paint: 0xd9c184, at: [0.25, 0.75], high: 4.4, back: 5 },
   ] },
-  // Skandiahuset on the corner: seven storeys of grey stone, a tent of copper with a turret.
-  83739565: { row: 'stone', ground: 'arcade', groundH: 4.6, storeys: 5, colour: 0xb4aca4, roof: GREEN, bay: 3, dormers: 5 },
+  // Skandiahuset on the corner: six storeys of grey stone over its arches, the top one arched, a tent of copper with a turret.
+  83739565: { row: 'stone', top: 'bowed', ground: 'arcade', groundH: 4.6, storeys: 6, colour: 0xc6c1b8, roof: GREEN, bay: 3, dormers: 3.2, extras: [{ kind: 'balustrade', faces: [0, 1], paint: 0xc6c1b8, high: 0.9, every: 4 }, { kind: 'balustrade', faces: [1, 0], paint: 0xc6c1b8, high: 0.9, every: 4 }] },
   206377401: { row: 'stone', ground: 'arcade', groundH: 4.6, storeys: 3, colour: 0xc9a598, roof: 0x728081, bay: 3, extras: [{ kind: 'balustrade', faces: [1, 0], paint: 0xc9a598, high: 0.9, every: 4 }] },
 
   // Gustaf Adolfs torg. Börsen: white, its columns and balcony in the middle, arches over and under.
@@ -153,7 +153,7 @@ export const LOOKS: Record<number, Look> = {
   183924436: { row: 'plaster', ground: 'rustic', colour: 0xe0c98c, roof: 0x7a4634 },
   2416398: { row: 'office', ground: 'rustic', colour: 0xc58a5e, roof: TIN },
   // Rådhuset: yellow over a pale ground floor, the front of pilasters under its gable, a porch of columns.
-  2416394: { row: 'classic', ground: 'rustic', groundH: 5, storeys: 2, colour: 0xeed08a, groundColour: 0xe6dcc6, roof: 0x3f4246, bay: 3.1, extras: [
+  2416394: { row: 'classic', ground: 'rustic', groundH: 5, storeys: 2, colour: 0xf6e2ae, groundColour: 0xeee6d4, roof: 0x3f4246, bay: 3.1, extras: [
     { kind: 'columns', faces: [-1, 0], paint: 0xe9e0cc, at: [0.33, 0.4, 0.47, 0.53, 0.6, 0.67], from: 5.4, to: 14.6, r: 0.42, square: true },
     { kind: 'pediment', faces: [-1, 0], paint: 0xeadcb8, at: 0.5, wide: 17.5, high: 3, over: 15.9 },
     { kind: 'canopy', faces: [-1, 0], paint: 0xe9e0cc, at: 0.5, wide: 13, y: 4.6, out: 2.4 },
@@ -175,9 +175,9 @@ export const LOOKS: Record<number, Look> = {
   183618954: { row: 'classic', ground: 'rustic', groundH: 4.2, storeys: 3, colour: 0xeae5d8, groundColour: 0xb5aa98, roof: 0x7fae98, bay: 3.2, extras: [{ kind: 'balconies', faces: [0, -1], paint: 0xb5aa98, at: [0.5], y: 4.6, wide: 9 }] },
 
   // Domkyrkan (1815): pale yellow brick, tall arched windows, the porch of four columns to the west.
-  24059735: { row: 'church', storeys: 1, colour: 0xe6d6aa, roof: 0x8fb5a6, bay: 6 },
-  232120023: { row: 'sashes', storeys: 1, colour: 0xecdcb0, roof: GREEN, bay: 3 },
-  232120028: { row: 'sashes', storeys: 3, colour: 0xecdcb0, roof: 0x8fb5a6, bay: 5.2, extras: [
+  24059735: { row: 'church', storeys: 1, colour: 0xeed79c, roof: 0x8fb5a6, bay: 6 },
+  232120023: { row: 'sashes', storeys: 1, colour: 0xf2dca2, roof: GREEN, bay: 3 },
+  232120028: { row: 'sashes', storeys: 3, colour: 0xf2dca2, roof: 0x8fb5a6, bay: 5.2, extras: [
     { kind: 'columns', faces: [1, 0], paint: 0xf4e8c6, at: [0.29, 0.4, 0.6, 0.71], from: 0, to: 11.2, r: 0.72 },
     { kind: 'pediment', faces: [1, 0], paint: 0xf4e8c6, at: 0.5, wide: 15, high: 3, over: 12 },
     { kind: 'arch', faces: [1, 0], paint: 0xd9c79c, at: 0.5, wide: 2.8, high: 6 },
@@ -190,14 +190,14 @@ export const LOOKS: Record<number, Look> = {
   83739527: { row: 'classic', ground: 'shopfront', groundH: 4.2, storeys: 3, colour: 0xece4cc, roof: GREEN, bay: 3.2 },
   83739554: { row: 'plaster', ground: 'shopfront', colour: 0xe0d2ae, roof: GREEN }, 2122270: { row: 'classic', ground: 'shopfront', colour: 0xd9c9a4, roof: 0x9db3a6 },
   // Ströms at Kungsgatan: white bands of the fifties, a green top.
-  85144769: { row: 'office', ground: 'shopfront', colour: 0xe9e8e2, roof: 0x7fa595 }, 158418814: { row: 'office', ground: 'shopfront', colour: 0xe9e8e2, roof: 0x7fa595 },
+  85144769: { row: 'office', ground: 'shopfront', groundH: 4.2, storeys: 5, colour: 0xf4f3ee, roof: 0x7fa595, dormers: 2.4 }, 158418814: { row: 'office', ground: 'shopfront', colour: 0xe9e8e2, roof: 0x7fa595 },
   158418833: { row: 'office', ground: 'shopfront', colour: 0xb9b6ae, roof: TIN },
   // Its west side. Sveahuset (Elite Plaza): grey-brown stone, round-headed windows, a heavy cornice.
-  9552812: { row: 'bowed', ground: 'arcade', groundH: 5, storeys: 3, colour: 0xb09f8b, roof: 0xafc5bd, bay: 3.4 },
+  9552812: { row: 'bowed', ground: 'arcade', groundH: 5, storeys: 4, colour: 0xb09f8b, roof: 0xafc5bd, bay: 3.4 },
   9552812.2: { row: 'bowed', ground: 'arcade', groundH: 4.6, storeys: 2, colour: 0xb09f8b, roof: 0xafc5bd, bay: 3.4 },
   // Nummer 5 in cream with dormers in a tin roof, and the red sandstone with its curved gable.
   85144085: { row: 'classic', ground: 'shopfront', groundH: 4.2, storeys: 3, colour: 0xefebe0, roof: 0x8e9aa0, bay: 3.2, dormers: 4 },
-  149980419: { row: 'classic', ground: 'shopfront', groundH: 4.4, storeys: 3, colour: 0xb9695a, roof: 0x7a9c90, bay: 3.2, dormers: 6, extras: [{ kind: 'pediment', faces: [-1, 0], paint: 0xb9695a, at: 0.5, wide: 14, high: 4.2, curved: true }] },
+  149980419: { row: 'classic', ground: 'shopfront', groundH: 4.4, storeys: 3, colour: 0xc58d78, roof: 0x7a9c90, bay: 3.2, dormers: 6, extras: [{ kind: 'pediment', faces: [-1, 0], paint: 0xc58d78, at: 0.5, wide: 14, high: 4.2, curved: true }] },
   85144059: { row: 'classic', ground: 'shopfront', groundH: 4.2, storeys: 2, colour: 0xece8e0, roof: 0x70787b, bay: 3 },
   // The white bank with its curved gables at Kyrkogatan, and the yellow house on Kungsgatan's corner.
   1270704: { row: 'plaster', ground: 'shopfront', colour: 0xe9e8ec, roof: 0x5d6064, extras: [{ kind: 'pediment', faces: [-1, 0], paint: 0xe9e8ec, at: 0.5, wide: 8, high: 4, curved: true }] },

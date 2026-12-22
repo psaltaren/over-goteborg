@@ -51,7 +51,7 @@ Live data reaches the game only through the relay (a Cloudflare Worker in produc
 | Source | Used for | Licence |
 | --- | --- | --- |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors | The city's buildings, streets, parks and water, the tram tracks, Kopparmärra's place, Västlänken's tracks, platforms and entrances | [ODbL](https://opendatacommons.org/licenses/odbl/) |
-| [Baskarta](https://goteborg.se/psidata), Göteborgs Stad | The roofs' heights and edges, and the lamp posts, from Centralstationen to Domkyrkan. Grand Central is newer than the survey: its heights are estimated from photographs | CC0 1.0 |
+| [Baskarta](https://goteborg.se/psidata), Göteborgs Stad | The roofs' heights and edges, and the lamp posts, from Centralstationen to Domkyrkan. Grand Central is newer than the survey: its heights are estimated from photographs, as are those of the turrets and church lanterns; SKANDIA, STRÖMS and ELITE PLAZA HOTEL are the houses' names, in the game's own letters | CC0 1.0 |
 | Photographs on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Gothenburg) | Looked at for how the houses from Centralstationen to Domkyrkan look; none is in the game | |
 | [Trafiklab GTFS Regional](https://www.trafiklab.se/api/gtfs-datasets/gtfs-regional/), Västtrafik | The trams' timetable | CC0 1.0 |
 | [Västtrafik's API](https://developer.vasttrafik.se/) (Planera Resa v4, Trafikstörningar v1) | The trams' delays, cancellations and traffic notices, live | CC0 1.0 |

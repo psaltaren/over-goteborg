@@ -25,17 +25,20 @@ const off = ([x, z]: Pt, a: { x: number; y: number }, b: { x: number; y: number 
   return Math.hypot(x - a.x - t * ex, z - a.y - t * ez);
 };
 
-/** The surveyed edges along a wall: parallel to it and beside it. */
-function along(w: Wall): Array<{ d: number; h: number }> {
+/** The surveyed edges along a wall: parallel to it and beside it. Their kinds: level (0), sloping (1), the end of a sloping one (2). */
+function along(w: Wall): Array<{ d: number; h: number; kind: number }> {
   const [dx, dz] = [(w.b.x - w.a.x) / w.len, (w.b.y - w.a.y) / w.len];
-  return (facit.edges as number[][]).flatMap(([x0, z0, x1, z1, h]) => {
+  return (facit.edges as number[][]).flatMap(([x0, z0, x1, z1, h, kind]) => {
     const el = Math.hypot(x1 - x0, z1 - z0);
     if (Math.abs((x1 - x0) * dz - (z1 - z0) * dx) / el > 0.08) return [];
     const d = Math.min(off([(x0 + x1) / 2, (z0 + z1) / 2], w.a, w.b), off([(w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2], { x: x0, y: z0 }, { x: x1, y: z1 }));
     // A tall house's wall behind a low one in front of it is not the low one's.
-    return d < 3 && !(d > 2 && h > w.top + 6) ? [{ d, h }] : [];
+    return d < 3 && !(d > 2 && h > w.top + 6) ? [{ d, h, kind }] : [];
   });
 }
+
+/** A tower's edge over a lower wall in the same line: some other wall stands right there and is that high. */
+const others = (w: Wall, e: { h: number }) => e.h > w.top + 6 && walls.some((v) => v.part !== w.part && Math.abs(v.eaves - e.h) < 1 && off([(v.a.x + v.b.x) / 2, (v.a.y + v.b.y) / 2], w.a, w.b) < 1);
 
 /** Every house's ring, the plain ones too: a wall with one of them right outside is a party wall, not on a street. */
 const rings: Pt[][] = files.flatMap((f) => [
@@ -63,19 +66,33 @@ function seen(w: Wall): boolean {
 
 describe('the houses from Centralstationen to Domkyrkan', () => {
   // The long walls that stand on the street and are surveyed.
-  const streets = walls.filter((w) => w.ground && w.eaves > 2 && w.from === 0 && w.len >= 8 && along(w).length && onStreet(w) && seen(w));
+  const streets = walls.filter((w) => w.ground && w.eaves > 2 && w.from === 0 && w.len >= 8 && along(w).some((e) => e.kind < 2) && onStreet(w) && seen(w));
 
   test('stand within half a meter of the city\'s own survey', () => {
     expect(streets.length).toBeGreaterThan(150);
-    const wrong = streets.filter((w) => Math.min(...along(w).map((e) => e.d)) > 0.5);
-    expect(wrong.map((w) => `${w.house}/${w.part} ${Math.min(...along(w).map((e) => e.d)).toFixed(2)} m, ${w.len.toFixed(0)} long at ${w.a.x.toFixed(0)}, ${w.a.y.toFixed(0)}`)).toEqual([]);
+    const wrong = streets.filter((w) => Math.min(...along(w).filter((e) => e.kind < 2).map((e) => e.d)) > 0.5);
+    expect(wrong.map((w) => `${w.house}/${w.part} ${Math.min(...along(w).filter((e) => e.kind < 2).map((e) => e.d)).toFixed(2)} m, ${w.len.toFixed(0)} long at ${w.a.x.toFixed(0)}, ${w.a.y.toFixed(0)}`)).toEqual([]);
   });
 
   test('are within a meter of their measured height', () => {
     // Any height from the eaves to the top is the roof's: its edges are surveyed at both.
-    const miss = (w: Wall) => Math.min(...along(w).filter((e) => e.d <= 0.8).map((e) => (e.h < w.eaves ? w.eaves - e.h : Math.max(0, e.h - w.top))));
-    const wrong = streets.filter((w) => miss(w) > 1);
+    const miss = (w: Wall) => Math.min(...along(w).filter((e) => e.d <= 0.8 && !e.kind && !others(w, e)).map((e) => (e.h < w.eaves ? w.eaves - e.h : Math.max(0, e.h - w.top))));
+    const wrong = streets.filter((w) => miss(w) > 1 && miss(w) < Infinity);
+    expect(streets.filter((w) => miss(w) < Infinity).length).toBeGreaterThan(110);
     expect(wrong.map((w) => `${w.house}/${w.part} ${miss(w).toFixed(1)} m, drawn ${w.eaves} to ${w.top}, ${w.len.toFixed(0)} long at ${w.a.x.toFixed(0)}, ${w.a.y.toFixed(0)}; measured ${along(w).map((e) => `${e.h}@${e.d.toFixed(1)}`).join(' ')}`)).toEqual([]);
+  });
+
+  test('have their eaves where the survey has an edge, not only their tops', () => {
+    // Ströms stood 3.5 m too low with its eaves' edge taken for the roof's top: one long edge along the street is at the eaves.
+    const parts = new Map<number, Wall[]>();
+    for (const w of streets) parts.set(w.part, [...(parts.get(w.part) ?? []), w]);
+    const wrong = [...parts].flatMap(([id, ws]) => {
+      const near = ws.flatMap((w) => along(w).filter((e) => e.d <= 0.8 && e.kind !== 1 && !others(w, e))), { eaves, top } = ws[0];
+      // The end of a sloping edge may be an attic's: from the eaves to the top will do for it, if no level one says better.
+      const level = near.filter((e) => !e.kind), heights = (level.length ? level : near).map((e) => e.h);
+      return heights.length && Math.min(...heights.map((h) => (level.length || h < eaves ? Math.abs(h - eaves) : Math.max(0, h - top)))) > 1 ? [`${ws[0].house}/${id} eaves ${ws[0].eaves}, top ${ws[0].top}; measured ${heights.join(' ')}`] : [];
+    });
+    expect(wrong).toEqual([]);
   });
 
   test('have their own storeys, not only the verandas in front of them', () => {

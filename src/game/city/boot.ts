@@ -750,7 +750,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     if (rider) {
       rider.update(dt, !aboard && !under, sky.daylight);
       hunt?.update(dt, { aboard: !!aboard, under, daylight: sky.daylight, clock: formatClock(time) });
-      hud.setInteraction(!touchMode && rider.canUse ? (rider.scooter ? text.kvall.off : text.kvall.on) : null);
+      hud.setInteraction(!touchMode && rider.canUse ? rider.prompt : null);
       touch?.setContext(false, false, false, rider.canUse);
     }
     world.keepUp(player.feet.x, player.feet.z, 6);

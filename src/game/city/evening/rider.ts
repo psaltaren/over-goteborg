@@ -70,6 +70,9 @@ export interface Stand {
   readonly status: string;
   /** The camera is theirs while this is true. */
   readonly camera: boolean;
+  /** Something other than a scooter to get on or off here: what it is called, and doing it (true if it was done). */
+  readonly offer: string | null;
+  use(): boolean;
 }
 
 export class Rider {
@@ -122,6 +125,7 @@ export class Rider {
 
   /** Steps on the scooter beside the player, or off the one ridden. */
   use(): void {
+    if (this.stand?.use()) return;
     if (this.scooter) { this.stepOff(); return; }
     if (this.near < 0 || !this.behind) return;
     const spot = this.spots[this.near];
@@ -166,8 +170,11 @@ export class Rider {
 
   /** What the player can do here, for the prompt and the touch button. */
   get canUse(): boolean {
-    return this.scooter !== null || (this.behind && this.near >= 0);
+    return !!this.stand?.offer || this.scooter !== null || (this.behind && this.near >= 0);
   }
+
+  /** What doing it is called. */
+  get prompt(): string { return this.stand?.offer ?? (this.scooter ? text.kvall.off : text.kvall.on); }
 
   /** After the player has moved: the figure, the scooters, the errand and the camera. `third` for seen from behind. */
   update(dt: number, third: boolean, daylight: number): void {

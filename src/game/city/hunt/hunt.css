@@ -31,7 +31,7 @@
 .hunt-buttons { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 290px; display: grid; gap: 10px; pointer-events: auto; }
 .hunt-buttons button { width: 64px; height: 64px; border: 1px solid #ffffff4a; border-radius: 50%; background: #10131cb8; color: #fff; font: 600 13px/1.1 system-ui, sans-serif; }
 .hunt-buttons button.is-on { background: #3b5b86d9; }
-.is-touch .hunt-phone { top: 118px; right: 12px; }
+.is-touch .hunt-phone { top: 148px; right: 12px; }
 .is-touch .hunt-stars { top: 78px; right: 16px; }
 .is-touch .hunt-goal { top: 84px; left: 12px; max-width: calc(100% - 150px); }
 .is-touch .hunt-eye { bottom: 210px; }

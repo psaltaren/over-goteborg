@@ -1,0 +1,169 @@
+// The others out this evening: people on their way somewhere, who jump out of a car's way, run from trouble and lie
+// there if they were too slow; and the police, once someone has reason to call them.
+
+import type { Group, Vector3 } from 'three';
+import type { Pt } from '../geo';
+import { Actor, type Around } from './actor';
+import type { Blow } from './body';
+import type { Marks } from './marks';
+import type { Ground } from './nav';
+import type { Person } from './person';
+import type { HuntSounds } from './sounds';
+import type { Car, Soul } from './traffic';
+import { inFootprint, type Footprint } from '../aside';
+
+interface Mind { actor: Actor; to: Pt | null; pace: number; rest: number; scared: number; from: Pt; leap: number; gone: number }
+
+export interface Setting {
+  group: Group; ground: Ground; marks: Marks; sounds: HuntSounds; around: Around;
+  /** Whether a place is seen by the player. */
+  visible(x: number, z: number): boolean;
+  light(x: number, z: number): number;
+}
+
+/** How a tram or a car throws whoever it meets. */
+export function blowOf(f: Footprint, speed: number, x: number, z: number, low: boolean): Blow {
+  const way = Math.sign(speed), across = Math.sign(-(x - f.x) * f.dz + (z - f.z) * f.dx) || 1, fast = Math.min(low ? 14 : 12, Math.abs(speed));
+  const k = fast * (low ? 0.85 : 1.05);
+  return { x: f.dx * way * k - f.dz * across * 1.4, y: 1.9 + k * 0.16, z: f.dz * way * k + f.dx * across * 1.4, damage: low ? Math.min(100, 12 + fast * 7) : fast > 5 ? 100 : 60, low };
+}
+
+const HIT = 2.4;
+
+export class Crowd {
+  readonly minds: Mind[] = [];
+  readonly police: Actor[] = [];
+  private wait = 0;
+  private turn = 0;
+  /** Where the police last saw the player. */
+  last: Pt = [0, 0];
+  private lookout = 0;
+
+  constructor(private readonly set: Setting, private readonly makers: Array<() => Person>, private readonly officer: () => Person, public most: number, private readonly random: () => number = Math.random) {}
+
+  private actor(make: () => Person, at: Pt): Actor {
+    const { group, ground, marks, sounds, around } = this.set;
+    return new Actor(group, make(), ground, marks, sounds, around, at[0], at[1], 2);
+  }
+
+  /** Everyone a driver should stop for, or may run into. */
+  souls(out: Soul[]): void {
+    for (const a of this.everyone()) if (!a.doll) out.push({ x: a.walker.x, z: a.walker.z, seen: this.set.light(a.walker.x, a.walker.z) });
+    else { const h = a.doll.middleOfHips; out.push({ x: h.x, z: h.z, seen: 1 }); }
+  }
+
+  everyone(): Actor[] { return [...this.minds.map((m) => m.actor), ...this.police]; }
+
+  /** Something dreadful at a place: whoever is near runs from it. */
+  alarm(x: number, z: number, far = 24): void {
+    for (const m of this.minds) if (Math.hypot(m.actor.walker.x - x, m.actor.walker.z - z) < far) { m.scared = 7 + this.random() * 5; m.from = [x, z]; m.to = null; }
+  }
+
+  /** Whoever stands within an arm's length before the fist, police too. */
+  before(x: number, z: number, yaw: number): Actor | null {
+    for (const a of this.everyone()) {
+      if (a.helpless) continue;
+      const dx = a.walker.x - x, dz = a.walker.z - z, d = Math.hypot(dx, dz);
+      if (d < 1.9 && (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(0.1, d) > 0.3) return a;
+    }
+    return null;
+  }
+
+  /** Returns who was run over by the player's own car this frame. */
+  update(dt: number, feet: Vector3, cars: Car[], mine: Car | null, trams: Array<{ sections: Footprint[]; speed: number }>, hidden: boolean): Actor[] {
+    const { ground, visible } = this.set, struck: Actor[] = [];
+    this.wait -= dt;
+    if (this.minds.length < this.most && this.wait <= 0) {
+      this.wait = 0.35;
+      const at = ground.somewhere(feet.x, feet.z, 22, 85, this.random);
+      if (at && !visible(...at)) {
+        // Each kind once before any comes twice.
+        const make = this.makers[this.turn++ % this.makers.length];
+        this.minds.push({ actor: this.actor(make, at), to: null, pace: 1.15 + this.random() * 0.45, rest: 0, scared: 0, from: at, leap: 0, gone: 0 });
+      }
+    }
+    for (const m of [...this.minds]) {
+      const { actor: a } = m, w = a.walker, far = a.distance(feet);
+      if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
+      if (!a.helpless) this.walk(dt, m, cars);
+      this.meet(a, cars, mine, trams, struck);
+      a.update(dt, !hidden && far < 130);
+    }
+    for (const a of this.police) this.meet(a, cars, mine, trams, struck);
+    return struck;
+  }
+
+  private walk(dt: number, m: Mind, cars: Car[]): void {
+    const w = m.actor.walker, { ground } = this.set;
+    m.scared = Math.max(0, m.scared - dt);
+    m.leap = Math.max(0, m.leap - dt);
+    if (m.leap === 0) for (const c of cars) {
+      if (Math.abs(c.speed) < 3) continue;
+      const ux = w.x - c.x, uz = w.z - c.z, sin = Math.sin(c.yaw) * Math.sign(c.speed), cos = Math.cos(c.yaw) * Math.sign(c.speed);
+      const along = ux * sin + uz * cos, across = ux * cos - uz * sin;
+      // Heard and seen a second before, by most.
+      if (along < 0 || along > 3 + Math.abs(c.speed) * 1.25 || Math.abs(across) > 1.5) continue;
+      m.leap = 1.1;
+      if (this.random() < 0.22) break;
+      const side = Math.sign(across) || 1;
+      const to = [3, 2.2].map((r): Pt => [w.x + cos * side * r, w.z - sin * side * r]).find(([x, z]) => ground.open(x, z));
+      if (to) { m.to = to; m.rest = 0; m.scared = Math.max(m.scared, 1.2); }
+      break;
+    }
+    if (m.rest > 0) { m.rest -= dt; w.stand(dt); return; }
+    if (!m.to) {
+      for (let i = 0; i < 6 && !m.to; i++) {
+        const at = ground.somewhere(w.x, w.z, m.scared ? 25 : 30, m.scared ? 55 : 90, this.random);
+        if (at && (!m.scared || Math.hypot(at[0] - m.from[0], at[1] - m.from[1]) > Math.hypot(w.x - m.from[0], w.z - m.from[1]) + 12)) m.to = at;
+      }
+      if (!m.to) { w.stand(dt); return; }
+    }
+    if (w.go(dt, m.to, m.leap > 0.3 && m.scared ? 5.2 : m.scared ? 4.6 : m.pace) || w.lost) { m.to = null; m.rest = m.scared ? 0 : this.random() < 0.35 ? 2 + this.random() * 6 : 0; }
+  }
+
+  /** What drives into them. */
+  private meet(a: Actor, cars: Car[], mine: Car | null, trams: Array<{ sections: Footprint[]; speed: number }>, struck: Actor[]): void {
+    if (a.doll) return;
+    const { x, z } = a.walker;
+    for (const c of cars) if (Math.abs(c.speed) > HIT && inFootprint(c.foot, x, z, 0.25)) {
+      a.strike(blowOf(c.foot, c.speed, x, z, true), Math.abs(c.speed) > 8 ? Infinity : 7);
+      if (c === mine) struck.push(a);
+      this.alarm(x, z);
+      return;
+    }
+    for (const t of trams) if (Math.abs(t.speed) > HIT) for (const f of t.sections) if (inFootprint(f, x, z, 0.25)) { a.strike(blowOf(f, t.speed, x, z, false), Infinity); this.alarm(x, z); return; }
+  }
+
+  /**
+   * The police: as many as there are stars, after the player as long as one of them sees them, and round where they were
+   * last seen after that. Returns whether any sees the player, and whether one has got hold of them.
+   */
+  patrol(dt: number, stars: number, feet: Vector3, sees: (a: Actor) => boolean, held: boolean, hidden: boolean): { seen: boolean; caught: boolean } {
+    const { ground, visible } = this.set;
+    let seen = false, caught = false;
+    if (this.police.length < stars && this.wait <= 0.2) {
+      const at = ground.somewhere(feet.x, feet.z, 32, 65, this.random);
+      if (at && !visible(...at)) { this.police.push(this.actor(this.officer, at)); this.last = [feet.x, feet.z]; }
+    }
+    this.lookout -= dt;
+    for (const a of [...this.police]) {
+      const w = a.walker, far = a.distance(feet);
+      if ((far > 110 || (!stars && far > 25)) && !visible(w.x, w.z)) { a.remove(); this.police.splice(this.police.indexOf(a), 1); continue; }
+      if (!a.helpless) {
+        if (!stars) { if (w.go(dt, this.last, 1.4)) this.last = ground.somewhere(w.x, w.z, 30, 80, this.random) ?? this.last; }
+        else {
+          if (far < 60 && sees(a)) { seen = true; this.last = [feet.x, feet.z]; }
+          if (far < 1.35 && held) caught = true;
+          if (w.go(dt, this.last, seen ? 5.7 : 3.6, 0.9) && !seen) this.last = ground.somewhere(this.last[0], this.last[1], 6, 26, this.random) ?? this.last;
+        }
+      }
+      a.update(dt, !hidden && far < 130);
+    }
+    return { seen, caught };
+  }
+
+  clear(): void {
+    for (const a of this.police) a.remove();
+    this.police.length = 0;
+  }
+}

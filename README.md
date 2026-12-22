@@ -56,6 +56,8 @@ Live data reaches the game only through the relay (a Cloudflare Worker in produc
 | [Trafiklab GTFS Regional](https://www.trafiklab.se/api/gtfs-datasets/gtfs-regional/), Västtrafik | The trams' timetable | CC0 1.0 |
 | [Västtrafik's API](https://developer.vasttrafik.se/) (Planera Resa v4, Trafikstörningar v1) | The trams' delays, cancellations and traffic notices, live | CC0 1.0 |
 | [Wikidata](https://www.wikidata.org/) | The tram lines' colours on the signs | CC0 1.0 |
+| [MakeHuman](http://www.makehumancommunity.org/) through [MPFB](https://static.makehumancommunity.org/mpfb.html) | The people in the hunt (`?jakt`): bodies, clothes and hair | CC0 1.0 |
+| [Universal Animation Library](https://quaternius.com/), Quaternius | How they walk, run and fall | CC0 1.0 |
 | [Open-Meteo](https://open-meteo.com/) | The weather in the city | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [SMHI](https://www.smhi.se/) | Weather warnings for Västra Götaland County | SMHI's open data terms, source named in the game |
 

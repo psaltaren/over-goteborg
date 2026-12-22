@@ -1,0 +1,355 @@
+// The cars of the hunt, as numbers: they follow the city's roads (the lines in `walk.json`) on the right, slow for
+// bends, stop for whoever stands before them and for each other, and never drive out before a tram. Round and round for
+// ever: only the roads that lead on are used, and at a road's end they turn back. Pure: no three.js.
+
+import { inFootprint, type Footprint } from '../aside';
+import type { Pt } from '../geo';
+import { TRACK, type Ground } from './nav';
+
+/** Half a car's length and width, and how far apart its axles stand from the middle. */
+export const CAR = { hl: 2.15, hw: 0.9, axle: 1.35 } as const;
+const TOP = 8.4, PULL = 2.2, BRAKE = 5.5;
+/** A road at least this wide has two ways; a narrower one goes the way it was drawn. */
+const TWO_WAY = 5.4, PAIR = 8.8;
+/** Seconds ahead a tram's way is kept free, and meters free beyond the tracks before anyone drives onto them. */
+const TRAM = 3.2, BEYOND = 5.6;
+/** So long someone stands in the way before the driver sees them: 0.55 s, and longer in the dark. */
+const NOTICE = 0.55;
+
+interface Lane { a: number; b: number; from: Pt; to: Pt; length: number; next: number[] }
+
+/** The states of a graph that lie in a ring worth driving (`enough` says which): each can be reached from all others in it. */
+function rings(next: number[][], enough: (ring: number[]) => boolean): Set<number> {
+  const n = next.length, back: number[][] = Array.from({ length: n }, () => []);
+  next.forEach((list, i) => list.forEach((j) => back[j].push(i)));
+  const order: number[] = [], seen = new Uint8Array(n);
+  for (let s = 0; s < n; s++) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    const stack: Array<[number, number]> = [[s, 0]];
+    while (stack.length) {
+      const top = stack[stack.length - 1], j = next[top[0]][top[1]++];
+      if (j === undefined) { order.push(top[0]); stack.pop(); } else if (!seen[j]) { seen[j] = 1; stack.push([j, 0]); }
+    }
+  }
+  const kept = new Set<number>();
+  seen.fill(0);
+  for (const s of order.reverse()) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    const ring = [s];
+    for (let i = 0; i < ring.length; i++) for (const j of back[ring[i]]) if (!seen[j]) { seen[j] = 1; ring.push(j); }
+    if (enough(ring)) for (const i of ring) kept.add(i);
+  }
+  return kept;
+}
+
+export class Streets {
+  readonly lanes: Lane[] = [];
+  /** Where three roads or more meet: one car at a time. */
+  readonly meets: Uint8Array;
+  readonly node: (n: number) => Pt;
+
+  constructor(readonly ground: Ground) {
+    const { points, drive } = ground.file;
+    const node = (this.node = (n: number): Pt => [points[n * 2] / 10, points[n * 2 + 1] / 10]);
+    const all: Lane[] = [];
+    const add = (a: number, b: number, side: number): void => {
+      const [ax, az] = node(a), [bx, bz] = node(b), length = Math.hypot(bx - ax, bz - az);
+      if (length < 0.5) return;
+      const dx = (bx - ax) / length, dz = (bz - az) / length, inset = Math.min(2.4, length * 0.35);
+      const from: Pt = [ax + dx * inset - dz * side, az + dz * inset + dx * side], to: Pt = [bx - dx * inset - dz * side, bz - dz * inset + dx * side];
+      // Nearer the middle where the walls stand close.
+      const tight = [from, to].some(([x, z]) => !ground.open(x, z));
+      if (tight && side > 0.7) { add(a, b, 0.6); return; }
+      all.push({ a, b, length, next: [], from, to });
+    };
+    for (let i = 0; i < drive.length; i += 3) {
+      const a = drive[i], b = drive[i + 1], w = drive[i + 2] / 10, [ax, az] = node(a), [bx, bz] = node(b);
+      // Not where the trams run along the road.
+      let on = 0;
+      const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az)));
+      for (let k = 0; k <= n; k++) if (ground.kind(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n) === TRACK) on++;
+      if (on > 16 && on > n * 0.5) continue;
+      // The broad ones are pairs, a carriageway each way, drawn the way they go.
+      if (w >= PAIR) { add(a, b, 0.6); continue; }
+      const two = w >= TWO_WAY, side = two ? Math.min(1.75, w / 4) : 0;
+      add(a, b, side);
+      if (two) add(b, a, side);
+    }
+    const out = new Map<number, number[]>();
+    all.forEach((l, i) => out.set(l.a, [...(out.get(l.a) ?? []), i]));
+    all.forEach((l) => {
+      const [px, pz] = node(l.a), [qx, qz] = node(l.b);
+      l.next = (out.get(l.b) ?? []).filter((j) => {
+        if (all[j].b === l.a) return false;
+        const [rx, rz] = node(all[j].b);
+        return ((qx - px) * (rx - qx) + (qz - pz) * (rz - qz)) / (l.length * all[j].length) > -0.75;
+      });
+    });
+    // Where a road ends one turns back, on it or on the one beside it.
+    const dir = (l: Lane): Pt => [(l.to[0] - l.from[0]) / Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]), (l.to[1] - l.from[1]) / Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1])];
+    for (const l of all) {
+      if (l.next.length) continue;
+      const [dx, dz] = dir(l);
+      let best = -1, near = 34;
+      all.forEach((o, j) => {
+        const d = Math.hypot(o.from[0] - l.to[0], o.from[1] - l.to[1]), [ex, ez] = dir(o);
+        if (d >= near || d < 0.1 || dx * ex + dz * ez > -0.5) return;
+        // Over a refuge, but not over water or through a house.
+        let shut = 0;
+        for (let m = 0; m <= d; m++) {
+          shut = ground.open(l.to[0] + ((o.from[0] - l.to[0]) * m) / d, l.to[1] + ((o.from[1] - l.to[1]) * m) / d) ? 0 : shut + 1;
+          if (shut > 3) return;
+        }
+        near = d;
+        best = j;
+      });
+      if (best >= 0) l.next = [best];
+    }
+    const ring = [...rings(all.map((l) => l.next), (r) => r.reduce((n, i) => n + all[i].length, 0) > 220)].sort((a, b) => a - b), place = new Map(ring.map((i, k) => [i, k]));
+    this.lanes = ring.map((i) => ({ ...all[i], next: all[i].next.filter((j) => place.has(j)).map((j) => place.get(j)!) }));
+    const meet = new Map<number, Set<number>>();
+    for (const { a, b } of this.lanes) for (const [p, q] of [[a, b], [b, a]]) meet.set(p, (meet.get(p) ?? new Set()).add(q));
+    this.meets = new Uint8Array(points.length / 2);
+    for (const [n, s] of meet) if (s.size > 2) this.meets[n] = 1;
+  }
+}
+
+/** Someone on foot who may be run over, and how well a driver sees them (0 to 1). */
+export interface Soul { x: number; z: number; seen: number }
+
+export class Car {
+  x = 0; z = 0;
+  /** The way it points: along (sin, cos). */
+  yaw = 0;
+  speed = 0;
+  /** Seconds it has stood waiting. */
+  still = 0;
+  /** Left by its driver: it stays where it is. */
+  parked = false;
+  braking = false;
+  readonly foot: Footprint = { x: 0, z: 0, dx: 0, dz: 1, hl: CAR.hl, hw: CAR.hw };
+  /** The way ahead, point by point, and how far along each lies; where junctions lie on it. */
+  path: Pt[] = [];
+  at: number[] = [];
+  s = 0;
+  lane = 0;
+  meets: Array<{ node: number; s: number }> = [];
+  notice = 0;
+
+  constructor(readonly id: number, readonly look: number) {}
+
+  point(s: number, out: Pt = [0, 0]): Pt {
+    const { path, at } = this;
+    let i = 1;
+    while (i < at.length - 1 && at[i] < s) i++;
+    const k = Math.max(0, Math.min(1, (s - at[i - 1]) / Math.max(0.001, at[i] - at[i - 1])));
+    out[0] = path[i - 1][0] + (path[i][0] - path[i - 1][0]) * k;
+    out[1] = path[i - 1][1] + (path[i][1] - path[i - 1][1]) * k;
+    return out;
+  }
+
+  /** Puts the body where the path has its axles. */
+  settle(): void {
+    const [fx, fz] = this.point(this.s + CAR.axle), [bx, bz] = this.point(this.s - CAR.axle);
+    this.x = (fx + bx) / 2;
+    this.z = (fz + bz) / 2;
+    if (Math.hypot(fx - bx, fz - bz) > 0.2) this.yaw = Math.atan2(fx - bx, fz - bz);
+    this.stamp();
+  }
+  stamp(): void { Object.assign(this.foot, { x: this.x, z: this.z, dx: Math.sin(this.yaw), dz: Math.cos(this.yaw) }); }
+}
+
+export interface World {
+  /** The player: cars are only kept round about. */
+  x: number; z: number;
+  souls: Soul[];
+  trams: Array<{ sections: Footprint[]; speed: number }>;
+  /** Whether a place is in the player's sight, so that nothing appears or vanishes there. */
+  visible(x: number, z: number): boolean;
+}
+
+export class Traffic {
+  readonly cars: Car[] = [];
+  private readonly claims = new Map<number, Car>();
+  private made = 0;
+  private wait = 0;
+
+  constructor(readonly streets: Streets, public most: number, private readonly random: () => number = Math.random) {}
+
+  private grow(car: Car): void {
+    const { lanes, meets } = this.streets;
+    while (car.at[car.at.length - 1] < car.s + 40) {
+      const { next } = lanes[car.lane];
+      // Straight on more often than not.
+      const pick = next[Math.floor(this.random() * next.length)];
+      const last = car.path.length - 1, [x, z] = car.path[last], lane = lanes[pick];
+      const s = car.at[last] + Math.hypot(lane.from[0] - x, lane.from[1] - z);
+      if (meets[lane.a]) car.meets.push({ node: lane.a, s: (car.at[last] + s) / 2 });
+      car.path.push(lane.from, lane.to);
+      car.at.push(s, s + Math.hypot(lane.to[0] - lane.from[0], lane.to[1] - lane.from[1]));
+      car.lane = pick;
+    }
+    while (car.path.length > 3 && car.at[1] < car.s - 6) { car.path.shift(); car.at.shift(); }
+    while (car.meets.length && car.meets[0].s < car.s - 6.5) this.release(car, car.meets.shift()!.node);
+  }
+
+  private release(car: Car, node: number): void { if (this.claims.get(node) === car) this.claims.delete(node); }
+
+  /** Puts a car on a lane with room round it; false if there was none to be found. */
+  spawn(w: World, near = 50, far = 175): boolean {
+    const { lanes } = this.streets;
+    for (let t = 0; t < 30; t++) {
+      const i = Math.floor(this.random() * lanes.length), lane = lanes[i];
+      const [x, z] = lane.from, d = Math.hypot(x - w.x, z - w.z);
+      if (d < near || d > far || lane.length < 6) continue;
+      if (this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 15) || (d < 110 && w.visible(x, z))) continue;
+      if (w.trams.some((r) => r.sections.some((f) => Math.hypot(f.x - x, f.z - z) < 20))) continue;
+      const car = new Car(this.made, Math.floor(this.random() * 1e6));
+      this.made++;
+      car.lane = i;
+      car.path = [lane.from, lane.to];
+      car.at = [0, Math.hypot(lane.to[0] - x, lane.to[1] - z)];
+      car.s = CAR.axle;
+      car.speed = 4;
+      this.grow(car);
+      car.settle();
+      this.cars.push(car);
+      return true;
+    }
+    return false;
+  }
+
+  remove(car: Car): void {
+    for (const m of car.meets) this.release(car, m.node);
+    const i = this.cars.indexOf(car);
+    if (i >= 0) this.cars.splice(i, 1);
+  }
+
+  /** The driver is gone (thrown out, or has run off). */
+  leave(car: Car): void {
+    for (const m of car.meets) this.release(car, m.node);
+    car.meets = [];
+    car.parked = true;
+    car.speed = 0;
+  }
+
+  update(dt: number, w: World): void {
+    this.wait -= dt;
+    if (this.cars.length < this.most && this.wait <= 0) this.wait = this.spawn(w) ? 0.4 : 1.5;
+    for (const car of [...this.cars]) {
+      const d = Math.hypot(car.x - w.x, car.z - w.z);
+      if (d > 215 || (car.still > 25 && d > 25 && !w.visible(car.x, car.z))) { this.remove(car); continue; }
+      if (car.parked) { car.still = 0; continue; }
+      this.drive(dt, car, w);
+    }
+  }
+
+  private drive(dt: number, car: Car, w: World): void {
+    const p: Pt = [0, 0], q: Pt = [0, 0], reach = 5 + car.speed * 1.1 + (car.speed * car.speed) / (2 * BRAKE);
+    this.grow(car);
+    let free = reach, met = false;
+    // The bend ahead.
+    car.point(car.s + 5, p);
+    car.point(car.s + 9, q);
+    const bend = Math.atan2(q[0] - p[0], q[1] - p[1]) - car.yaw, turn = Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend)));
+    let top = TOP * (1 - 0.68 * Math.min(1, turn / 1.1));
+    // Pushing past, slowly, when two have waited for each other long enough.
+    const push = car.still > 9;
+    for (let d = CAR.hl + 0.3; d < CAR.hl + reach; d += 0.8) {
+      car.point(car.s + d, p);
+      const gap = d - CAR.hl - 0.9;
+      if (gap >= free) break;
+      if (!push || d < CAR.hl + 0.6) for (const o of this.cars) {
+        if (o !== car && Math.abs(o.x - p[0]) < 5 && Math.abs(o.z - p[1]) < 5 && inFootprint(o.foot, p[0], p[1], push ? 0.35 : 0.8)) {
+          // Two in each other's way: the older one goes first.
+          if (push && o.still > 1 && o.id > car.id) continue;
+          free = Math.min(free, gap - 0.8);
+        }
+      }
+      for (const s of w.souls) if (Math.hypot(s.x - p[0], s.z - p[1]) < 1.35) {
+        met = true;
+        if (car.notice > NOTICE * (2 - s.seen)) free = Math.min(free, gap - 0.7);
+      }
+      for (const t of w.trams) for (const f of t.sections) {
+        if (Math.abs(f.x - p[0]) > 60 || Math.abs(f.z - p[1]) > 60) continue;
+        if (inFootprint(f, p[0], p[1], 1.2)) { free = Math.min(free, gap - 0.4); continue; }
+        // One that stands may start at any moment.
+        const ahead = Math.abs(t.speed) * TRAM + 5, way = t.speed < 0 ? -1 : 1, to = { ...f, dx: f.dx * way, dz: f.dz * way };
+        // Already before it: on, and off the tracks.
+        if (inFootprint(to, p[0], p[1], 1.2, ahead) && !inFootprint(to, car.x, car.z, 0.5, ahead + 6)) free = Math.min(free, gap - 0.4);
+      }
+    }
+    car.notice = met ? car.notice + dt : Math.max(0, car.notice - dt * 2);
+    // Onto the tracks only with room to come off them.
+    const { ground } = this.streets;
+    car.point(car.s + CAR.hl, p);
+    if (ground.kind(p[0], p[1]) !== TRACK) {
+      let onto = -1, off = -1;
+      for (let d = CAR.hl; d < CAR.hl + reach + 14; d += 0.8) {
+        car.point(car.s + d, p);
+        const on = ground.kind(p[0], p[1]) === TRACK;
+        if (on && onto < 0) onto = d;
+        if (onto >= 0 && on) off = d;
+        if (onto >= 0 && d > off + 4) break;
+      }
+      if (onto >= 0) {
+        let room = true;
+        for (let d = onto; d < off + BEYOND + CAR.hl && room; d += 0.9) {
+          car.point(car.s + d, p);
+          if (this.cars.some((o) => o !== car && o.speed < 2.5 && inFootprint(o.foot, p[0], p[1], 0.7))) room = false;
+        }
+        if (!room) free = Math.min(free, onto - CAR.hl - 1);
+      }
+    }
+    // One at a time where roads meet.
+    for (const m of car.meets) {
+      const to = m.s - car.s;
+      if (to > reach + 6) break;
+      const owner = this.claims.get(m.node);
+      if (!owner || owner === car || owner.parked || (car.still > 6 && owner.still > 3)) this.claims.set(m.node, car);
+      else if (to > 3) { free = Math.min(free, to - CAR.hl - 3.2); break; }
+    }
+    top = Math.min(top, Math.sqrt(Math.max(0, free - 0.15) * 2 * BRAKE * 0.62), push ? 2 : TOP);
+    if (free < 0.3) top = 0;
+    const was = car.speed;
+    car.speed += Math.max(-BRAKE * 1.35 * dt, Math.min(PULL * dt, top - car.speed));
+    if (car.speed < 0.03 && top === 0) car.speed = 0;
+    car.braking = car.speed < was - 0.4 * dt || car.speed < 0.2;
+    car.still = car.speed < 0.25 ? car.still + dt : car.speed > 1.2 ? 0 : car.still;
+    car.s += car.speed * dt;
+    car.settle();
+  }
+}
+
+/** A car with the player at the wheel, in the shape of `player.wheels`. Pointing along -z at heading 0, as the player. */
+export class Driving {
+  speed = 0;
+  constructor(public heading: number) {}
+
+  drive(dt: number, forward: number, side: number, yaw: number): number {
+    const f = Math.max(-1, Math.min(1, forward)), s = Math.max(-1, Math.min(1, side));
+    if (f > 0) this.speed += (this.speed < 0 ? 9 : 5.2 * (1 - this.speed / 19)) * f * dt;
+    else if (f < 0) this.speed = Math.max(-4, this.speed + (this.speed > 0 ? 10 : 3.5) * f * dt);
+    this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (f ? 0.25 : 1.6) * dt);
+    // Tighter the slower it goes, and only as it rolls.
+    const most = 1.75 * Math.min(1, Math.abs(this.speed) / 4) / (1 + Math.max(0, Math.abs(this.speed) - 6) * 0.075);
+    const turn = -s * most * Math.sign(this.speed || 1) * dt;
+    this.heading = Math.atan2(Math.sin(this.heading + turn), Math.cos(this.heading + turn));
+    // The look follows the car round.
+    const off = Math.atan2(Math.sin(this.heading - yaw), Math.cos(this.heading - yaw));
+    return turn + (Math.abs(this.speed) > 1 ? off * (1 - Math.exp(-dt * 1.6)) : 0);
+  }
+
+  get velocity(): [number, number] { return [-Math.sin(this.heading) * this.speed, -Math.cos(this.heading) * this.speed]; }
+
+  /** How hard it struck, in m/s, since last asked. */
+  crash = 0;
+  met(moved: number): void {
+    const lost = Math.abs(this.speed) - moved;
+    if (lost < 0.6) return;
+    this.crash = Math.max(this.crash, lost);
+    this.speed = Math.sign(this.speed) * Math.max(moved, Math.min(Math.abs(this.speed), 1.4));
+  }
+}

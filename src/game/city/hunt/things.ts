@@ -1,8 +1,8 @@
 // The courier's bag and the parcel.
 
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dressed } from './person';
+import { dressed, type Person } from './person';
 
 export type Box = [w: number, h: number, d: number, x: number, y: number, z: number, colour: [number, number, number]];
 
@@ -31,4 +31,27 @@ export function bag(): Mesh {
 /** On the ground: brown card, tape, and a label nobody should read. */
 export function parcel(): Mesh {
   return thing([[0.42, 0.26, 0.32, 0, 0.13, 0, [0.46, 0.29, 0.15]], [0.07, 0.262, 0.322, 0, 0.13, 0, [0.62, 0.48, 0.28]], [0.13, 0.005, 0.09, 0.12, 0.262, 0.05, [0.85, 0.84, 0.8]]]);
+}
+
+/** A police officer's yellow vest with its two pale bands, and a dark cap, hung on a figure's own joints. */
+export function uniform(person: Person): Person {
+  const { root, bones } = person, chest = bones.get('spine_02'), head = bones.get('head') ?? bones.get('Head');
+  if (!chest || !head) return person;
+  root.updateWorldMatrix(true, true);
+  const paint = (g: BufferGeometry, colour: (y: number) => [number, number, number]) => {
+    const flat = g.toNonIndexed().deleteAttribute('uv'), p = flat.getAttribute('position'), c: number[] = [];
+    g.dispose();
+    for (let i = 0; i < p.count; i += 3) { const mid = colour((p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3); c.push(...mid, ...mid, ...mid); }
+    return new Mesh(flat.setAttribute('color', new Float32BufferAttribute(c, 3)), dressed(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })));
+  };
+  const at = (bone: typeof chest) => root.worldToLocal(bone.getWorldPosition(new Vector3()));
+  const vest = paint(new CylinderGeometry(0.2, 0.205, 0.46, 18, 12, true).scale(1, 1, 0.86), (y) => ([2, 3, 6, 7].includes(Math.floor((y + 0.23) / (0.46 / 12))) ? [0.8, 0.82, 0.8] : [0.62, 0.78, 0.05]));
+  root.add(vest);
+  vest.position.copy(at(chest)).add(new Vector3(0, 0.07, 0.045));
+  chest.attach(vest);
+  const cap = paint(new CylinderGeometry(0.125, 0.098, 0.075, 16, 1).scale(1, 1, 1.12), () => [0.012, 0.016, 0.035]);
+  root.add(cap);
+  cap.position.copy(at(head)).add(new Vector3(0, 0.145, 0.03));
+  head.attach(cap);
+  return person;
 }

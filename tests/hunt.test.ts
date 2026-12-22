@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import en from '../src/game/i18n/en.json';
 import sv from '../src/game/i18n/sv.json';
 import { Hunter, noiseOf, PACES, sightRange, type Senses } from '../src/game/city/hunt/hunter';
-import { Ground, OPEN, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
+import { Ground, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
 import { Walker } from '../src/game/city/hunt/walker';
 import { PLACES, type Pt } from '../src/game/city/geo';
 import walk from '../src/game/city/hunt/walk.json';
@@ -111,4 +111,3 @@ describe('the words', () => {
     expect(JSON.stringify(sv.jakt) + JSON.stringify(en.jakt)).not.toContain('\u2014');
   });
 });
-void OPEN;

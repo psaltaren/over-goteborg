@@ -33,7 +33,7 @@ void main() {
     // A headlight's pool: from the car's nose (y -1) outward, brightest near.
     float along = vAt.y * 0.5 + 0.5;
     float wide = 0.22 + along * 0.72;
-    float k = smoothstep(1.0, 0.0, abs(vAt.x) / wide) * smoothstep(0.0, 0.10, along) * pow(1.0 - along, 1.4);
+    float k = smoothstep(1.0, 0.0, abs(vAt.x) / wide) * smoothstep(0.0, 0.10, along) * pow(max(0.0, 1.0 - along), 1.4);
     gl_FragColor = vec4(vec3(1.0, 0.86, 0.64) * k * much * 0.42, 0.0);
     return;
   }

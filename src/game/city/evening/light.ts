@@ -97,10 +97,12 @@ const BODY: Record<Kind, string> = {
   float lampOn = 0.22 + 1.05 * max(0.0, facing * 0.8 + 0.2);
   vec3 night = cloth * ${NIGHT} * (uShade * up * 2.1 + here * lampOn * 1.25);
   // Wet cloth, skin and blood catch the light behind them along the edge, and a highlight from the lamp.
-  float edge = pow(1.0 - max(0.0, dot(n, eye)), 3.5);
+  float edge = pow(clamp(1.0 - dot(n, eye), 0.0, 1.0), 3.5);
   float shine = pow(max(0.0, dot(n, normalize(lamp + eye))), mix(14.0, 60.0, blood));
   night += (here * 0.030 * (0.25 + 0.75 * max(0.0, dot(lamp, -eye) * 0.5 + 0.5)) + uHorizon * 0.42) * edge * (0.35 + 0.65 * uWet);
   night += here * shine * (0.008 * uWet + blood * 0.03);
+  // A lamp shines by itself, whatever lights the street.
+  if (max(cloth.r, cloth.b) > 3.0) { day = cloth * 0.05; night = cloth * 0.075; }
   outgoingLight = mix(day, night, uEvening);
 }`,
   plain: 'outgoingLight *= mix(vec3(1.0), uShade + eveLight(), uEvening);',

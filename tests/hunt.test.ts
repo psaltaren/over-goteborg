@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import en from '../src/game/i18n/en.json';
 import sv from '../src/game/i18n/sv.json';
-import { Hunter, noiseOf, PACES, sightRange, type Senses } from '../src/game/city/hunt/hunter';
-import { Ground, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
+import { PICKUP } from '../src/game/city/evening/delivery';
+import { Hunter, noiseOf, PACES, sightRange, type Mood, type Senses } from '../src/game/city/hunt/hunter';
+import { Ground, OPEN, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
+import { DOOR, Story } from '../src/game/city/hunt/story';
 import { Walker } from '../src/game/city/hunt/walker';
 import { PLACES, type Pt } from '../src/game/city/geo';
 import walk from '../src/game/city/hunt/walk.json';
@@ -100,6 +102,39 @@ describe('the hunter', () => {
   test('is slower than a run and faster than a walk', () => {
     expect(PACES.chase).toBeLessThan(9 * 0.78);
     expect(PACES.chase).toBeGreaterThan(4.4 * 0.78);
+  });
+});
+
+describe('the story', () => {
+  /** Plays on where they stand for so many seconds; what happened, by name. */
+  const on = (s: Story, seconds: number, player: Pt, mood: Mood | null): string[] => {
+    const out: string[] = [];
+    for (let t = 0; t < seconds; t += DT) for (const b of s.update(DT, { player, mood, up: true })) out.push(b.do === 'message' ? b.id : b.do);
+    return out;
+  };
+
+  test('ends at the church door, off the tracks, and goes there by way of the hunt', () => {
+    expect(ground.kind(...DOOR)).toBe(OPEN);
+    for (let a = 0; a < 6.3; a += 0.4) expect(ground.kind(DOOR[0] + Math.cos(a) * 4, DOOR[1] + Math.sin(a) * 4)).not.toBe(TRACK);
+    const s = new Story();
+    expect(on(s, 3, [66, -290], null)).toContain('start');
+    expect(on(s, 1, PICKUP, null)).toEqual(expect.arrayContaining(['picked', 'appear', 'checkpoint']));
+    expect(on(s, 20, [150, -330], 'stalk')).toContain('follow');
+    expect(on(s, 1, [250, -360], 'stalk')).toContain('chase');
+    expect(on(s, 30, PLACES.Brunnsparken, 'search')).toContain('checkpoint');
+    expect(on(s, 1, DOOR, 'stalk')).toContain('label');
+    expect(s.target).toBeNull();
+  });
+
+  test('gives up on who is killed three times, and lets them try again', () => {
+    const s = new Story();
+    s.died();
+    s.died();
+    expect(s.died().map((b) => b.do)).toContain('lose');
+    expect(s.chapter).toBe('lost');
+    s.retry();
+    expect(s.chapter).toBe('hunted');
+    expect(s.target).toEqual(DOOR);
   });
 });
 

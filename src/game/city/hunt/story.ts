@@ -2,7 +2,7 @@
 // stops following and starts to hunt, and how it can end. Pure: told where everyone is, it answers with what happens.
 
 import type sv from '../../i18n/sv.json';
-import { GOAL, PICKUP } from '../evening/delivery';
+import { PICKUP } from '../evening/delivery';
 import { PLACES, type Pt } from '../geo';
 import type { Mood } from './hunter';
 
@@ -22,6 +22,9 @@ export interface Scene {
   up: boolean;
 }
 
+/** Domkyrkan's great door, under the porch to the west: clear of the trams at its stop. */
+export const DOOR: Pt = [690, -564.2];
+
 /** So many times one can be killed before the story sends someone else. */
 export const LIVES = 3;
 
@@ -40,7 +43,7 @@ export class Story {
 
   /** Where to go now. */
   get target(): Pt | null {
-    return this.chapter === 'fetch' ? PICKUP : this.chapter === 'carry' || this.chapter === 'hunted' ? GOAL : null;
+    return this.chapter === 'fetch' ? PICKUP : this.chapter === 'carry' || this.chapter === 'hunted' ? DOOR : null;
   }
 
   private tell(id: Message, now = false): void {
@@ -98,9 +101,9 @@ export class Story {
         this.tell('tracks');
         out.push({ do: 'checkpoint' });
       }
-      if (off(player, GOAL) < 330) this.tell('miraHint');
-      if (off(player, GOAL) < 150 && !this.close) { this.close = true; this.tell('near'); out.push({ do: 'checkpoint' }); }
-      if (s.up && off(player, GOAL) < 3) { this.go('label'); this.tell('door', true); out.push({ do: 'label' }); }
+      if (off(player, DOOR) < 330) this.tell('miraHint');
+      if (off(player, DOOR) < 150 && !this.close) { this.close = true; this.tell('near'); out.push({ do: 'checkpoint' }); }
+      if (s.up && off(player, DOOR) < 3) { this.go('label'); this.tell('door', true); out.push({ do: 'label' }); }
     }
     this.was = s.mood;
     if (this.quiet <= 0 && this.wait.length && this.chapter !== 'lost') {

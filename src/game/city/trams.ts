@@ -339,6 +339,11 @@ export class Trams {
     this.group.add(this.ends, this.endGlass, this.middles, this.middleGlass, this.bellows, this.pantographs, this.lamps, this.leaves, this.signs, this.endInside, this.middleInside, this.display);
   }
 
+  /** Hands the trams' painted surfaces to `patch` (the evening's light), before they are first drawn. */
+  patchMaterials(patch: (material: MeshBasicMaterial) => void): void {
+    for (const m of [this.body, this.inside]) patch(m);
+  }
+
   /** The tracks' segments within about `reach` of (`x`, `z`). */
   tracksNear(x: number, z: number, reach = 25): Array<[Pt, Pt]> {
     return this.tracks.near(x, z, reach);

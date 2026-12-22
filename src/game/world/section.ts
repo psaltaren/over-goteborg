@@ -50,11 +50,20 @@ let open: Record<'detail' | 'floor' | 'tactile' | 'unlit', MeshBasicMaterial> | 
 const openArt = new Map<Texture, MeshBasicMaterial>();
 let daylight = 1;
 
+/** A patch to every open-air material as it is made (the city's evening light); none on the metro. */
+let openPatch: ((material: MeshBasicMaterial, layer: 'ground' | Texture) => void) | null = null;
+export function setOpenPatch(patch: typeof openPatch): void {
+  openPatch = patch;
+}
+
 function openMaterials() {
   if (!open) {
     const w = worldMaterials();
     open = { detail: torchify(w.detail.clone()), floor: torchify(w.floor.clone()), tactile: torchify(w.tactile.clone()), unlit: w.unlit };
-    for (const m of [open.detail, open.floor, open.tactile]) m.color.setScalar(daylight);
+    for (const m of [open.detail, open.floor, open.tactile]) {
+      m.color.setScalar(daylight);
+      openPatch?.(m, 'ground');
+    }
   }
   return open;
 }
@@ -238,7 +247,10 @@ export class Section {
       let mat = own ? undefined : cache.get(tex);
       if (!mat) {
         mat = torchify(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, map: tex }));
-        if (this.outdoor) mat.color.setScalar(daylight);
+        if (this.outdoor) {
+          mat.color.setScalar(daylight);
+          openPatch?.(mat, tex);
+        }
         if (!own) cache.set(tex, mat);
         // Kept in the cache while it lives, so night and daylight reach it; let go with its texture when the section is freed.
         if (!own && this.owned.has(tex)) {

@@ -5,9 +5,9 @@
 // into the build. The names the scripts read are kept: `group`, `building`, `paused`, `warm`.
 
 import { Box3, Group, type Mesh, type Object3D } from 'three';
-import type { Physics } from '../physics';
+import type { Physics, StaticCollider } from '../physics';
 import { freeMemory } from '../world/section';
-import { CITY, cityTiles, PLAY, STREET_Y, type Rect } from './geo';
+import { cityTiles, PLAY, STREET_Y, type Rect } from './geo';
 import { Tiles } from './tiles';
 
 /** Geometry built when the player comes near the rect it stands in: at once, or in steps spread over frames. */
@@ -28,8 +28,8 @@ interface Lazy {
 export const BUILD_REACH = 600;
 /** Taken down and freed this far away, to be built again on the way back. */
 const EVICT_REACH = 900;
-/** Hidden this far away: past the fog, so nothing seen is ever hidden. */
-const SHOW_REACH = 450;
+/** Hidden this far past where the fog ends, so nothing seen is ever hidden. */
+const SHOW_PAST = 40;
 /** How far the player moves between two passes over what to show. */
 const SHOW_STEP = 25;
 /** Within this, a square missing is built at once, frame or no frame. */
@@ -61,6 +61,7 @@ export class CityWorld {
   private shownCount = 0;
   private below = false;
   readonly tiles: Tiles;
+  private readonly ground: StaticCollider;
 
   /**
    * Whether the player is under the street: only what lies at the player's level is built and shown, the city's
@@ -73,6 +74,7 @@ export class CityWorld {
   set under(below: boolean) {
     if (below === this.below) return;
     this.below = below;
+    this.ground.setEnabled(!below);
     this.shownAt = [Number.NaN, Number.NaN];
     // What was built at the level left is taken down at once, its memory and colliders with it: the player only comes
     // back through a door, and what lies there is built again behind the fade.
@@ -85,10 +87,10 @@ export class CityWorld {
   }
 
   /** @param windowLight how lit the city's windows are now, 0 by day to 1 at night. */
-  constructor(physics: Physics, windowLight: () => number) {
+  constructor(physics: Physics, windowLight: () => number, phone = false) {
     this.group.name = 'city';
     // The ground, everywhere at once: no square can be walked off while its file is on the way.
-    physics.box({ x: CITY.x0, y: STREET_Y - 1, z: CITY.z0 }, { x: CITY.x1, y: STREET_Y, z: CITY.z1 });
+    this.ground = physics.ground(STREET_Y);
     // And walls round where the player may go, past which the city thins out into the fog.
     const { x0, x1, z0, z1 } = PLAY;
     const [y0, y1] = [STREET_Y - 1, STREET_Y + EDGE_HEIGHT];
@@ -96,7 +98,7 @@ export class CityWorld {
     physics.box({ x: x0 - 1, y: y0, z: z1 }, { x: x1 + 1, y: y1, z: z1 + 1 });
     physics.box({ x: x0 - 1, y: y0, z: z0 }, { x: x0, y: y1, z: z1 });
     physics.box({ x: x1, y: y0, z: z0 }, { x: x1 + 1, y: y1, z: z1 });
-    this.tiles = new Tiles(physics, windowLight);
+    this.tiles = new Tiles(physics, windowLight, phone);
     for (const t of cityTiles()) {
       let release: (() => void) | null = null;
       const self = this;
@@ -280,7 +282,15 @@ export class CityWorld {
     }
   }
 
-  /** Shows what lies within `SHOW_REACH` of (`x`, `z`) and hides the rest, whenever the player has moved `SHOW_STEP`. */
+  /** How far the fog lets one see in the open: shorter on a rainy evening. */
+  private sight = 410;
+  set seen(far: number) {
+    if (far === this.sight) return;
+    this.sight = far;
+    this.shownCount = -1;
+  }
+
+  /** Shows what lies within `SHOW_PAST` of what the fog lets one see from (`x`, `z`) and hides the rest, whenever the player has moved `SHOW_STEP`. */
   private show(x: number, z: number): void {
     if (this.shownCount === this.group.children.length && Math.hypot(x - this.shownAt[0], z - this.shownAt[1]) < SHOW_STEP) return;
     this.evict(x, z);
@@ -294,7 +304,7 @@ export class CityWorld {
         extent = box.isEmpty() ? { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity } : { x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z };
         this.extents.set(child, extent);
       }
-      child.visible = away(extent, x, z) < SHOW_REACH && !!child.userData.under === this.below;
+      child.visible = away(extent, x, z) < this.sight + SHOW_PAST && !!child.userData.under === this.below;
     }
   }
 }

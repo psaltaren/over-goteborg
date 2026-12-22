@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CITY, cityTiles, PLACES, TILE, type Pt } from '../src/game/city/geo';
-import { quayWalls, unpack, type TileFile } from '../src/game/city/tiles';
+import { quayWalls, squarePlace, unpack, type TileFile } from '../src/game/city/tiles';
 import { CLEAR } from '../src/game/city/aside';
 import trackFile from '../src/game/city/osm/tracks.json';
 import { readLinks, type TrackFile } from '../src/game/city/trackData';
@@ -99,4 +99,19 @@ describe('the city\'s squares', () => {
     });
     expect(built.colliders.length).toBeGreaterThan(50);
   });
+});
+
+test('no house can be walked into: every wall of every square is solid, however far into the next it reaches', () => {
+  for (const { key, rect } of cityTiles()) {
+    const f = tile(key);
+    let solid = 0, walls = 0;
+    const physics = { turnedBox: () => (solid++, {}), box: () => ({}) } as unknown as Physics;
+    const steps = streetOsmSteps(new Section('t', [0, 0, 0], true, true), physics, { ...f, entrance: null, urban: true }, squarePlace(rect, 1));
+    while (!steps.next().done) { /* Built to the end. */ }
+    for (const bd of f.buildings) {
+      const ring = unpack(bd as number[], 3, (bd.length - 3) / 2);
+      ring.forEach(([x, z], i) => { const [u, v] = ring[(i + 1) % ring.length]; if (Math.hypot(u - x, v - z) >= 0.05) walls++; });
+    }
+    expect(solid, key).toBe(walls);
+  }
 });

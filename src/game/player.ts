@@ -18,6 +18,14 @@ const LOOK = 0.0022;
 /** A mouse move larger than this, in pixels, out of a much smaller one, is taken for the browser's glitch. */
 const MOUSE_LEAP = 250;
 
+/** Something ridden: told what the keys say and the way the rider looks, it answers with how much to turn the look. */
+export interface Wheels {
+  drive(dt: number, forward: number, side: number, yaw: number): number;
+  readonly velocity: [number, number];
+  /** How fast it got through, in meters a second, once the walls have had their say. */
+  met(moved: number): void;
+}
+
 /** First-person walker on a Rapier kinematic character controller. */
 export class Player {
   readonly camera: PerspectiveCamera;
@@ -56,6 +64,8 @@ export class Player {
   readonly push = new Vector3();
   /** Walking speed factor, lowered while wading through a crowd. */
   pace = 1;
+  /** What the player rides (the evening's scooter), instead of walking: it says how fast and which way. */
+  wheels: Wheels | null = null;
   private lurchAmount = 0;
   /** How far the player walked on their own feet in the last update, and whether they ran. */
   stepped = 0;
@@ -202,16 +212,21 @@ export class Player {
     if (this.enabled && !this.seated && !this.driveEye) {
       const f = this.touchForward + this.padForward + (this.held('forward') || this.keys.has('ArrowUp') ? 1 : 0) - (this.held('back') || this.keys.has('ArrowDown') ? 1 : 0);
       const s = this.touchSide + this.padSide + (this.held('right') || this.keys.has('ArrowRight') ? 1 : 0) - (this.held('left') || this.keys.has('ArrowLeft') ? 1 : 0);
+      if (this.wheels) {
+        this.yaw += this.wheels.drive(dt, f, s, this.yaw);
+        const [vx, vz] = this.wheels.velocity;
+        move.set(vx, 0, vz);
+      }
       const sin = Math.sin(this.yaw);
       const cos = Math.cos(this.yaw);
-      move.set(-sin * f + cos * s, 0, -cos * f - sin * s);
+      if (!this.wheels) move.set(-sin * f + cos * s, 0, -cos * f - sin * s);
       const magnitude = Math.min(1, move.length());
-      if (magnitude > 0) move.normalize().multiplyScalar(magnitude * (this.isRunning ? RUN : WALK) * this.pace);
+      if (magnitude > 0 && !this.wheels) move.normalize().multiplyScalar(magnitude * (this.isRunning ? RUN : WALK) * this.pace);
     }
-    const walking = move.lengthSq() > 0;
+    const walking = move.lengthSq() > 0 && !this.wheels;
     if (this.enabled && !this.seated && !this.driveEye) move.add(this.push);
 
-    if (this.jumpQueued && this.grounded && this.enabled && !this.seated && !this.driveEye) {
+    if (this.jumpQueued && !this.wheels && this.grounded && this.enabled && !this.seated && !this.driveEye) {
       this.vy = JUMP;
       this.grounded = false;
     } else {
@@ -228,6 +243,7 @@ export class Player {
     // The feet are kept in double precision: far from the world origin Rapier's 32-bit position would round a slow step away.
     this.feet.set(this.feet.x + m.x, this.feet.y + m.y, this.feet.z + m.z);
     this.collider.setTranslation({ x: this.feet.x, y: this.feet.y + CENTER, z: this.feet.z });
+    if (this.wheels && dt > 0) this.wheels.met(Math.hypot(m.x, m.z) / dt);
     this.stepped = walking && this.grounded ? Math.hypot(m.x, m.z) : 0;
     this.running = this.isRunning;
 

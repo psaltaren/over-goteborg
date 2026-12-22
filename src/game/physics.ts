@@ -12,8 +12,8 @@ export async function loadRapier(): Promise<Rapier> {
 /** What the game does with a static collider once made: switch it on and off, or move it. */
 export type StaticCollider = Pick<RAPIER.Collider, 'setEnabled' | 'setTranslation'>;
 
-/** A box, turned about the z axis (`angleZ`) or about the y axis (`angleY`). */
-interface Shape { center: BoxLike; half: BoxLike; angleZ: number; angleY?: number }
+/** A box, turned about the z axis (`angleZ`) or about the y axis (`angleY`), or level ground at the center's height (`ground`). */
+interface Shape { center: BoxLike; half: BoxLike; angleZ: number; angleY?: number; ground?: boolean }
 
 /** A static collider asked for before Rapier is up: kept as a shape, and made for real in `Physics.attach`. */
 class PendingCollider implements StaticCollider {
@@ -92,6 +92,14 @@ export class Physics {
     return this.add({ center, half, angleZ: 0, angleY });
   }
 
+  /**
+   * Level ground without an end, solid all the way down: switch it off for whoever goes below. Against a box as wide as
+   * a city Rapier reckons so coarsely that a walker sinks into it and stands still for most frames.
+   */
+  ground(y: number): StaticCollider {
+    return this.add({ center: { x: 0, y, z: 0 }, half: { x: 0, y: 0, z: 0 }, angleZ: 0, ground: true });
+  }
+
   /** Takes a static collider away again, for what a lazy build laid and its teardown lets go of. */
   remove(collider: StaticCollider): void {
     if (collider instanceof PendingCollider) {
@@ -118,13 +126,14 @@ export class Physics {
 
   private add(shape: Shape): StaticCollider {
     if (this.rapier) return this.make(shape);
-    const pending = new PendingCollider({ center: { ...shape.center }, half: { ...shape.half }, angleZ: shape.angleZ, angleY: shape.angleY });
+    const pending = new PendingCollider({ center: { ...shape.center }, half: { ...shape.half }, angleZ: shape.angleZ, angleY: shape.angleY, ground: shape.ground });
     this.pending.push(pending);
     return pending;
   }
 
-  private make({ center, half, angleZ, angleY }: Shape): RAPIER.Collider {
-    const desc = this.R.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z);
+  private make({ center, half, angleZ, angleY, ground }: Shape): RAPIER.Collider {
+    const shape = ground ? new this.R.HalfSpace({ x: 0, y: 1, z: 0 }) : new this.R.Cuboid(half.x, half.y, half.z);
+    const desc = new this.R.ColliderDesc(shape).setTranslation(center.x, center.y, center.z);
     if (angleZ) desc.setRotation({ x: 0, y: 0, z: Math.sin(angleZ / 2), w: Math.cos(angleZ / 2) });
     else if (angleY) desc.setRotation({ x: 0, y: Math.sin(angleY / 2), z: 0, w: Math.cos(angleY / 2) });
     return this.world.createCollider(desc);

@@ -295,5 +295,15 @@
     "padPause": "Start · menu, settings and the discovery book.",
     "touchPause": "Pause · menu, settings and the discovery book."
   },
-  "continued": "Back where you were: {station}."
+  "continued": "Back where you were: {station}.",
+  "kvall": {
+    "on": "E · Take the scooter",
+    "off": "E · Step off",
+    "fetch": "Fetch the parcel: {m} m",
+    "carry": "Domkyrkan: {m} m · {left} left",
+    "picked": "The parcel goes to Domkyrkan within {limit}. If a tram rings at you, it is lost.",
+    "delivered": "There in {time}. Best time: {best}.",
+    "late": "Too late. They have gone home. Fetch a new parcel at Centralstationen.",
+    "rung": "The tram rang and the parcel flew onto the tracks. Fetch a new one at Centralstationen."
+  }
 }

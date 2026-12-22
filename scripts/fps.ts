@@ -9,7 +9,8 @@
 // Options: --url http://localhost:5180/ (default), --seconds 6, --only desktop|phone|device, --scene <parts of names, comma separated>,
 // --names <whole names, separated by |> (exactly these scenes, as `scripts/check.ts` runs a failed one again),
 // --why (what the frames over 50 ms spent their time on), --json <file> (the numbers, for `scripts/check.ts`),
-// --device (the phone too).
+// --device (the phone too), --clock 2026-12-22T17:10 and --weather rain (another moment than the baseline's: with
+// --url 'http://localhost:5180/?kvall', the evening look).
 
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { describeThrottle, throttleToPhone } from './phoneCpu';
@@ -176,10 +177,10 @@ async function run(name: string, p: Profile, report: FpsReport): Promise<void> {
     url.searchParams.set('debug', '');
     // A fixed weekday morning, not today's: a weekend has fewer trains and people, and would pass or fail the baseline
     // by the day of the week rather than by the code (a Wednesday, with no power cut and no feast).
-    url.searchParams.set('clock', '2026-09-23T08:05');
+    url.searchParams.set('clock', arg('clock', '2026-09-23T08:05'));
     // A fixed weather too, not the city's right now: rain or cloud over the open-air scenes would pass or fail the
     // baseline by the sky rather than by the code.
-    url.searchParams.set('weather', 'clear');
+    url.searchParams.set('weather', arg('weather', 'clear'));
     // The dev server may reload the page once while it prepares its modules, so start over if that happens.
     for (let attempt = 0; ; attempt++) {
       try {

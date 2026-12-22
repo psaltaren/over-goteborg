@@ -26,6 +26,12 @@ export interface TriOptions {
   colors?: [RGB, RGB, RGB];
 }
 
+/** A quad's own texture coordinates and colours, corner by corner. */
+export interface QuadOptions {
+  uvs?: [UV, UV, UV, UV];
+  colors?: [RGB, RGB, RGB, RGB];
+}
+
 /** A growable Float32Array, so building never goes through boxed JS numbers. */
 class FloatList {
   private data = new Float32Array(0);
@@ -168,9 +174,10 @@ export class MeshBuilder {
     this.fold = fold;
   }
 
-  quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, paint: Paint): void {
-    this.tri(a, b, c, paint);
-    this.tri(a, c, d, paint);
+  quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, paint: Paint, opts?: QuadOptions): void {
+    const { uvs, colors } = opts ?? {};
+    this.tri(a, b, c, paint, opts && { uvs: uvs && [uvs[0], uvs[1], uvs[2]], colors: colors && [colors[0], colors[1], colors[2]] });
+    this.tri(a, c, d, paint, opts && { uvs: uvs && [uvs[0], uvs[2], uvs[3]], colors: colors && [colors[0], colors[2], colors[3]] });
   }
 
   /**

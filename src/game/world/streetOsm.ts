@@ -56,14 +56,41 @@ export interface StreetPlace {
   reach?: number;
   /** The most street lamps laid (24). */
   lamps?: number;
+  /** The street lamps' own places, where they are known: along the streets near them no others are laid. */
+  posts?: Array<[number, number]>;
   /** More kept clear of buildings (a hall's own building). */
   clear: Rect[];
   /** Where one can walk: the walls within it get colliders. */
   walk: Rect;
+  /** Where the walls get colliders, if further than one can walk (`walk`). */
+  walls?: Rect;
   /** Walls moved out this far (in the open, over the buildings along the tracks). */
   inflate: number;
   /** A number of the street's own, for the choices made by chance. */
   seed: number;
+  /** Builds the walls and the lamps' light its own way, instead of the plain facades below (the city's evening look). */
+  look?: StreetLook;
+}
+
+/** One wall of a house, from corner to corner, with the way it faces. */
+export interface StreetWall {
+  a: Vector2;
+  b: Vector2;
+  n: Vector2;
+  len: number;
+  /** The street, and the top of the wall. */
+  y: number;
+  top: number;
+  /** The house's number in its file, the wall's in the house, and the house's own colour where the map has one. */
+  house: number;
+  side: number;
+  colour: number | null;
+  pitched: boolean;
+}
+
+export interface StreetLook {
+  wall(s: Section, wall: StreetWall): void;
+  lamp(s: Section, x: number, y: number, z: number): void;
 }
 
 export interface StreetOsm {
@@ -260,6 +287,7 @@ export function insideRing(ring: Vector2[], x: number, z: number): boolean {
  */
 export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, at: StreetPlace): Generator<void, StreetOsm> {
   const { y: G, ox, oz, square: SQ, walk } = at;
+  const solid = at.walls ?? walk;
   const laid: Laid = at;
   // Kept clear of buildings, trees and lamps: the square and the hall's own building beside it (`clear`).
   const keepClear = [...(SQ ? [SQ] : []), ...at.clear];
@@ -349,9 +377,10 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
       const len = d.length();
       if (len < 0.01) continue;
       d.divideScalar(len);
-      // Reaching past each end by half the width, so a bend has no gap.
-      const ext = i + 2 < line.length ? w : 0;
-      const pre = i > 0 ? w : 0;
+      // Reaching past each end just so far that the outer edges meet at the bend: further, and every bend has a step.
+      const reach = (o: Vector2) => { const c = o.length() > 0.01 ? Math.max(-1, Math.min(1, o.normalize().dot(d))) : 1; return Math.min(w, w * Math.sqrt((1 - c) / (1 + c + 1e-6)) + 0.02); };
+      const ext = i + 2 < line.length ? reach(line[i + 2].clone().sub(b)) : 0;
+      const pre = i > 0 ? reach(a.clone().sub(line[i - 1])) : 0;
       const [ax, az] = [a.x - d.x * pre, a.y - d.y * pre];
       const [bx, bz] = [b.x + d.x * ext, b.y + d.y * ext];
       const [nx, nz] = [-d.y * w, d.x * w];
@@ -367,8 +396,9 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
   const texture = () => (file.urban ? oldFacadeTexture() : facadeTexture());
   const glass = file.urban ? GLASS.old : GLASS.flats;
   // A dry build makes no geometry, and so needs no texture to lay it with (none is drawn without a document).
-  const facade = s.dry ? s.lit : s.artLayer(texture());
-  const lit = s.dry ? null : new MeshBuilder();
+  const { look } = at;
+  const facade = s.dry || look ? s.lit : s.artLayer(texture());
+  const lit = s.dry || look ? null : new MeshBuilder();
   const walls: Array<{ a: Vector2; b: Vector2; n: Vector2 }> = [];
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), d = new Vector3();
   const up = (p: Vector3, q: Vector3, t: Vector3, paint: RGB) => {
@@ -402,39 +432,42 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
       if (len < 0.05) continue;
       const n = new Vector2(-(q.y - p.y) / len, (q.x - p.x) / len);
       walls.push({ a: p, b: q, n });
-      if (plinth > G) {
-        a.set(p.x, G - 0.5, p.y); b.set(q.x, G - 0.5, q.y); c.set(q.x, plinth, q.y); d.set(p.x, plinth, p.y);
-        s.lit.tri(a, b, c, PLINTH);
-        s.lit.tri(a, c, d, PLINTH);
-        // Shop windows and doors along the ground floor, lit from inside.
-        for (let v = 1.2, m = 0; v + 2.6 < len - 0.8; v += 4, m++) {
-          const door = hash01(k * 17 + i * 5 + m, 610) < 0.3;
-          const paint = door ? rgb(0x3a2e26) : hash01(k * 17 + i * 5 + m, 611) < 0.8 ? rgb(0xf2d9a6) : rgb(0x2c3036);
-          const [y0, y1] = door ? [G, G + 2.5] : [G + 0.6, G + 3.1];
-          const f = (t: number, y: number) => new Vector3(p.x + ((q.x - p.x) * t) / len + n.x * 0.04, y, p.y + ((q.y - p.y) * t) / len + n.y * 0.04);
-          s.unlit.quad(f(v, y0), f(v + 2.6, y0), f(v + 2.6, y1), f(v, y1), paint);
+      if (look) look.wall(s, { a: p, b: q, n, len, y: G, top, house: k, side: i, colour: bd[1] as number | null, pitched });
+      else {
+        if (plinth > G) {
+          a.set(p.x, G - 0.5, p.y); b.set(q.x, G - 0.5, q.y); c.set(q.x, plinth, q.y); d.set(p.x, plinth, p.y);
+          s.lit.tri(a, b, c, PLINTH);
+          s.lit.tri(a, c, d, PLINTH);
+          // Shop windows and doors along the ground floor, lit from inside.
+          for (let v = 1.2, m = 0; v + 2.6 < len - 0.8; v += 4, m++) {
+            const door = hash01(k * 17 + i * 5 + m, 610) < 0.3;
+            const paint = door ? rgb(0x3a2e26) : hash01(k * 17 + i * 5 + m, 611) < 0.8 ? rgb(0xf2d9a6) : rgb(0x2c3036);
+            const [y0, y1] = door ? [G, G + 2.5] : [G + 0.6, G + 3.1];
+            const f = (t: number, y: number) => new Vector3(p.x + ((q.x - p.x) * t) / len + n.x * 0.04, y, p.y + ((q.y - p.y) * t) / len + n.y * 0.04);
+            s.unlit.quad(f(v, y0), f(v + 2.6, y0), f(v + 2.6, y1), f(v, y1), paint);
+          }
         }
-      }
-      a.set(p.x, plinth, p.y); b.set(q.x, plinth, q.y); c.set(q.x, top, q.y); d.set(p.x, top, p.y);
-      facade.tri(a, b, c, colour, { uvs: [[u, plinth], [u + len, plinth], [u + len, top]] });
-      facade.tri(a, c, d, colour, { uvs: [[u, plinth], [u + len, top], [u, top]] });
-      // After dark some windows are lit, on a mesh the weather fades in: the glass of the facade's own tiles.
-      if (lit && near) {
-        for (let t = Math.ceil((u - glass.u0) / glass.tile); t * glass.tile + glass.u1 <= u + len; t++) {
-          for (let row = Math.ceil((Math.max(plinth, G + 0.5) - glass.v0) / glass.tile); row * glass.tile + glass.v1 <= top - 0.3; row++) {
-            const h = k * 997 + t * 31 + row;
-            if (hash01(h, 630) > 0.3) continue;
-            const paint = rgb(WINDOW_LIGHT[Math.floor(hash01(h, 631) * WINDOW_LIGHT.length)]);
-            const [s0, s1] = [t * glass.tile + glass.u0 - u, t * glass.tile + glass.u1 - u];
-            const [y0, y1] = [row * glass.tile + glass.v0, row * glass.tile + glass.v1];
-            const f = (w: number, y: number) => new Vector3(p.x + ((q.x - p.x) * w) / len + n.x * 0.05 - ox, y, p.y + ((q.y - p.y) * w) / len + n.y * 0.05 - oz);
-            lit.quad(f(s0, y0), f(s1, y0), f(s1, y1), f(s0, y1), paint);
+        a.set(p.x, plinth, p.y); b.set(q.x, plinth, q.y); c.set(q.x, top, q.y); d.set(p.x, top, p.y);
+        facade.tri(a, b, c, colour, { uvs: [[u, plinth], [u + len, plinth], [u + len, top]] });
+        facade.tri(a, c, d, colour, { uvs: [[u, plinth], [u + len, top], [u, top]] });
+        // After dark some windows are lit, on a mesh the weather fades in: the glass of the facade's own tiles.
+        if (lit && near) {
+          for (let t = Math.ceil((u - glass.u0) / glass.tile); t * glass.tile + glass.u1 <= u + len; t++) {
+            for (let row = Math.ceil((Math.max(plinth, G + 0.5) - glass.v0) / glass.tile); row * glass.tile + glass.v1 <= top - 0.3; row++) {
+              const h = k * 997 + t * 31 + row;
+              if (hash01(h, 630) > 0.3) continue;
+              const paint = rgb(WINDOW_LIGHT[Math.floor(hash01(h, 631) * WINDOW_LIGHT.length)]);
+              const [s0, s1] = [t * glass.tile + glass.u0 - u, t * glass.tile + glass.u1 - u];
+              const [y0, y1] = [row * glass.tile + glass.v0, row * glass.tile + glass.v1];
+              const f = (w: number, y: number) => new Vector3(p.x + ((q.x - p.x) * w) / len + n.x * 0.05 - ox, y, p.y + ((q.y - p.y) * w) / len + n.y * 0.05 - oz);
+              lit.quad(f(s0, y0), f(s1, y0), f(s1, y1), f(s0, y1), paint);
+            }
           }
         }
       }
       u += len;
       // A wall one can walk up to stops one.
-      if (within(walk, p.x, p.y, 4) || within(walk, q.x, q.y, 4)) {
+      if (within(solid, p.x, p.y, 4) || within(solid, q.x, q.y, 4)) {
         colliders.push(physics.turnedBox({ x: (p.x + q.x) / 2, y: G + 3, z: (p.y + q.y) / 2 }, { x: len / 2, y: 3.5, z: 0.25 }, Math.atan2(-(q.y - p.y), q.x - p.x)));
       }
     }
@@ -483,15 +516,27 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
         const side = (lamps % 2) * 2 - 1;
         const x = a0.x + dir.x * t - dir.y * side * (width / 2 + 0.8);
         const z = a0.y + dir.y * t + dir.x * side * (width / 2 + 0.8);
-        if (!within(walk, x, z) || keepClear.some((q) => within(q, x, z, 1))) continue;
+        if (!within(walk, x, z) || keepClear.some((q) => within(q, x, z, 1)) || at.posts?.some(([px, pz]) => Math.hypot(px - x, pz - z) < 35)) continue;
         s.lit.box({ x: x - 0.07, y: G, z: z - 0.07 }, { x: x + 0.07, y: G + 5.4, z: z + 0.07 }, rgb(0x2e3238));
         s.unlit.box({ x: x - 0.25, y: G + 5.1, z: z - 0.18 }, { x: x + 0.25, y: G + 5.3, z: z + 0.18 }, LAMP);
-        s.light(x, G + 5, z, rgb(0xffdca8), 1.1, 13);
+        if (look) look.lamp(s, x, G, z);
+        else s.light(x, G + 5, z, rgb(0xffdca8), 1.1, 13);
         colliders.push(physics.box({ x: x - 0.12, y: G, z: z - 0.12 }, { x: x + 0.12, y: G + 3, z: z + 0.12 }));
         lamps++;
       }
       carry = Math.max(0, carry - len);
     }
+  }
+
+  // The city's own posts: grey steel with a lamp on an arm to either side.
+  for (const [k, [x, z]] of (at.posts ?? []).entries()) {
+    const [ex, ez] = k % 2 ? [1, 0.12] : [0.12, 1];
+    s.lit.box({ x: x - 0.09, y: G, z: z - 0.09 }, { x: x + 0.09, y: G + 6.6, z: z + 0.09 }, rgb(0x8b9092));
+    s.lit.box({ x: x - ex, y: G + 6.45, z: z - ez }, { x: x + ex, y: G + 6.55, z: z + ez }, rgb(0x8b9092));
+    for (const side of [-1, 1]) s.unlit.box({ x: x + side * (ex - 0.12) - 0.2, y: G + 6.1, z: z + side * (ez - 0.12) - 0.2 }, { x: x + side * (ex - 0.12) + 0.2, y: G + 6.4, z: z + side * (ez - 0.12) + 0.2 }, LAMP);
+    if (look) look.lamp(s, x, G, z);
+    else s.light(x, G + 6, z, rgb(0xffdca8), 1.1, 13);
+    colliders.push(physics.box({ x: x - 0.12, y: G, z: z - 0.12 }, { x: x + 0.12, y: G + 3, z: z + 0.12 }));
   }
 
   // The streets' names, in white on blue, on the nearest house at each corner of the square's neighbourhood.

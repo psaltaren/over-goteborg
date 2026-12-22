@@ -24,7 +24,8 @@ export class Sky {
   private readonly heights: number[] = [];
   private key = '';
 
-  constructor() {
+  /** @param night the night's own colours, instead of the city's plain dark (the evening look). */
+  constructor(private readonly night: { zenith: Color; horizon: Color } = { zenith: ZENITH.night, horizon: HORIZON.night }) {
     const geo = new SphereGeometry(SKY_RADIUS, 24, 12);
     const pos = geo.getAttribute('position');
     for (let i = 0; i < pos.count; i++) this.heights.push(pos.getY(i) / SKY_RADIUS);
@@ -46,8 +47,8 @@ export class Sky {
     const day = Math.min(1, Math.max(0, (elevation + 4) / 12));
     const dusk = Math.max(0, 1 - Math.abs(elevation - 1) / 6);
     const grey = weather.kind === 'clear' ? 0 : weather.kind === 'cloudy' ? 0.7 : 1;
-    this.zenith.copy(ZENITH.night).lerp(ZENITH.day.clone().lerp(ZENITH.overcast, grey), day).lerp(ZENITH.dusk, dusk * 0.5 * (1 - grey));
-    this.horizon.copy(HORIZON.night).lerp(HORIZON.day.clone().lerp(HORIZON.overcast, grey), day).lerp(HORIZON.dusk, dusk * 0.7 * (1 - grey * 0.7));
+    this.zenith.copy(this.night.zenith).lerp(ZENITH.day.clone().lerp(ZENITH.overcast, grey), day).lerp(ZENITH.dusk, dusk * 0.5 * (1 - grey));
+    this.horizon.copy(this.night.horizon).lerp(HORIZON.day.clone().lerp(HORIZON.overcast, grey), day).lerp(HORIZON.dusk, dusk * 0.7 * (1 - grey * 0.7));
     this.daylight = (0.24 + 0.76 * day) * (1 - grey * 0.18);
     const c = new Color();
     for (let i = 0; i < this.heights.length; i++) {

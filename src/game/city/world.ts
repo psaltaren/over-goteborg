@@ -5,9 +5,9 @@
 // into the build. The names the scripts read are kept: `group`, `building`, `paused`, `warm`.
 
 import { Box3, Group, type Mesh, type Object3D } from 'three';
-import type { Physics } from '../physics';
+import type { Physics, StaticCollider } from '../physics';
 import { freeMemory } from '../world/section';
-import { CITY, cityTiles, PLAY, STREET_Y, type Rect } from './geo';
+import { cityTiles, PLAY, STREET_Y, type Rect } from './geo';
 import { Tiles } from './tiles';
 
 /** Geometry built when the player comes near the rect it stands in: at once, or in steps spread over frames. */
@@ -61,6 +61,7 @@ export class CityWorld {
   private shownCount = 0;
   private below = false;
   readonly tiles: Tiles;
+  private readonly ground: StaticCollider;
 
   /**
    * Whether the player is under the street: only what lies at the player's level is built and shown, the city's
@@ -73,6 +74,7 @@ export class CityWorld {
   set under(below: boolean) {
     if (below === this.below) return;
     this.below = below;
+    this.ground.setEnabled(!below);
     this.shownAt = [Number.NaN, Number.NaN];
     // What was built at the level left is taken down at once, its memory and colliders with it: the player only comes
     // back through a door, and what lies there is built again behind the fade.
@@ -88,7 +90,7 @@ export class CityWorld {
   constructor(physics: Physics, windowLight: () => number) {
     this.group.name = 'city';
     // The ground, everywhere at once: no square can be walked off while its file is on the way.
-    physics.box({ x: CITY.x0, y: STREET_Y - 1, z: CITY.z0 }, { x: CITY.x1, y: STREET_Y, z: CITY.z1 });
+    this.ground = physics.ground(STREET_Y);
     // And walls round where the player may go, past which the city thins out into the fog.
     const { x0, x1, z0, z1 } = PLAY;
     const [y0, y1] = [STREET_Y - 1, STREET_Y + EDGE_HEIGHT];

@@ -15,6 +15,7 @@ import type { Person } from './person';
 import { Piece } from './pieces';
 import type { HuntSounds } from './sounds';
 import type { Car, Soul } from './traffic';
+import type { Lesson } from './habits';
 import type { Noise } from './undead';
 
 /** What one of them was done with by. */
@@ -38,7 +39,7 @@ export interface Yard {
 const LULL = 26;
 
 /** `safe` behind the wheel: seen, but not to be got at. */
-export interface Prey { feet: Vector3; up: boolean; safe?: boolean; sneaking: boolean; held: boolean }
+export interface Prey { feet: Vector3; up: boolean; safe?: boolean; sneaking: boolean; held: boolean; yaw?: number }
 
 const TURNS = 2;
 const P = new Vector3(), Q = new Quaternion(), S = new Vector3(), M = new Matrix4();
@@ -57,6 +58,8 @@ export class Horde {
   from: [number, number] = [18, 46];
   /** Where the player is headed: most of them stand that way, not behind. */
   ahead: Pt | null = null;
+  /** What they have been told of how the player fights. */
+  lesson: Lesson | null = null;
   /** Where they come from, if from somewhere in particular. */
   gates: Pt[] | null = null;
   private wait = 0;
@@ -158,6 +161,12 @@ export class Horde {
       const does = prey.up && !prey.safe && !d.ghost ? d.attack(dt, far, turn && !(prey.held && !d.holding && d.crawling)) : null;
       if (does === 'grab') out.grabbed.push(d);
       else if (does === 'wind') out.winding.push(d);
+      d.wary = this.lesson === 'arms' && far < 4;
+      // Round to where the arms are not.
+      if (goes && this.lesson === 'flank' && prey.yaw !== undefined && d.mind.mood === 'hunts' && !d.crawling && far > 1.4 && far < 6) {
+        const sin = Math.sin(prey.yaw), cos = Math.cos(prey.yaw), dx = w.x - feet.x, dz = w.z - feet.z, ahead = (dx * sin + dz * cos) / far;
+        if (ahead > -0.2) { const s = Math.sign(dx * cos - dz * sin) || 1, to: Pt = [feet.x + (cos * s * 1.7 - sin * 0.9), feet.z + (-sin * s * 1.7 - cos * 0.9)]; if (yard.ground.open(...to)) goes.to = to; }
+      }
       d.move(dt, goes, [feet.x, feet.z]);
       this.meet(d, cars, trams);
       const seen = !hidden && far < 110;

@@ -123,7 +123,7 @@ describe('the weapons', () => {
   });
 
   test('the bar goes smoothly: no leap from one moment to the next, whatever it is aimed at', () => {
-    for (const blow of ['left', 'right', 'over'] as Blow[]) for (const height of [0.25, 1.1, 1.6]) {
+    for (const blow of Object.keys(TIMES) as Blow[]) for (const height of [0.25, 1.1, 1.6]) {
       let was = swingAt(blow, 0, height);
       for (let t = 1 / 240; t < lasts(blow); t += 1 / 240) {
         const now = swingAt(blow, t, height), d = Math.hypot(...now.hand.map((v, i) => v - was.hand[i]));

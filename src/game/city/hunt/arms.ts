@@ -8,7 +8,7 @@ import type { Horde } from './horde';
 import { forceOf, pushOf, sweep, type Touch, type V3 } from './impact';
 import { reach, turnWorld } from './limb';
 import { dressed, type Person } from './person';
-import { BAR, lasts, READY, swingAt, TIMES, type Blow, type Held } from './swing';
+import { BAR, lasts, READY, swingAt, THIRD, TIMES, WORTH, type Blow, type Held } from './swing';
 import { boxes } from './things';
 
 const UP = new Vector3(0, 1, 0), Q = new Quaternion(), R = new Quaternion(), A = new Vector3(), B = new Vector3();
@@ -28,7 +28,7 @@ function pistol(): Mesh {
   return new Mesh(boxes([[0.027, 0.032, 0.185, 0, 0.062, 0.062, dark], [0.024, 0.02, 0.15, 0, 0.037, 0.055, grip], [0.028, 0.105, 0.042, 0, -0.018, -0.008, grip], [0.006, 0.022, 0.045, 0, 0.018, 0.045, dark], [0.005, 0.008, 0.008, 0, 0.082, 0.145, [0.5, 0.5, 0.45]]]), dressed(new MeshBasicMaterial({ vertexColors: true })));
 }
 
-export interface Struck { dead: Dead; touch: Touch; tool: 'light' | 'heavy'; phone: boolean; killed: boolean; off: boolean }
+export interface Struck { dead: Dead; touch: Touch; tool: 'light' | 'heavy'; phone: boolean; killed: boolean; off: boolean; blow: Blow; third: boolean }
 
 /** What the arms need to know of where they are. */
 export interface Place {
@@ -55,6 +55,11 @@ export class Arms {
   private holding = false;
   charge = 0;
   private height = 1.55;
+  /** Quick ones in a row, and how long since the last. */
+  private row = 0;
+  private since = 9;
+  /** This one is the third. */
+  third = false;
   private readonly met = new Set<Dead>();
   private stuck = 0;
   private walled = false;
@@ -72,14 +77,23 @@ export class Arms {
   get busy(): boolean { return this.t !== null; }
   get swinging(): Blow | null { return this.t === null ? null : this.blow; }
 
-  /** The key goes down: the arm goes back. `height` of what it is meant for. */
-  start(height: number): boolean {
-    if (!this.hasBar || this.aim > 0.3) return false;
+  private get after(): Blow { return this.blow === 'left' || this.blow === 'sweep' ? 'right' : 'left'; }
+  /** Whether another blow could begin now. */
+  get open(): boolean { return this.hasBar && this.aim <= 0.3 && (this.t === null || this.t >= TIMES[this.blow].wind + TIMES[this.blow].cut + 0.06); }
+
+  /** The key goes down: the arm goes back. `height` of what it is meant for; `blow` if it is not one from the side; `at once` with hardly any way back. */
+  start(height: number, blow: Blow | null = null, atOnce = false): boolean {
     // A second blow may be asked for while the first ends, and follows from where the arm is.
-    if (this.t !== null && this.t < TIMES[this.blow].wind + TIMES[this.blow].cut + 0.06) return false;
-    this.t = 0;
-    this.blow = this.next;
-    this.holding = true;
+    if (!this.open) return false;
+    // Out of the end of one from the side the next comes back the other way.
+    if (this.t !== null) this.next = this.after;
+    this.blow = blow ?? this.next;
+    this.t = atOnce ? TIMES[this.blow].wind * 0.6 : 0;
+    this.row = blow ? 0 : this.since < 0.75 ? this.row + 1 : 1;
+    this.third = this.row === 3;
+    if (this.third) this.row = 0;
+    this.since = 0;
+    this.holding = !blow;
     this.charge = 0;
     this.height = height;
     this.stuck = 0;
@@ -91,7 +105,11 @@ export class Arms {
   /** The key comes up: held long enough it comes down from over the head. */
   release(): void { this.holding = false; }
 
-  get heavy(): boolean { return this.blow === 'over'; }
+  get heavy(): boolean { return this.blow === 'over' || this.blow === 'leap' || this.blow === 'finish'; }
+  /** Off the ground, 0 to 1, in a leap. */
+  get hop(): number { const { wind, cut } = TIMES.leap; return this.t === null || this.blow !== 'leap' ? 0 : Math.max(0, Math.sin((Math.PI * Math.max(0, this.t - 0.08)) / (wind + cut - 0.08))) * (this.t < wind + cut ? 1 : 0); }
+  /** Too spent for anything but the quick ones. */
+  spent = false;
 
   stop(): void { this.t = null; this.holding = false; this.charge = 0; }
 
@@ -118,7 +136,8 @@ export class Arms {
     this.kick *= Math.exp(-dt * 11);
     this.aim += ((this.aiming && this.gun.owned ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 13));
     this.ready += ((this.alert || this.t !== null ? 1 : 0) - this.ready) * (1 - Math.exp(-dt * 7));
-    if (this.t === null) return out;
+    if (this.t === null) { this.since += dt; return out; }
+    this.since = 0;
     const { root } = this.place.me;
     const close = horde ? horde.near(root.position.x, root.position.z, 2.4) : [];
     let left = dt * (tired ? 0.72 : 1);
@@ -129,13 +148,13 @@ export class Arms {
       if (this.holding) {
         this.charge += h;
         // Held on to: it goes over the head instead.
-        if (this.charge > 0.2 && this.blow !== 'over') { this.blow = 'over'; this.t = Math.min(this.t, 0.1); }
+        if (this.charge > 0.2 && this.blow !== 'over' && !this.spent) { this.blow = 'over'; this.third = false; this.row = 0; this.t = Math.min(this.t, 0.1); }
         if (this.t + h >= TIMES[this.blow].wind) { if (this.blow === 'over' && this.charge < 1.6) { this.t = TIMES.over.wind - 1e-4; continue; } }
       }
       const was = this.t;
       this.t += h;
       if (was < wind && this.t >= wind) out.began = true;
-      if (this.t >= lasts(this.blow)) { if (this.blow !== 'over') this.next = this.blow === 'left' ? 'right' : 'left'; else this.next = 'left'; this.t = null; break; }
+      if (this.t >= lasts(this.blow)) { this.next = this.after; this.t = null; break; }
       if (this.t <= wind || was >= wind + cut || this.walled) continue;
       const [a0, b0] = this.ends(Math.max(wind, was)), [a1, b1] = this.ends(Math.min(wind + cut, this.t));
       const span = Math.min(wind + cut, this.t) - Math.max(wind, was);
@@ -147,12 +166,12 @@ export class Arms {
         if (touch && (!first || touch.k < first.touch.k)) first = { dead, touch };
       }
       if (first) {
-        const { dead, touch } = first, tool = this.heavy ? 'heavy' : 'light', v = Math.hypot(...touch.v) || 1, way = touch.v.map((c) => c / v) as V3;
+        const { dead } = first, worth = WORTH[this.blow], third = this.third, tool = this.heavy ? 'heavy' : 'light', touch = this.aimed(first.touch, dead), v = Math.hypot(...touch.v) || 1, way = touch.v.map((c) => c / v) as V3;
         this.met.add(dead);
-        const r = horde!.strike(dead, touch.part, touch.at, way, forceOf(tool, touch), pushOf(tool, touch), tool);
-        out.struck.push({ dead, touch, tool, phone: r.phone, killed: r.dead, off: r.off !== null });
+        const r = horde!.strike(dead, touch.part, touch.at, way, forceOf(tool, touch) * worth.harm * (third ? THIRD.harm : 1), pushOf(tool, touch) * worth.push * (third ? THIRD.push : 1), tool, this.blow === 'finish' ? 'finish' : 'bar');
+        out.struck.push({ dead, touch, tool, phone: r.phone, killed: r.dead, off: r.off !== null, blow: this.blow, third });
         // Through what gives, stopped by what does not.
-        if (!r.off) { this.stuck = tool === 'heavy' ? 0.11 : 0.075; this.t = Math.max(this.t, wind + cut * 0.72); if (!r.dead) this.walled = true; }
+        if (!r.off && this.blow !== 'sweep') { this.stuck = tool === 'heavy' ? 0.11 : 0.075; this.t = Math.max(this.t, wind + cut * 0.72); if (!r.dead) this.walled = true; }
         continue;
       }
       A.set(...a1);
@@ -168,6 +187,9 @@ export class Arms {
     }
     return out;
   }
+
+  /** The end of one who lies there is meant for the head, whatever of it the point meets first. */
+  private aimed(touch: Touch, dead: Dead): Touch { return this.blow === 'finish' && dead.doll && dead.wounds.has('head') ? { ...touch, part: 'head', square: 1 } : touch; }
 
   shoot(): boolean {
     if (this.aim < 0.75 || !this.gun.fire()) return false;
@@ -231,10 +253,10 @@ export class Arms {
     const way = this.world(h.way, new Vector3(), true).multiplyScalar(k).add(this.world([-0.08, -0.55, 0.8], A, true).multiplyScalar(1 - k)).normalize();
     this.bar.quaternion.setFromUnitVectors(UP, way);
     // The claw turned the way it goes.
-    const side = this.blow === 'over' && this.t !== null ? 0 : this.next === 'left' ? 1 : -1;
+    const both = this.t !== null && (this.heavy || this.blow === 'stab'), side = both ? 0 : this.next === 'left' ? 1 : -1;
     this.bar.quaternion.multiply(Q.setFromAxisAngle(UP, root.rotation.y + side * 1.2));
     this.bar.position.copy(this.hand).addScaledVector(way, 0.05);
-    if (this.blow === 'over' && this.t !== null) {
+    if (both && this.t !== null) {
       const left = bones.get('hand_l')!.getWorldPosition(new Vector3());
       arm('l', left.lerp(A.copy(this.bar.position).addScaledVector(way, 0.09), Math.min(1, this.t / 0.16) * (this.t > 0.7 ? Math.max(0, 1 - (this.t - 0.7) / 0.25) : 1)));
     }

@@ -84,6 +84,9 @@ export class Dead extends Actor {
     return out;
   }
 
+  /** It has learnt to keep its arms before its head, 0 to 1. */
+  wary = false;
+  private shield = 0;
   /** Only stands there. */
   ghost = false;
   /** Seconds a stump still spurts. */
@@ -203,14 +206,15 @@ export class Dead extends Actor {
       tip('pelvis', 0, 0, (own.leg === 'l' ? 1 : -1) * Math.min(0.09, over * 0.5) * (hip.y > 0 ? 1 : 0));
     }
     // The arms: hanging, half out when it has seen someone, and out to grab.
-    const want = this.holding || this.clutch !== null ? 1 : mind.mood === 'hunts' ? 0.5 + rush * 0.35 : mind.mood === 'hears' ? 0.12 : 0;
+    this.shield += ((this.wary && !this.holding && this.clutch === null && this.reels <= 0 && mind.mood === 'hunts' ? 1 : 0) - this.shield) * (1 - Math.exp(-dt * 5));
+    const want = this.holding || this.clutch !== null ? 1 : mind.mood === 'hunts' ? 0.5 + rush * 0.35 + this.shield * 0.5 : mind.mood === 'hears' ? 0.12 : 0;
     this.arms += (want - this.arms) * (1 - Math.exp(-dt * (want > this.arms ? 7 : 3)));
     if (this.arms > 0.03) for (const [s, x, late] of [['l', 0.19, 0], ['r', -0.19, 1.9]] as const) {
       if (!this.wounds.has(`lowerarm_${s}`)) continue;
       const hand = bones.get(`hand_${s}`)!, now = root.worldToLocal(hand.getWorldPosition(new Vector3()));
       const k = this.arms * (s === own.leg && !this.holding && this.clutch === null ? 0.7 : 1), bob = Math.sin(this.age * 2.1 + late + own.beat) * 0.05;
       const far = this.holding ? 0.5 : 0.62;
-      reach(bones.get(`upperarm_${s}`)!, bones.get(`lowerarm_${s}`)!, hand, root.localToWorld(now.lerp(A.set(x * (this.holding ? 0.8 : 1), 1.3 + bob, far).clone(), k)));
+      reach(bones.get(`upperarm_${s}`)!, bones.get(`lowerarm_${s}`)!, hand, root.localToWorld(now.lerp(A.set(x * (this.holding ? 0.8 : 1 - this.shield * 0.55), 1.3 + bob + this.shield * 0.34, far - this.shield * 0.27).clone(), Math.min(1, k))));
     }
   }
 

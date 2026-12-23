@@ -27,6 +27,7 @@ import { blowOf, Crowd } from './crowd';
 import { Board, BOARD } from './board';
 import type { Dead } from './dead';
 import { Many } from './effects';
+import { Habits } from './habits';
 import { Horde } from './horde';
 import { NOTICES } from './fiction';
 import { LOUD } from './gun';
@@ -41,6 +42,7 @@ import { Ground, OPEN, SHUT, type WalkFile } from './nav';
 import { Panel } from './panel';
 import { dressed, people, type Person } from './person';
 import { HuntSounds } from './sounds';
+import { THIRD, WORTH, type Blow as Stroke } from './swing';
 import { DOOR, Story, type Beat, type Message } from './story';
 import { bag, kit, parcel, uniform } from './things';
 import { Car, CAR, Driving, Streets, Traffic, type Soul, type World } from './traffic';
@@ -61,6 +63,10 @@ const PACE = 0.78, SNEAK = 0.34;
 const BREATH = { out: 13, back: 9, winded: 0.76 };
 /** An arm's length: caught, or struck. */
 const REACH = 1.25;
+/** The arms put up within so many seconds of the hands closing turn them off for good; and how long the opening after it lasts. */
+const PARRY = { early: 0.38, open: 1.5 };
+/** Seconds Mira fights harder after a good blow or a parry. */
+const CHEER = 5;
 /** A tram slower than this only makes one step aside, as in the city without the hunt. */
 const DEADLY = 2.2;
 
@@ -117,6 +123,16 @@ export class Hunt implements Stand {
   /** The arms up before the face: as long as the key is down, or this many seconds after a tap on the phone. */
   private guardKey = false;
   private guardFor = 0;
+  /** Seconds the arms have been up, and down. */
+  private upFor = 0;
+  private downFor = 9;
+  /** Seconds left in which the next blow lands hard and at once. */
+  private counter = 0;
+  private cheer = 0;
+  readonly habits = new Habits();
+  private taught = new Set<string>();
+  /** Which way the player goes against where they look: ahead and to the right, m/s. */
+  private readonly going = { f: 0, s: 0 };
   /** Seconds one is slowed after running into someone. */
   private bumped = 0;
   /** The crowbar and the pistol, and those they are for. */
@@ -445,9 +461,10 @@ export class Hunt implements Stand {
     if (this.grip || !this.arms.hasBar) { this.punch(); return; }
     if (this.body.down || this.body.rising || this.waking || this.stage.rider.scooter || this.driving) return;
     if (this.guarding) { this.shove(); return; }
-    const { feet, pitch } = this.stage.player;
+    const { feet, pitch } = this.stage.player, { arms, going } = this;
+    if (!arms.open) return;
     // The nearest in front is meant: at the head if it stands, down if it lies or crawls. Looking down aims low.
-    const foe = this.foe(2.6);
+    const runs = this.stage.player.running && going.f > 2.6, foe = this.foe(runs ? 4.2 : 2.6);
     let height = pitch < -0.55 ? 0.45 : pitch < -0.32 ? 1.1 : 1.58;
     if (foe) {
       this.face(Math.atan2(foe.walkerX - feet.x, foe.walkerZ - feet.z));
@@ -456,19 +473,32 @@ export class Hunt implements Stand {
     } else this.face(this.stage.player.yaw + Math.PI);
     // The switchboard is stepped up to as they are.
     const board = !foe && this.inside && this.board && Math.hypot(feet.x - BOARD.x, feet.z - BOARD.z) < 2.4 && Math.sin(this.square!) * (BOARD.x - feet.x) + Math.cos(this.square!) * (BOARD.z - feet.z) > 0 ? this.board.near(feet) : null;
-    if (this.arms.start(height)) { this.lunge = foe ?? (board ? { at: board } : null); this.lunged = 0; }
-    if (this.arms.busy) this.breath = Math.max(0, this.breath - 0.035);
+    const far = foe ? Math.hypot(foe.walkerX - feet.x, foe.walkerZ - feet.z) : 9, turned = this.counter > 0 && foe !== null && !foe.low;
+    // What one is doing decides which blow it is; without the breath for it, a plain one.
+    let blow: Stroke | null = turned ? 'over' : foe?.dead.doll ? 'finish' : runs && !this.winded && (far > 1.5 || !foe) ? 'leap' : foe && !foe.low && going.f < -0.45 ? 'stab' : foe && !foe.low && Math.abs(going.s) > 0.55 && Math.abs(going.s) > Math.abs(going.f) ? 'sweep' : null;
+    if (blow && !turned && this.breath < WORTH[blow].breath) blow = null;
+    if (blow === 'sweep') height = 0.3;
+    else if (blow === 'stab') height = 1.25;
+    arms.spent = this.breath < WORTH.over.breath;
+    if (!arms.start(height, blow, turned)) return;
+    this.lunge = foe ?? (board ? { at: board } : null);
+    this.lunged = 0;
+    this.counter = 0;
+    this.habits.blow();
+    this.breath = Math.max(0, this.breath - WORTH[blow ?? 'left'].breath * (arms.third ? THIRD.breath : 1) * (turned ? 0 : 1));
+    if (blow === 'leap') this.sounds.play('gasp', undefined, 0.5);
   }
 
   /** Whom a blow is stepped into, and how far the step has come. */
   private lunge: { dead: Dead; low: boolean } | { at: { x: number; z: number } } | null = null;
   private lunged = 0;
   private step(dt: number): void {
-    const { lunge, arms, stage } = this, { feet } = stage.player;
+    const { lunge, arms, stage } = this, { feet } = stage.player, leaps = arms.swinging === 'leap';
+    if (leaps && !lunge && arms.hop > 0) { const x = Math.sin(this.me.root.rotation.y) * dt * 4, z = Math.cos(this.me.root.rotation.y) * dt * 4; if (this.floor.open(feet.x + x, feet.z + z)) stage.player.carry(CHEST.set(x, 0, z)); return; }
     if (!lunge || !arms.busy) { this.lunge = null; return; }
     // What counts is where the head is, or what lies there: far enough off for the end of the bar, not the hand.
     const at = 'at' in lunge ? lunge.at : lunge.dead.doll ? lunge.dead.doll.points[4] : lunge.dead.person.bones.get('head')!.getWorldPosition(EYE), dx = at.x - feet.x, dz = at.z - feet.z, off = Math.hypot(dx, dz) || 1;
-    const go = Math.max(-dt * 2.4, Math.min(off - ('at' in lunge || lunge.low ? 0.8 : arms.heavy ? 0.9 : 0.94), dt * 2.8, 0.55 - this.lunged));
+    const go = Math.max(-dt * 2.4, Math.min(off - (arms.swinging === 'finish' ? 0.5 : 'at' in lunge || lunge.low ? 0.8 : arms.swinging === 'stab' ? 1.12 : arms.heavy ? 0.9 : 0.94), dt * (leaps ? 7.5 : 2.8), (leaps ? 3.1 : arms.swinging === 'finish' ? 1.6 : 0.55) - this.lunged));
     if (Math.abs(go) <= 0.001 || this.lunged < -0.35 || !this.floor.open(feet.x + (dx / off) * go, feet.z + (dz / off) * go)) return;
     this.lunged += go;
     stage.player.carry(CHEST.set((dx / off) * go, 0, (dz / off) * go));
@@ -583,6 +613,22 @@ export class Hunt implements Stand {
     if (this.driving) return;
     const dx = d.walker.x - feet.x, dz = d.walker.z - feet.z, off = Math.hypot(dx, dz) || 1, yaw = this.me.root.rotation.y;
     if (this.guarding && (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / off > 0.1) {
+      this.habits.guard();
+      if (this.upFor < PARRY.early) {
+        // Put up just as the hands close: thrown off, and wide open for a moment.
+        d.hit('chest', [d.walker.x, d.y + 1.3, d.walker.z], [dx / off, 0.05, dz / off], 0, 30, 'light', false);
+        d.reels = Math.max(d.reels, PARRY.open + 0.3);
+        this.counter = PARRY.open;
+        this.cheer = CHEER;
+        this.parries++;
+        this.guardFor = 0;
+        this.sounds.play('parry');
+        this.horde?.fx.spark({ x: feet.x + (dx / off) * 0.45, y: feet.y + 1.4, z: feet.z + (dz / off) * 0.45 }, { x: dx / off, y: 0.5, z: dz / off }, 8, 2);
+        this.landed(0.11);
+        stage.player.lurch(0.25);
+        this.breath = Math.min(1, this.breath + 0.12);
+        return;
+      }
       // Turned off with the arms: it stumbles past, open.
       d.hit('chest', [d.walker.x, d.y + 1.2, d.walker.z], [dx / off, 0, dz / off], 0, 24, 'light', false);
       this.sounds.play('punch', undefined, 0.5);
@@ -596,6 +642,8 @@ export class Hunt implements Stand {
     this.arms.stop();
     this.sounds.play('gasp');
   }
+
+  parries = 0;
 
   /** While they have hold: what it costs, and the way out of it. */
   private struggle(dt: number, away: boolean): void {
@@ -629,6 +677,22 @@ export class Hunt implements Stand {
     this.breath = Math.max(this.breath, 0.5);
   }
 
+  /** How long the arms have been where they are, and what the others make of it. */
+  private learn(dt: number): void {
+    const { habits, horde } = this, up = this.guarding;
+    // Let down only for an instant they were never down.
+    if (up) { if (this.downFor > 0.2) this.upFor = 0; this.upFor += dt; this.downFor = 0; } else this.downFor += dt;
+    this.counter = Math.max(0, this.counter - dt);
+    this.cheer = Math.max(0, this.cheer - dt);
+    habits.update(dt);
+    if (!horde) return;
+    const { lesson } = habits;
+    horde.lesson = this.night ? lesson : null;
+    if (!this.night || !lesson || this.taught.has(lesson)) return;
+    this.taught.add(lesson);
+    this.message(lesson === 'arms' ? 'learnBlows' : 'learnGuard');
+  }
+
   /** The weapons and those they are for, every frame. */
   private fight(dt: number, real: number, now: { aboard: boolean; under: boolean }): void {
     const { arms, horde, stage, body, sounds } = this, { player, rider } = stage, { feet, camera } = player;
@@ -643,6 +707,11 @@ export class Hunt implements Stand {
       arms.at.copy(EYE).addScaledVector(CHEST, Math.max(1.4, hit?.d ?? wall?.d ?? 60));
       this.square = player.yaw + Math.PI;
       this.squared = 0.25;
+    } else if (this.guarding) {
+      // The arms are put up toward whoever is nearest in front, or where one looks.
+      const foe = this.foe(2.2);
+      this.square = foe ? Math.atan2(foe.walkerX - feet.x, foe.walkerZ - feet.z) : player.yaw + Math.PI;
+      this.squared = 0.15;
     } else if (this.squared <= 0) this.square = null;
     if (this.recoil > 0) { const back = Math.min(this.recoil, dt * 0.12); player.pitch -= back; this.recoil -= back; }
     if (arms.gun.update(dt, dt > 0 ? player.stepped / dt : 0)) sounds.play('click');
@@ -651,15 +720,17 @@ export class Hunt implements Stand {
     arms.alert = near && free;
     this.step(dt);
     const did = arms.update(dt, horde, this.winded);
-    if (did.began) sounds.play('whoosh', undefined, arms.heavy ? 1.5 : 1);
+    if (did.began) { sounds.play('whoosh', undefined, arms.heavy ? 1.5 : 1); if (arms.swinging === 'over') this.breath = Math.max(0, this.breath - WORTH.over.breath); }
+    this.learn(dt);
     for (const h of did.struck) {
       const at = { x: h.touch.at[0], y: h.touch.at[1], z: h.touch.at[2] };
       sounds.play(h.touch.part === 'head' || h.off ? 'crack' : 'punch', at);
       if (h.touch.square < 0.45 && !h.killed) sounds.play('whoosh', at, 0.6);
       // A glance is hardly felt, a full one stands still for a moment.
       this.landed(h.killed ? 0.085 : 0.03 + 0.045 * h.touch.square + (h.tool === 'heavy' ? 0.025 : 0));
-      player.lurch(0.12);
-      if (h.tool === 'heavy') this.breath = Math.max(0, this.breath - 0.09);
+      player.lurch(h.third || h.tool === 'heavy' ? 0.22 : 0.12);
+      if (h.third) sounds.play('third', at);
+      if (h.killed || h.touch.square > 0.6) this.cheer = CHEER;
     }
     if (did.wall && this.inside && this.board?.at(did.wall)) this.hitBoard(arms.heavy ? 62 : 34, did.wall);
     if (did.wall) { sounds.play('clang', did.wall); horde?.fx.spark(did.wall, { x: feet.x - did.wall.x, y: 0.4, z: feet.z - did.wall.z }, 10, 2.6); this.landed(0.04); this.me.flex.knock('lowerarm_r', did.wall, { x: feet.x - did.wall.x, y: 0.2, z: feet.z - did.wall.z }, 16); }
@@ -667,7 +738,7 @@ export class Hunt implements Stand {
     const speed = this.driving ? Math.abs(this.driving.speed) : rider.scooter ? rider.scooter.speed : dt > 0 ? player.stepped / dt : 0;
     this.heard -= dt;
     if (this.heard <= 0 && speed > 0.3 && !away) { this.heard = 0.5; horde.noise([feet.x, feet.z], this.driving ? 34 : noiseOf(speed, this.sneaking, !!rider.scooter)); }
-    const { grabbed } = horde.update(dt, real, { feet, up: !away && !body.down && !body.rising && !this.waking, safe: this.driving !== null, sneaking: this.sneaking, held: this.hands.size > 0 }, this.traffic.cars, this.out.trams, now.under, camera);
+    const { grabbed } = horde.update(dt, real, { feet, up: !away && !body.down && !body.rising && !this.waking, safe: this.driving !== null, sneaking: this.sneaking, held: this.hands.size > 0, yaw: this.me.root.rotation.y }, this.traffic.cars, this.out.trams, now.under, camera);
     for (const d of grabbed) this.grabbed(d);
     this.struggle(dt, away || body.down !== null);
     if (this.lab) this.practise();
@@ -730,7 +801,7 @@ export class Hunt implements Stand {
       return;
     }
     me.root.visible = at.visible && !this.driving;
-    me.root.position.set(at.x, at.y, at.z);
+    me.root.position.set(at.x, at.y + this.arms.hop * 0.42, at.z);
     // Turned to whom it fights, whichever way the feet go.
     const to = this.square ?? at.yaw, off = Math.atan2(Math.sin(to - this.facing), Math.cos(to - this.facing));
     this.facing = this.square === null && !this.wasSquare ? at.yaw : this.facing + off * Math.min(1, dt * 16);
@@ -948,7 +1019,8 @@ export class Hunt implements Stand {
   update(dt: number, now: { aboard: boolean; under: boolean; daylight: number; clock: string }): void {
     const { player } = this.stage, { body, story } = this;
     const real = dt / this.tempo;
-    const { x: px, y: py } = player.feet, was = this.inside;
+    const { x: px, y: py } = player.feet, was = this.inside, [f, s] = player.wanted, pace = player.running ? 4 : 1.6;
+    Object.assign(this.going, { f: f * pace, s: s * pace });
     this.inside = now.under && this.night !== null && py > STREET_Y - 5 && px > 12 && px < 110;
     if (this.inside !== was) this.threshold();
     const here = { aboard: now.aboard, under: now.under && !this.inside };
@@ -1257,10 +1329,10 @@ export class Hunt implements Stand {
       if (foe && best < 1.3) {
         w.stand(dt, [foe.walker.x, foe.walker.z]);
         if (this.blowIn <= 0) {
-          this.blowIn = 1.25;
+          this.blowIn = this.cheer > 0 ? 0.7 : 1.25;
           mira.person.play('punch', false, 1.5);
           const head = foe.person.bones.get('head')!.getWorldPosition(CHEST), dx = foe.walker.x - w.x, dz = foe.walker.z - w.z, d = Math.hypot(dx, dz) || 1;
-          horde!.strike(foe, 'head', [head.x, head.y + 0.08, head.z], [dx / d, 0, dz / d], 38, 24, 'light');
+          horde!.strike(foe, 'head', [head.x, head.y + 0.08, head.z], [dx / d, 0, dz / d], this.cheer > 0 ? 55 : 38, this.cheer > 0 ? 34 : 24, 'light');
           sounds.play('punch', { x: head.x, y: head.y, z: head.z });
         }
       } else if (foe) w.go(dt, [foe.walker.x, foe.walker.z], 4.2, 1);
@@ -1408,6 +1480,8 @@ export class Hunt implements Stand {
     this.wanted.clear();
     this.crowd?.clear();
     this.horde?.clear();
+    this.habits.clear();
+    this.taught.clear();
     this.aid = new Aid();
     this.below = new Aid(HALL);
     this.arms.hasBar = false;
@@ -1493,6 +1567,7 @@ export class Hunt implements Stand {
         this.me.blood.value = this.marks.bloody ? 0.12 : 0;
         this.horde?.clear();
         this.night.died();
+        this.habits.clear();
         // Never quite without.
         const { gun } = this.arms;
         if (gun.owned && gun.loaded + gun.spare < 4) gun.give(4 - gun.loaded - gun.spare);

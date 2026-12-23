@@ -67,6 +67,8 @@ export class Player {
   /** What the player rides (the evening's scooter), instead of walking: it says how fast and which way. */
   wheels: Wheels | null = null;
   private lurchAmount = 0;
+  /** What is asked for this frame, ahead and to the right, -1 to 1. */
+  readonly wanted: [number, number] = [0, 0];
   /** How far the player walked on their own feet in the last update, and whether they ran. */
   stepped = 0;
   running = false;
@@ -209,9 +211,12 @@ export class Player {
   /** Walks with collision. Moving floors (trains, escalators) use `carry` instead. */
   update(dt: number): void {
     const move = new Vector3();
+    this.wanted[0] = this.wanted[1] = 0;
     if (this.enabled && !this.seated && !this.driveEye) {
       const f = this.touchForward + this.padForward + (this.held('forward') || this.keys.has('ArrowUp') ? 1 : 0) - (this.held('back') || this.keys.has('ArrowDown') ? 1 : 0);
       const s = this.touchSide + this.padSide + (this.held('right') || this.keys.has('ArrowRight') ? 1 : 0) - (this.held('left') || this.keys.has('ArrowLeft') ? 1 : 0);
+      this.wanted[0] = f;
+      this.wanted[1] = s;
       if (this.wheels) {
         this.yaw += this.wheels.drive(dt, f, s, this.yaw);
         const [vx, vz] = this.wheels.velocity;

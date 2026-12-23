@@ -3,7 +3,7 @@
 
 import { noiseBurst, Spatial, tone, type AudioOut } from '../../sfx';
 
-export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry';
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third';
 
 export class HuntSounds {
   private readonly queue: Array<{ sound: Sound; at?: { x: number; y: number; z: number }; volume: number }> = [];
@@ -101,6 +101,7 @@ export class HuntSounds {
       case 'splash': burst(900, 0.6, 0.35, { sweepTo: 260, q: 0.6 }); burst(2600, 0.22, 0.5, { q: 0.6, delay: 0.06, color: 'pink' }); note(90, 0.4, 0.2, { glideTo: 45 }); break;
       case 'shriek': note(880, 0.16, 1.1, { type: 'sawtooth', attack: 0.12, glideTo: 1480 }); note(934, 0.14, 1.1, { type: 'sawtooth', attack: 0.12, glideTo: 1390 }); burst(2300, 0.22, 1.0, { q: 2.4, attack: 0.15, color: 'pink' }); break;
       case 'dressing': burst(2600, 0.12, 0.16, { sweepTo: 1400, q: 1, color: 'pink' }); note(523, 0.06, 0.16, { delay: 0.12 }); note(784, 0.06, 0.3, { delay: 0.22 }); break;
+      case 'third': note(190, 0.5, 0.16, { glideTo: 60 }); burst(1500, 0.4, 0.06, { q: 1.2 }); break;
       case 'parry': note(1660, 0.24, 0.3, { type: 'triangle' }); note(2480, 0.12, 0.22); note(140, 0.6, 0.12, { glideTo: 60 }); burst(3400, 0.3, 0.03, { q: 1.5 }); break;
       case 'step': note(88, 0.16, 0.05, { glideTo: 52 }); burst(2100, 0.07, 0.05, { q: 0.7, color: 'pink' }); break;
     }

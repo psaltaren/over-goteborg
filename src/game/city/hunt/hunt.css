@@ -15,6 +15,16 @@
 .hunt-turbo i { width: 96px; height: 7px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
 .hunt-turbo b { display: block; height: 100%; background: #2fd0b0; transform-origin: left; transform: scaleX(var(--charge, 1)); }
 .hunt-turbo.is-on b { background: #ffd45e; }
+/* Four strokes round the middle, as far apart as a shot may stray. */
+.hunt-sight { position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px; border-radius: 50%; background: #fff; --o: calc(var(--gap, 8px) + 5px); box-shadow: 0 0 2px #000; }
+.hunt-sight::before, .hunt-sight::after { content: ''; position: absolute; left: 50%; top: 50%; background: linear-gradient(#ffffffe0, #ffffffe0) left / 9px 100% no-repeat, linear-gradient(#ffffffe0, #ffffffe0) right / 9px 100% no-repeat; }
+.hunt-sight::before { width: calc(2 * var(--gap, 8px) + 18px); height: 2px; transform: translate(-50%, -50%); }
+.hunt-sight::after { width: calc(2 * var(--gap, 8px) + 18px); height: 2px; transform: translate(-50%, -50%) rotate(90deg); }
+.hunt-sight[hidden], .hunt-gun[hidden] { display: none; }
+.hunt-gun { position: absolute; right: 24px; bottom: 96px; padding: 6px 14px; border-radius: 10px; background: #0b0d14b8; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hunt-gun b { font-size: 24px; }
+.hunt-gun span { color: #c3c8d6; }
+.hunt-gun.is-empty b { color: #ff8a7a; }
 .hunt-phone { position: absolute; right: 24px; top: 128px; width: min(330px, calc(100% - 48px)); padding: 12px 14px 13px; border-radius: 16px; background: #14161fe8; border: 1px solid #ffffff1c; box-shadow: 0 10px 34px #0008; transform: translateX(calc(100% + 40px)); transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .hunt-phone.is-on { transform: none; }
 .hunt-phone b { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 13px; color: #8fd3ff; }

@@ -21,7 +21,7 @@ export class Panel {
   constructor(parent: HTMLElement) {
     try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
     this.root.className = 'hunt';
-    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-goal" hidden></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-goal" hidden></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
     parent.append(this.root);
     const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
     [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card'].map(at);
@@ -103,6 +103,19 @@ export class Panel {
     if (this.eye.textContent !== label) this.eye.textContent = label;
   }
 
+  /** The sight while one aims, as wide as a shot may stray, and the shots left; null without a pistol. */
+  setGun(g: { loaded: number; spare: number; loading: boolean; aim: boolean; spread: number } | null): void {
+    const sight = this.root.querySelector<HTMLElement>('.hunt-sight')!, gun = this.root.querySelector<HTMLElement>('.hunt-gun')!;
+    gun.hidden = !g;
+    sight.hidden = !g?.aim;
+    if (!g) return;
+    if (g.aim) sight.style.setProperty('--gap', `${Math.round(6 + g.spread * 520)}px`);
+    const key = g.loading ? text.jakt.loading : `${g.loaded}`, rest = g.loading ? '' : `/ ${g.spare}`;
+    if (gun.firstElementChild!.textContent !== key) gun.firstElementChild!.textContent = key;
+    if (gun.lastElementChild!.textContent !== rest) gun.lastElementChild!.textContent = rest;
+    gun.classList.toggle('is-empty', !g.loaded && !g.loading);
+  }
+
   /** What is left of the scooter's burst, 0 to 1; null off the scooter. */
   setTurbo(charge: number | null, on: boolean): void {
     this.turbo.hidden = charge === null;
@@ -124,14 +137,15 @@ export class Panel {
   }
 
   /** The buttons a phone needs that the game has none for. */
-  buttons(list: Array<{ label: string; press(): boolean | void }>): void {
+  buttons(list: Array<{ label: string; press(): boolean | void; release?(): void }>): void {
     const row = document.createElement('div');
     row.className = 'hunt-buttons';
-    for (const { label, press } of list) {
+    for (const { label, press, release } of list) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
       b.addEventListener('pointerdown', (e) => { e.stopPropagation(); const on = press(); if (on !== undefined) b.classList.toggle('is-on', on); });
+      if (release) for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, release);
       row.append(b);
     }
     this.root.append(row);

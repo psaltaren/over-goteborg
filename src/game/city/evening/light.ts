@@ -95,6 +95,7 @@ const LEVEL_GLSL = /* glsl */ `
 varying vec3 vEveN;
 varying vec3 vRest;
 uniform float uBlood;
+uniform float uDead;
 float eveLevel(vec2 off) {
   vec3 m = texture2D(uLightMap, clamp((vEve.xz + off - uLightAt.xy) * uLightAt.z, 0.0, 1.0)).rgb;
   return dot(m, vec3(0.333));
@@ -117,6 +118,16 @@ const BODY: Record<Kind, string> = {
   // Blood soaks in from a wound at the head and the side, and in spots round about.
   float soak = eveNoise(vRest.xy * 9.0 + vRest.z * 5.0) * 0.6 + eveNoise(vRest.xy * 31.0 + vRest.z * 17.0) * 0.4;
   float hurt = max(1.0 - distance(vRest, vec3(0.07, 1.62, 0.08)) * 5.0, 1.0 - distance(vRest * vec3(1.0, 0.75, 1.0), vec3(0.14, 0.84, 0.1)) * 2.6);
+  if (uDead > 0.0) {
+    // Drained: the skin gone grey and a little green, the cloth soiled from the street up and worn through in places.
+    float grey = dot(cloth, vec3(0.3, 0.55, 0.15));
+    cloth = mix(cloth, vec3(0.86, 1.0, 0.84) * grey, 0.80 * uDead);
+    float dirt = eveNoise(vRest.xy * 5.0 + vRest.z * 9.0) * 0.65 + eveNoise(vRest.xz * 23.0 + vRest.y * 14.0) * 0.35;
+    cloth *= 1.0 - uDead * smoothstep(0.40, 0.72, dirt) * mix(0.75, 0.42, smoothstep(0.2, 1.5, vRest.y));
+    // The eyes sunk in.
+    vec2 socket = vec2(abs(vRest.x) - 0.033, vRest.y - 1.655);
+    cloth *= 1.0 - uDead * 0.72 * smoothstep(0.030, 0.012, length(socket)) * step(0.03, vRest.z);
+  }
   float blood = smoothstep(0.0, 0.10, uBlood * (0.34 + max(hurt, 0.0) * 0.75) - soak * 0.62) * step(0.001, uBlood);
   cloth = mix(cloth, vec3(0.095, 0.003, 0.003), blood * (0.70 + 0.25 * soak));
   float up = 0.62 + 0.38 * n.y;

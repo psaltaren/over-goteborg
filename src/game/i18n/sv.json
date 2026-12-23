@@ -1016,6 +1016,8 @@
     "rung": "Spårvagnen plingade och paketet for i spåret. Hämta ett nytt vid Centralstationen."
   },
   "jakt": {
+    "pushed": ["Se dig för!", "Akta!", "Vad gör du?", "Hallå där!", "Var försiktig!"],
+    "loading": "Laddar",
     "title": "Sista leveransen",
     "warning": "En påhittad berättelse på riktiga gator. Den innehåller blod, påkörningar och någon som jagar dig.\nBäst med hörlurar. Gå med WASD, spring med Skift, smyg med C, slå med Q, skydda dig med F och ta fordon med E.",
     "warningTouch": "En påhittad berättelse på riktiga gator. Den innehåller blod, påkörningar och någon som jagar dig.\nBäst med hörlurar.",

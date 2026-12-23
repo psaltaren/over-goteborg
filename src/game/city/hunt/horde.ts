@@ -1,0 +1,223 @@
+// All of them together: where they come from, what they hear, whose turn it is, what runs into them, and what has come
+// off. What strikes them (a bar, a bullet, a bonnet) is told here, and here it is decided what comes of it.
+
+import { Matrix4, Quaternion, Vector3, type Camera, type Group } from 'three';
+import { inFootprint, type Footprint } from '../aside';
+import type { Pt } from '../geo';
+import type { Around } from './actor';
+import { blowOf } from './crowd';
+import { CUTS, Dead } from './dead';
+import { Effects } from './effects';
+import { shot, type Capsule, type Hurt, type Part, type Sway, type Tool, type V3 } from './impact';
+import type { Marks } from './marks';
+import type { Ground } from './nav';
+import type { Person } from './person';
+import { Piece } from './pieces';
+import type { HuntSounds } from './sounds';
+import type { Car, Soul } from './traffic';
+import type { Noise } from './undead';
+
+export interface Yard {
+  group: Group; ground: Ground; marks: Marks; sounds: HuntSounds; around: Around;
+  visible(x: number, z: number): boolean;
+  light(x: number, z: number): number;
+  /** Whether one there sees the player. */
+  sees(a: Dead): boolean;
+}
+
+/** What the player is to them this moment. */
+export interface Prey { feet: Vector3; up: boolean; sneaking: boolean; held: boolean }
+
+const TURNS = 2;
+const P = new Vector3(), Q = new Quaternion(), S = new Vector3(), M = new Matrix4();
+type Tram = { sections: Footprint[]; speed: number };
+
+export class Horde {
+  readonly all: Dead[] = [];
+  readonly pieces: Piece[] = [];
+  readonly fx: Effects;
+  /** How many there should be about; they come one by one, out of sight. */
+  want = 0;
+  /** They all know where the player is. */
+  called = false;
+  killed = 0;
+  /** So far off they come from. */
+  from: [number, number] = [18, 46];
+  /** Where they come from, if from somewhere in particular. */
+  gates: Pt[] | null = null;
+  private wait = 0;
+  private made = 0;
+  private lookout = 0;
+  private readonly sights = new Map<Dead, boolean>();
+
+  constructor(readonly yard: Yard, private readonly makers: Array<() => Person>, readonly most: number, private readonly random: () => number = Math.random) {
+    this.fx = new Effects(yard.group, most < 10);
+  }
+
+  get up(): Dead[] { return this.all.filter((d) => !d.dead); }
+
+  add(at: Pt): Dead {
+    const { group, ground, marks, sounds, around } = this.yard;
+    const d = new Dead(group, this.makers[this.made++ % this.makers.length](), ground, marks, sounds, around, at, this.random);
+    this.all.push(d);
+    return d;
+  }
+
+  private drop(d: Dead): void { d.remove(); this.all.splice(this.all.indexOf(d), 1); this.sights.delete(d); }
+
+  clear(): void {
+    for (const d of [...this.all]) this.drop(d);
+    for (const p of this.pieces) p.remove();
+    this.pieces.length = 0;
+    this.fx.clear();
+    this.called = false;
+    this.want = 0;
+  }
+
+  noise(at: Pt, loud: number): void { const n: Noise = { at, loud }; for (const d of this.all) if (!d.dead && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
+
+  /** Struck by something: the wounds, the fall, and what comes off. */
+  strike(d: Dead, part: Part, at: V3, way: V3, force: number, push: number, tool: Tool): Hurt & { sway: Sway; phone: boolean } {
+    const phone = d.lit && part === 'chest' && d.phone(P).distanceTo(S.set(...at)) < (tool === 'shot' ? 0.1 : 0.15);
+    // Cut while it still stands as it stood: the piece is taken out of the pose it had.
+    const cut = d.marksBloody && CUTS[part] ? CUTS[part]! : null;
+    const was = d.dead, hurt = d.hit(part, at, way, force, push, tool, phone);
+    if (hurt.off && cut) this.off(d, hurt.off, way, push);
+    if (phone) { d.lit = false; this.fx.spark(P, { x: -way[0], y: 0.3, z: -way[2] }, 12, 2); this.yard.sounds.play('glass', P); }
+    if (hurt.dead && !was) this.died(d);
+    return { ...hurt, phone };
+  }
+
+  private died(d: Dead): void { this.killed++; d.lit = false; d.lies = Infinity; }
+
+  private off(d: Dead, part: Part, way: V3, push: number): void {
+    const cut = CUTS[part]!, { person } = d, joint = person.bones.get(cut.joint)!;
+    const v = { x: way[0] * push * 0.09, y: 1.4 + push * 0.03, z: way[2] * push * 0.09 };
+    if (this.pieces.length >= (this.most < 10 ? 4 : 12)) this.pieces.shift()!.remove();
+    this.pieces.push(new Piece(this.yard.group, person, cut.joint, cut.end, cut.thick, v));
+    const at = joint.getWorldPosition(new Vector3());
+    person.gone.add(cut.joint);
+    person.lose();
+    d.stumps.push({ joint: cut.joint, r: part === 'head' ? 0.062 : cut.thick * 1.05 });
+    this.yard.marks.spray(at.x, at.y, at.z, { x: way[0], z: way[2] }, 34, 2.6);
+    this.yard.marks.lay('splash', at.x + way[0] * 0.5, at.y, at.z + way[2] * 0.5, 0.32);
+    this.yard.sounds.play('splat', at);
+    d.bleeds = 2.2;
+  }
+
+  /** The first of them a shot meets. */
+  shot(from: V3, way: V3, far: number): { dead: Dead; part: Part; at: V3; d: number } | null {
+    let best: { dead: Dead; part: Part; at: V3; d: number } | null = null;
+    for (const d of this.all) {
+      const h = shot(from, way, best?.d ?? far, d.capsules());
+      if (h && (!best || h.d < best.d)) best = { dead: d, ...h };
+    }
+    return best;
+  }
+
+  /** Those near enough to be struck by hand, with their parts. */
+  near(x: number, z: number, far: number): Array<{ dead: Dead; caps: Capsule[] }> {
+    return this.all.filter((d) => d.distance(P.set(x, 0, z)) < far && d.over < 20).map((dead) => ({ dead, caps: dead.capsules() }));
+  }
+
+  souls(out: Soul[]): void { for (const d of this.all) if (!d.dead && !d.doll) out.push({ x: d.walker.x, z: d.walker.z, seen: 0 }); }
+
+  /** Returns who got hold of the player this frame. */
+  update(dt: number, real: number, prey: Prey, cars: Car[], trams: Tram[], hidden: boolean, camera: Camera): { grabbed: Dead[]; winding: Dead[] } {
+    const { yard, random } = this, { feet } = prey, out = { grabbed: [] as Dead[], winding: [] as Dead[] };
+    this.come(dt, feet);
+    this.lookout -= dt;
+    if (this.lookout <= 0) { this.lookout = 0.18; for (const d of this.all) if (d.able) this.sights.set(d, prey.up && d.distance(feet) < 45 && yard.sees(d)); }
+    // The nearest two may come close; whoever is already at it goes on.
+    const line = this.all.filter((d) => d.able).sort((a, b) => Number(b.holding || b.clutch !== null) - Number(a.holding || a.clutch !== null) || a.distance(feet) - b.distance(feet));
+    const turns = new Set(line.slice(0, TURNS));
+    for (const t of trams) if (Math.abs(t.speed) > 4 && t.sections.length) { const f = t.sections[0]; if (random() < dt * 0.6) this.noise([f.x, f.z], 13); }
+    for (const d of [...this.all]) {
+      const far = d.distance(feet), w = d.walker, turn = turns.has(d);
+      if ((d.over > 45 && !yard.visible(w.x, w.z)) || d.over > 120 || (far > 120 && !this.gates)) { this.drop(d); continue; }
+      const goes = d.able ? d.mind.think(dt, { x: w.x, z: w.z, yaw: w.yaw, player: [feet.x, feet.z], sight: this.sights.get(d) ?? false, light: yard.light(feet.x, feet.z), sneaking: prey.sneaking, turn, crawling: d.crawling, called: this.called && prey.up }) : null;
+      if (d.mind.mood === 'hunts') d.look = [feet.x, feet.z];
+      else if (d.mind.mood === 'stands') d.look = null;
+      const does = prey.up ? d.attack(dt, far, turn && !(prey.held && !d.holding && d.crawling)) : null;
+      if (does === 'grab') out.grabbed.push(d);
+      else if (does === 'wind') out.winding.push(d);
+      d.move(dt, goes, [feet.x, feet.z]);
+      this.meet(d, cars, trams);
+      const seen = !hidden && far < 110;
+      d.update(dt, seen);
+      if (d.bleeds > 0) { d.bleeds -= dt; const s = d.stumps[d.stumps.length - 1]; if (s && random() < dt * 14) { d.person.bones.get(s.joint)!.getWorldPosition(P); yard.marks.spray(P.x, P.y, P.z, { x: random() - 0.5, z: random() - 0.5 }, 4, 1.3); } }
+      if (d.able && random() < dt * (d.mind.mood === 'hunts' ? 0.35 : 0.09)) yard.sounds.play('moan', { x: w.x, y: d.y + 1.5, z: w.z }, d.mind.mood === 'hunts' ? 1 : 0.6);
+      if (d.lit && far < 32 && random() < dt * 0.16) yard.sounds.play('ring', { x: w.x, y: d.y + 1.2, z: w.z });
+    }
+    this.pile();
+    for (const p of this.pieces) { const at = p.points[0]; p.update(dt, { ground: yard.around.height(at.x, at.z), open: (x, z) => yard.ground.open(x, z), boxes: p.still ? [] : yard.around.boxes() }, yard.marks, yard.sounds); if (!p.still || Math.hypot(at.x - feet.x, at.z - feet.z) > 0.42) continue; p.kick((at.x - feet.x) * 4, (at.z - feet.z) * 4); }
+    this.draw(camera, hidden);
+    for (const at of this.fx.update(dt, real)) yard.sounds.play('shell', at);
+    return out;
+  }
+
+  private come(dt: number, feet: Vector3): void {
+    this.wait -= dt;
+    if (this.wait > 0 || this.up.length >= Math.min(this.want, this.most)) return;
+    this.wait = this.gates ? 0.7 : 0.45;
+    // Room is made of those who have lain there longest.
+    if (this.all.length >= this.most + 6) { const old = this.all.filter((d) => d.dead).sort((a, b) => b.over - a.over)[0]; if (old && old.over > 4 && !this.yard.visible(old.walker.x, old.walker.z)) this.drop(old); else if (this.all.length >= this.most + 10 && old) this.drop(old); }
+    const { ground, visible } = this.yard;
+    let at: Pt | null = null;
+    if (this.gates) { const g = this.gates[Math.floor(this.random() * this.gates.length)]; at = ground.somewhere(g[0], g[1], 0, 2.5, this.random) ?? g; if (this.all.some((d) => !d.dead && Math.hypot(d.walker.x - at![0], d.walker.z - at![1]) < 0.8)) return; }
+    else for (let i = 0; i < 6 && !at; i++) { const p = ground.somewhere(feet.x, feet.z, this.from[0], this.from[1], this.random); if (p && !visible(...p)) at = p; }
+    if (at) this.add(at).walker.yaw = Math.atan2(feet.x - at[0], feet.z - at[1]);
+  }
+
+  /** What drives into them. */
+  private meet(d: Dead, cars: Car[], trams: Tram[]): void {
+    if (d.doll) return;
+    const { x, z } = d.walker, was = d.dead;
+    const run = (f: Footprint, speed: number, low: boolean) => {
+      const b = blowOf(f, speed, x, z, low);
+      d.strike(b, Math.abs(speed) > 7 ? Infinity : 3);
+      const fast = Math.hypot(b.x, b.z) || 1, way: V3 = [b.x / fast, 0, b.z / fast];
+      // At speed something may come off.
+      if (d.marksBloody && fast > 6.5 && this.random() < 0.55) { const part = (low ? ['calf_l', 'calf_r'] : ['lowerarm_l', 'lowerarm_r', 'head'])[Math.floor(this.random() * (low ? 2 : 3))] as Part; if (d.wounds.has(part)) { d.wounds.gone.add(part); this.off(d, part, way, fast * 5); } }
+      if (d.dead && !was) this.died(d);
+    };
+    for (const c of cars) if (Math.abs(c.speed) > 2.4 && inFootprint(c.foot, x, z, 0.25)) { run(c.foot, c.speed, true); return; }
+    for (const t of trams) if (Math.abs(t.speed) > 2.2) for (const f of t.sections) if (inFootprint(f, x, z, 0.25)) { run(f, t.speed, false); return; }
+  }
+
+  /** Whoever flies into someone who stands takes them along. */
+  private pile(): void {
+    for (const a of this.all) {
+      if (!a.doll || a.doll.age > 0.7 || a.doll.speed < 2.2) continue;
+      const h = a.doll.middleOfHips;
+      for (const b of this.all) {
+        if (b === a || b.doll || b.dead || b.reels > 0.5) continue;
+        const dx = b.walker.x - h.x, dz = b.walker.z - h.z, off = Math.hypot(dx, dz);
+        if (off > 0.62 || off < 0.01) continue;
+        b.hit('belly', [h.x, b.y + 0.9, h.z], [dx / off, 0, dz / off], 0, 16 + a.doll.speed * 7, 'wheels', false);
+      }
+    }
+  }
+
+  private draw(camera: Camera, hidden: boolean): void {
+    const { fx } = this;
+    for (const m of [fx.phones, fx.glows, fx.bags, fx.caps]) m.begin();
+    if (!hidden) for (const d of this.all) {
+      if (!d.person.root.visible) continue;
+      d.settle();
+      fx.bags.put(d.bagAt);
+      if (d.phoneShown) {
+        fx.phones.put(d.phoneAt);
+        // It rings now and then, and the light with it.
+        const beat = 0.75 + 0.25 * Math.sin(performance.now() / 90 + d.mind.own.beat * 9);
+        P.setFromMatrixPosition(d.phoneAt);
+        S.copy(camera.position).sub(P).normalize().multiplyScalar(0.03);
+        fx.glows.put(M.compose(P.add(S), Q.copy(camera.quaternion), S.setScalar(0.62 * beat)));
+      }
+      for (const s of d.stumps) { d.person.bones.get(s.joint)!.getWorldPosition(P); fx.caps.put(M.compose(P, Q.identity(), S.setScalar(s.r))); }
+    }
+    if (!hidden) for (const p of this.pieces) fx.caps.put(M.compose(p.stump, p.mesh.quaternion, S.setScalar(0.045)));
+    for (const p of this.pieces) p.mesh.visible = !hidden;
+    for (const m of [fx.phones, fx.glows, fx.bags, fx.caps]) m.end();
+  }
+}

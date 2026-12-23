@@ -5,6 +5,7 @@
 import { AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { Flex } from './flex';
 import { reach } from './limb';
 import { lit } from '../evening/light';
 import du from './people/du.glb?url';
@@ -67,8 +68,8 @@ export function measure(left: Array<{ y: number; z: number }>, right: Array<{ y:
 const UPRIGHT: Array<[string, number]> = [['spine_01', -0.05], ['spine_02', -0.09], ['spine_03', -0.09], ['neck_01', 0.02], ['head', 0.13]];
 
 /** Cloth, skin, card or paint, shaded by the evening's lamps, with a bloodiness of its own to share. */
-export function dressed(material: MeshBasicMaterial, blood = { value: 0 }): MeshBasicMaterial {
-  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; };
+export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead = { value: 0 }): MeshBasicMaterial {
+  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; shader.uniforms.uDead = dead; };
   material.customProgramCacheKey = () => 'person';
   return lit(material, 'figure');
 }
@@ -126,6 +127,15 @@ export class Person {
   readonly mesh: SkinnedMesh;
   /** How bloody the clothes are, 0 to 1. */
   readonly blood = { value: 0 };
+  /** How long gone they are, 0 to 1: the colour out of the skin, the clothes soiled and torn. */
+  readonly dead = { value: 0 };
+  /** Joints that are no longer there, and all beyond them. */
+  readonly gone = new Set<string>();
+  /** What gives when struck, over everything else. */
+  readonly flex: Flex;
+  /** On the belly, 0 to 1: the whole figure laid down with the head ahead. */
+  prone = 0;
+  private readonly body: Object3D;
   /** Something shakes or slumps the pose after the clips (a ragdoll, a look over the shoulder). */
   pose: ((dt: number) => void) | null = null;
   /** The joints held straighter, each with the way it leans in its own frame. */
@@ -143,7 +153,7 @@ export class Person {
   sneaking = false;
 
   constructor(readonly who: Who, private readonly model: Model) {
-    const body = clone(model.scene);
+    const body = (this.body = clone(model.scene));
     this.root.add(body);
     let mesh: SkinnedMesh | null = null;
     body.traverse((o) => {
@@ -152,7 +162,7 @@ export class Person {
     });
     this.mesh = mesh!;
     this.mesh.frustumCulled = false;
-    this.mesh.material = dressed(model.material.clone(), this.blood);
+    this.mesh.material = dressed(model.material.clone(), this.blood, this.dead);
     body.updateMatrixWorld(true);
     for (const [name, lean] of UPRIGHT) {
       const bone = this.bones.get(name);
@@ -161,6 +171,7 @@ export class Person {
       const across = new Vector3(1, 0, 0).applyQuaternion(bone.parent.getWorldQuaternion(new Quaternion()).invert());
       this.upright.push({ bone, turn: new Quaternion().setFromAxisAngle(across, lean)});
     }
+    this.flex = new Flex(this.bones);
     for (const bone of this.bones.values()) this.clean.push({ bone, q: bone.quaternion.clone(), p: bone.position.clone() });
     this.mixer = new AnimationMixer(body);
     for (const [name, clip] of model.clips) {
@@ -262,6 +273,18 @@ export class Person {
       if (k >= 1) this.melt = null;
     }
     this.pose?.(dt);
+    this.flex.apply(dt);
+    this.lose();
+  }
+
+  /** What is gone is drawn into its joint, and the hole there closes. */
+  lose(): void { for (const name of this.gone) this.bones.get(name)!.scale.setScalar(0.001); }
+
+  /** Laid on the belly, or stood up: at once, for whoever melts into it (`rise`). */
+  lay(prone: number): void {
+    this.prone = prone;
+    this.body.rotation.x = (prone * Math.PI) / 2;
+    this.body.position.set(0, 0.13 * prone, -0.95 * prone);
   }
 
   /** How it lies or stands now, melted into whatever it does next over some seconds; `move` puts the figure where it goes on from. */

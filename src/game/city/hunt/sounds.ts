@@ -3,7 +3,7 @@
 
 import { noiseBurst, Spatial, tone, type AudioOut } from '../../sfx';
 
-export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp';
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack';
 
 export class HuntSounds {
   private readonly queue: Array<{ sound: Sound; at?: { x: number; y: number; z: number }; volume: number }> = [];
@@ -71,6 +71,15 @@ export class HuntSounds {
       case 'sting': note(55, 0.35, 2.4, { type: 'sawtooth', attack: 0.3 }); note(58.3, 0.3, 2.4, { type: 'sawtooth', attack: 0.3 }); note(233, 0.05, 2.0, { type: 'triangle', attack: 0.5, glideTo: 220 }); break;
       case 'horn': note(392, 0.22, 0.55, { type: 'sawtooth', attack: 0.02 }); note(494, 0.18, 0.55, { type: 'sawtooth', attack: 0.02 }); break;
       case 'siren': note(440, 0.16, 0.9, { type: 'triangle', attack: 0.1, glideTo: 780 }); note(780, 0.16, 0.9, { type: 'triangle', attack: 0.1, delay: 0.95, glideTo: 440 }); break;
+      // A throat that has forgotten what it is for.
+      case 'moan': { const f = 74 + Math.random() * 46, d = 0.9 + Math.random() * 0.8; note(f, 0.16, d, { type: 'sawtooth', attack: 0.25, glideTo: f * (0.72 + Math.random() * 0.5) }); note(f * 1.51, 0.05, d * 0.8, { type: 'triangle', attack: 0.3, glideTo: f }); burst(520 + Math.random() * 300, 0.10, d, { sweepTo: 330, q: 3, attack: 0.25, color: 'pink' }); break; }
+      case 'ring': for (const d of [0, 0.09, 0.18, 0.55, 0.64, 0.73]) { note(1046, 0.030, 0.07, { type: 'square', delay: d }); note(1318, 0.022, 0.07, { type: 'square', delay: d + 0.045 }); } break;
+      case 'shot': burst(1900, 1.5, 0.07, { type: 'lowpass', sweepTo: 420 }); note(150, 1.2, 0.13, { glideTo: 42 }); burst(700, 0.55, 0.5, { type: 'lowpass', sweepTo: 130, color: 'brown', delay: 0.02 }); burst(430, 0.16, 0.9, { type: 'lowpass', sweepTo: 120, color: 'brown', delay: 0.23 }); break;
+      case 'click': burst(3200, 0.12, 0.015, { q: 4 }); break;
+      case 'load': burst(1500, 0.16, 0.03, { q: 3 }); burst(900, 0.18, 0.05, { q: 3, delay: 0.55 }); burst(2300, 0.2, 0.025, { q: 4, delay: 1.2 }); burst(1300, 0.2, 0.035, { q: 4, delay: 1.31 }); break;
+      case 'shell': note(4100 + Math.random() * 900, 0.05, 0.09); note(6200, 0.025, 0.06, { delay: 0.07 }); break;
+      case 'clang': note(1240, 0.2, 0.35, { type: 'triangle' }); note(2090, 0.1, 0.25); burst(3000, 0.3, 0.03, { q: 1.5 }); break;
+      case 'crack': burst(2100, 0.5, 0.03, { q: 2 }); burst(1300, 0.4, 0.045, { q: 2.5, delay: 0.02 }); note(95, 0.8, 0.12, { glideTo: 45 }); break;
       case 'step': note(88, 0.16, 0.05, { glideTo: 52 }); burst(2100, 0.07, 0.05, { q: 0.7, color: 'pink' }); break;
     }
   }

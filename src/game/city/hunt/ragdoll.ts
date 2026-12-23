@@ -25,7 +25,11 @@ const APART: Array<[number, number, number]> = [
 const GRAVITY = 9.8;
 
 /** What the body may run into: the ground's height, walls, and whatever drives. */
-export interface Surroundings { ground: number; open(x: number, z: number): boolean; boxes: Footprint[] }
+/** Something solid that drives: a tram is a wall, a car has a bonnet to land on. */
+export type Solid = Footprint & { car?: boolean };
+export interface Surroundings { ground: number; open(x: number, z: number): boolean; boxes: Solid[] }
+/** How high a car stands, so far along from its middle. */
+const carTop = (along: number): number => (along > 1.1 || along < -1.95 ? 0.95 : along > 0.2 ? 0.95 + (1.1 - along) * 0.55 : 1.46);
 
 export class Ragdoll {
   readonly points = POINTS.map(() => new Vector3());
@@ -40,7 +44,7 @@ export class Ragdoll {
   private left = 0;
 
   /** @param v the blow: what each point gets of it is told by how high it is and a little chance. */
-  constructor(private readonly person: Person, v: { x: number; y: number; z: number }, low: boolean) {
+  constructor(private readonly person: Person, v: { x: number; y: number; z: number }, low: boolean, at?: { x: number; y: number; z: number }) {
     this.bones = POINTS.map(([name]) => person.bones.get(name)!);
     person.root.updateWorldMatrix(true, true);
     this.bones.forEach((b, i) => b.getWorldPosition(this.points[i]));
@@ -59,6 +63,17 @@ export class Ragdoll {
       const k = low ? 1.25 - 0.75 * h : 0.85 + 0.25 * h;
       const r = () => 1 + (Math.random() - 0.5) * 0.35;
       this.before[i].set(p.x - v.x * k * r() * STEP, p.y - v.y * r() * STEP, p.z - v.z * k * r() * STEP);
+    });
+    if (at) this.jolt(at, v, 1.4);
+  }
+
+  /** Struck again, standing or lying: what is near the place gets most of it. */
+  jolt(at: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, k = 1): void {
+    this.points.forEach((p, i) => {
+      const w = Math.exp(-((p.x - at.x) ** 2 + (p.y - at.y) ** 2 + (p.z - at.z) ** 2) / 0.12) * k * STEP;
+      this.before[i].x -= v.x * w;
+      this.before[i].y -= v.y * w;
+      this.before[i].z -= v.z * w;
     });
   }
 
@@ -108,6 +123,12 @@ export class Ragdoll {
           const ux = p.x - f.x, uz = p.z - f.z, along = ux * f.dx + uz * f.dz, across = -ux * f.dz + uz * f.dx;
           const outAlong = f.hl + thick - Math.abs(along), outAcross = f.hw + thick - Math.abs(across);
           if (outAlong <= 0 || outAcross <= 0) continue;
+          if (f.car) {
+            // Over the bonnet, if that is the shorter way out.
+            const up = near.ground + carTop(along) + thick - p.y;
+            if (up <= 0) continue;
+            if (up < outAlong && up < outAcross) { p.y += up; q.x += (p.x - q.x) * 0.06; q.z += (p.z - q.z) * 0.06; continue; }
+          }
           if (outAlong < outAcross) { const s = Math.sign(along) * outAlong; p.x += f.dx * s; p.z += f.dz * s; }
           else { const s = Math.sign(across) * outAcross; p.x += -f.dz * s; p.z += f.dx * s; }
         }
@@ -139,7 +160,9 @@ export class Ragdoll {
     put(pelvis, turnHips.clone().multiply(f.pelvis));
     ['spine_01', 'spine_02', 'spine_03'].forEach((n, i) => put(bones.get(n)!, turnHips.clone().slerp(turnChest, (i + 1) / 3).multiply(f.spine[i])));
     pelvis.updateWorldMatrix(false, true);
+    const { gone } = this.person;
     const aim = (bone: string, end: string, point: number) => {
+      if (gone.has(bone) || gone.has(end) && bone !== 'neck_01') return;
       const b = bones.get(bone)!;
       b.getWorldPosition(A);
       bones.get(end)!.getWorldPosition(B).sub(A).normalize();
@@ -151,6 +174,7 @@ export class Ragdoll {
     aim('thigh_r', 'calf_r', KR); aim('calf_r', 'foot_r', FR);
     aim('upperarm_l', 'lowerarm_l', EL); aim('lowerarm_l', 'hand_l', WL);
     aim('upperarm_r', 'lowerarm_r', ER); aim('lowerarm_r', 'hand_r', WR);
+    this.person.lose();
   }
 }
 

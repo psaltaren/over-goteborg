@@ -310,6 +310,8 @@
     "rung": "The tram rang and the parcel flew onto the tracks. Fetch a new one at Centralstationen."
   },
   "jakt": {
+    "pushed": ["Watch it!", "Careful!", "What are you doing?", "Hey!", "Mind out!"],
+    "loading": "Loading",
     "title": "The last delivery",
     "warning": "A made-up story on real streets. It has blood, people being run over, and someone hunting you.\nBest with headphones. Walk with WASD, run with Shift, sneak with C, punch with Q, guard with F and take vehicles with E.",
     "warningTouch": "A made-up story on real streets. It has blood, people being run over, and someone hunting you.\nBest with headphones.",

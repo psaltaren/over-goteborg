@@ -7,6 +7,7 @@ import type { Ground } from './nav';
 import type { Person } from './person';
 import { Ragdoll, type Surroundings } from './ragdoll';
 import type { Blow } from './body';
+import type { V3 } from './impact';
 import { Fighter, GRIT } from './fight';
 import type { HuntSounds } from './sounds';
 import { Walker } from './walker';
@@ -24,12 +25,14 @@ export class Actor {
   /** Seconds they stagger, and go nowhere. */
   reels = 0;
   y: number;
-  private readonly shade: Follower;
+  protected readonly shade: Follower;
   private drip = 0;
   private pooled = false;
   private steps = 0;
+  /** On the belly once they get up. */
+  protected get low(): boolean { return false; }
 
-  constructor(group: Group, readonly person: Person, private readonly ground: Ground, private readonly marks: Marks, private readonly sounds: HuntSounds, private readonly around: Around, x: number, z: number, shy = 0) {
+  constructor(group: Group, readonly person: Person, protected readonly ground: Ground, protected readonly marks: Marks, protected readonly sounds: HuntSounds, protected readonly around: Around, x: number, z: number, shy = 0) {
     this.walker = new Walker(ground, x, z, shy);
     this.y = around.height(x, z);
     this.shade = marks.follow('shade');
@@ -45,7 +48,7 @@ export class Actor {
     this.person.root.position.set(this.walker.x, this.y, this.walker.z);
   }
 
-  strike(b: Blow, lies = 6): void {
+  strike(b: Blow, lies = 6, at?: { x: number; y: number; z: number }): void {
     const { marks, person, walker } = this;
     if (this.doll) return;
     this.lies = lies;
@@ -53,7 +56,7 @@ export class Actor {
     this.fighter.calm();
     if (b.damage > 0) this.wounded = true;
     person.root.updateWorldMatrix(true, true);
-    this.doll = new Ragdoll(person, b, b.low);
+    this.doll = new Ragdoll(person, b, b.low, at);
     const fast = Math.hypot(b.x, b.z) || 1, way = { x: b.x / fast, z: b.z / fast }, much = Math.min(1, b.damage / 90);
     this.sounds.play('hit', { x: walker.x, y: this.y + 1, z: walker.z });
     // Only knocked over: nothing bleeds.
@@ -71,11 +74,19 @@ export class Actor {
     walker.speed = 0;
     const x = walker.x + way.x * 0.16, z = walker.z + way.z * 0.16;
     if (this.ground.open(x, z)) { walker.x = x; walker.z = z; }
+    // The clip for the step back, and the body itself for where it took.
     person.play('hit', false, hard ? 1 : 1.5);
+    this.push(way, hard ? 22 : 14);
     if (!hard) return;
     this.wounded = true;
     marks.spray(walker.x, this.y + 1.5, walker.z, way, 18, 2);
     if (marks.bloody) person.blood.value = Math.min(0.6, person.blood.value + 0.09);
+  }
+
+  /** Pushed about the chest along `way`: the body gives, and that is all. */
+  push(way: { x: number; z: number }, newtonSeconds: number): void {
+    const at: V3 = [this.walker.x, this.y + 1.3, this.walker.z];
+    this.person.flex.knock('chest', { x: at[0], y: at[1], z: at[2] }, { x: way.x, y: 0, z: way.z }, newtonSeconds);
   }
 
   /** After the walker has moved (or while it lies there). `far` ones are not posed. */
@@ -94,11 +105,14 @@ export class Actor {
       }
       this.shade.set(h.x, ground, h.z, 0.7, 0.7, 0, visible ? 0.5 : 0);
       if (this.lies <= 0 && (d.speed < 1 || d.age > 12)) {
+        this.last = d;
         this.doll = null;
         person.rise(1.4, () => {
           walker.place(h.x, h.z);
           this.y = this.around.height(walker.x, walker.z);
           person.root.position.set(walker.x, this.y, walker.z);
+          if (this.low) walker.yaw = this.lying();
+          person.lay(this.low ? 1 : 0);
           person.root.rotation.y = walker.yaw;
         });
         this.getting = 1.2;
@@ -125,7 +139,13 @@ export class Actor {
       marks.lay('splash', walker.x + (Math.random() - 0.5) * 0.4, this.y + 0.3, walker.z + (Math.random() - 0.5) * 0.4, 0.05 + Math.random() * 0.09);
     }
   }
-  private getting = 0;
+  /** Which way the head lies from the hips. */
+  private lying(): number {
+    const d = this.last;
+    return d ? Math.atan2(d.points[4].x - d.middleOfHips.x, d.points[4].z - d.middleOfHips.z) : this.walker.yaw;
+  }
+  private last: Ragdoll | null = null;
+  protected getting = 0;
   /** Down, or not yet on their feet. */
   get helpless(): boolean { return this.doll !== null || this.getting > 0; }
 

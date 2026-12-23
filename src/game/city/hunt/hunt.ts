@@ -26,6 +26,7 @@ import { blowOf, Crowd } from './crowd';
 import { Board, BOARD } from './board';
 import type { Dead } from './dead';
 import { Horde } from './horde';
+import { NOTICES } from './fiction';
 import { LOUD } from './gun';
 import { CAR_AT, Night, STATION, type NightBeat } from './night';
 import type { V3 } from './impact';
@@ -144,6 +145,12 @@ export class Hunt implements Stand {
   private record = 0;
   /** The people are gone from the streets and the station. */
   get alone(): boolean { return this.night !== null; }
+  /** What the stops' displays say between the trams. */
+  get notice(): string | null {
+    if (!this.night) return this.story.chapter === 'hunted' ? NOTICES.missing : null;
+    const { act } = this.night;
+    return act === 'station' || act === 'wave' || act === 'strike' ? NOTICES.waiting : act === 'call' || act === 'first' || act === 'brunn' ? NOTICES.called : null;
+  }
   /** Nobody leaves the hall while it goes on. */
   get sealed(): boolean { return !!this.night && ['wave', 'strike', 'quiet', 'answer'].includes(this.night.act); }
   /** What one walks on here. */

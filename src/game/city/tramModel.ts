@@ -22,8 +22,10 @@ const shaded = (hex: number): Paint => {
     return [c[0] * k, c[1] * k, c[2] * k];
   };
 };
-const BLUE = shaded(0x3ba8e0);
-const CREAM = shaded(0xf2ecdb);
+/** A company's paint: below the windows, above them, and one colour for every line's number where they do not each have their own. */
+export interface Livery { body: number; top: number; line?: string }
+let BODY = shaded(0x3ba8e0);
+let TOP = shaded(0xf2ecdb);
 const BLACK = shaded(0x16191c);
 const UNDER = shaded(0x24282c);
 const GREY = shaded(0x7a8187);
@@ -239,14 +241,14 @@ function side(b: MeshBuilder, glass: MeshBuilder, x0: number, x1: number, s: 1 |
   for (let i = 0; i + 1 < cuts.length; i++) {
     const [xa, xb] = [cuts[i], cuts[i + 1]];
     const door = doors.some((d) => Math.abs((xa + xb) / 2 - d) < half);
-    wall(xa, xb, HEAD, EAVE, CREAM);
+    wall(xa, xb, HEAD, EAVE, TOP);
     if (door) {
       // The doorway itself is left open: the leaves close it, and an open door shows the inside.
-      wall(xa, xb, FOOT, TRAM_FLOOR, BLUE);
+      wall(xa, xb, FOOT, TRAM_FLOOR, BODY);
       if (top < HEAD) wall(xa, xb, top, HEAD, BLACK);
       continue;
     }
-    wall(xa, xb, FOOT, SILL, BLUE);
+    wall(xa, xb, FOOT, SILL, BODY);
     wall(xa, xb, SILL, HEAD, BLACK);
     // The panes, a hair outside the wall.
     const n = Math.max(1, Math.round((xb - xa) / PANE));
@@ -260,8 +262,8 @@ function side(b: MeshBuilder, glass: MeshBuilder, x0: number, x1: number, s: 1 |
 
 /** The roof over a section from `x0` to `x1`: the rounded edges and the top, cream, and the boxes on it. */
 function roof(b: MeshBuilder, x0: number, x1: number): void {
-  for (const s of [1, -1] as const) face(b, v(x0, EAVE, s * HW), v(x1, EAVE, s * HW), v(x1, ROOF, s * (HW - CHAMFER)), v(x0, ROOF, s * (HW - CHAMFER)), CREAM, v(0, 1, s));
-  face(b, v(x0, ROOF, -(HW - CHAMFER)), v(x1, ROOF, -(HW - CHAMFER)), v(x1, ROOF, HW - CHAMFER), v(x0, ROOF, HW - CHAMFER), CREAM, v(0, 1, 0));
+  for (const s of [1, -1] as const) face(b, v(x0, EAVE, s * HW), v(x1, EAVE, s * HW), v(x1, ROOF, s * (HW - CHAMFER)), v(x0, ROOF, s * (HW - CHAMFER)), TOP, v(0, 1, s));
+  face(b, v(x0, ROOF, -(HW - CHAMFER)), v(x1, ROOF, -(HW - CHAMFER)), v(x1, ROOF, HW - CHAMFER), v(x0, ROOF, HW - CHAMFER), TOP, v(0, 1, 0));
   // The equipment under its covers (converters, cooling), grey.
   const mid = (x0 + x1) / 2;
   box(b, v(mid - 1.7, ROOF, -0.85), v(mid + 1.7, TRAM_ROOF, 0.85), GREY);
@@ -295,7 +297,7 @@ function cab(b: MeshBuilder, glass: MeshBuilder): void {
     { y: ROOF, x: END_HALF - 0.7, c: 0.38, w: HW - CHAMFER },
   ];
   const bands: Array<{ paint: Paint; to: MeshBuilder }> = [
-    { paint: BLUE, to: b }, { paint: BLACK, to: b }, { paint: GLASS, to: glass }, { paint: CREAM, to: b }, { paint: CREAM, to: b },
+    { paint: BODY, to: b }, { paint: BLACK, to: b }, { paint: GLASS, to: glass }, { paint: TOP, to: b }, { paint: TOP, to: b },
   ];
   const outline = (r: (typeof rings)[number]) => [
     v(back, r.y, -r.w), v(r.x - r.c, r.y, -r.w), v(r.x, r.y, -r.w + r.c), v(r.x, r.y, r.w - r.c), v(r.x - r.c, r.y, r.w), v(back, r.y, r.w),
@@ -311,8 +313,8 @@ function cab(b: MeshBuilder, glass: MeshBuilder): void {
   const top = outline(rings[rings.length - 1]);
   for (let k = 1; k + 1 < top.length; k++) {
     const n = new Vector3().subVectors(top[k], top[0]).cross(new Vector3().subVectors(top[k + 1], top[0]));
-    if (n.y >= 0) b.tri(top[0], top[k], top[k + 1], CREAM);
-    else b.tri(top[0], top[k + 1], top[k], CREAM);
+    if (n.y >= 0) b.tri(top[0], top[k], top[k + 1], TOP);
+    else b.tri(top[0], top[k + 1], top[k], TOP);
   }
   // Underneath, the skirt's foot.
   const foot = outline(rings[0]);
@@ -336,9 +338,10 @@ function bar(out: MeshBuilder, a: Vector3, b: Vector3, t: number, paint: Paint):
 
 let model: TramModel | null = null;
 
-/** The M34's geometries, built the first time they are asked for and shared by every tram. */
-export function tramModel(): TramModel {
+/** The M34's geometries, built the first time they are asked for and shared by every tram, in the first one's paint. */
+export function tramModel(livery?: Livery): TramModel {
   if (model) return model;
+  if (livery) { BODY = shaded(livery.body); TOP = shaded(livery.top); }
   // An end section: its side from the joint to the cab, the cab, the roof, the underside, its joint end.
   const end = new MeshBuilder(), endGlass = new MeshBuilder();
   const endDoors = doorsOf('end');
@@ -360,7 +363,7 @@ export function tramModel(): TramModel {
   const lw = TRAM_DOORS.width / 2, lh = TRAM_DOORS.height;
   box(leaf, v(-lw / 2, -lh / 2, -LEAF_T / 2), v(lw / 2, lh / 2, LEAF_T / 2), BLACK);
   face(leaf, v(-lw / 2 + 0.07, -lh / 2 + 0.5, LEAF_T / 2 + 0.003), v(lw / 2 - 0.07, -lh / 2 + 0.5, LEAF_T / 2 + 0.003), v(lw / 2 - 0.07, lh / 2 - 0.08, LEAF_T / 2 + 0.003), v(-lw / 2 + 0.07, lh / 2 - 0.08, LEAF_T / 2 + 0.003), DOOR_GLASS, v(0, 0, 1));
-  face(leaf, v(-lw / 2 + 0.07, -lh / 2 + 0.08, LEAF_T / 2 + 0.003), v(lw / 2 - 0.07, -lh / 2 + 0.08, LEAF_T / 2 + 0.003), v(lw / 2 - 0.07, -lh / 2 + 0.42, LEAF_T / 2 + 0.003), v(-lw / 2 + 0.07, -lh / 2 + 0.42, LEAF_T / 2 + 0.003), BLUE, v(0, 0, 1));
+  face(leaf, v(-lw / 2 + 0.07, -lh / 2 + 0.08, LEAF_T / 2 + 0.003), v(lw / 2 - 0.07, -lh / 2 + 0.08, LEAF_T / 2 + 0.003), v(lw / 2 - 0.07, -lh / 2 + 0.42, LEAF_T / 2 + 0.003), v(-lw / 2 + 0.07, -lh / 2 + 0.42, LEAF_T / 2 + 0.003), BODY, v(0, 0, 1));
   // The bellows: dark, a little narrower and lower than the car, long enough to close the gap.
   const bellows = new MeshBuilder();
   box(bellows, v(-TRAM_JOINT / 2 - 0.05, FOOT + 0.05, -(HW - 0.1)), v(TRAM_JOINT / 2 + 0.05, ROOF - 0.08, HW - 0.1), BELLOWS);

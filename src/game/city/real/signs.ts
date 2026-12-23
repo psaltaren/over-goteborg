@@ -28,7 +28,8 @@ export class RealSigns {
   private readonly letters: { from: number; uv: BufferAttribute; down: number };
   private lit = false;
 
-  constructor(file: SignFile, phone: boolean) {
+  /** @param naming what to paint for a name on the map, where that is not the name itself (`hunt/fiction.ts`). */
+  constructor(file: SignFile, phone: boolean, naming: (name: string) => string = (name) => name) {
     const k = phone ? 0.5 : 1;
     const high = Math.ceil((file.signs.length / 5 + LETTERING.length + LETTERING.length + 4) / 8) * 8 * 64;
     const [c, g] = canvas(WIDE * k, high * k);
@@ -48,7 +49,8 @@ export class RealSigns {
       const [u0, u1, v0, v1] = [(px + 1) / WIDE, (px + w - 1) / WIDE, 1 - (py + 63) / high, 1 - (py + 1) / high];
       b.quad(v(-wide / 2, y0), v(wide / 2, y0), v(wide / 2, y0 + tall), v(-wide / 2, y0 + tall), paint, { uvs: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] });
     };
-    for (const [name, sx, sz, nx, nz, room] of file.signs) {
+    for (const [real, sx, sz, nx, nz, room] of file.signs) {
+      const name = naming(real);
       g.font = `600 36px ${FONT}`;
       const w = Math.min(560, Math.ceil(g.measureText(name).width + 44));
       const [px, py] = cell(w);
@@ -64,15 +66,15 @@ export class RealSigns {
     const from = b.vertexCount;
     const rows = LETTERING.length * 64;
     LETTERING.forEach((l, i) => {
-      const [ax, az, bx, bz, nx, nz, eaves] = file.letters[i];
+      const [ax, az, bx, bz, nx, nz, eaves] = file.letters[i], letters = naming(l.text);
       g.font = `700 52px ${FONT}`;
-      const w = Math.ceil(g.measureText(l.text).width + 16);
+      const w = Math.ceil(g.measureText(letters).width + 16);
       // By day as they are, and once more further down as they glow.
       const [px, py] = [0, y + i * 64];
       g.fillStyle = l.colour;
-      g.fillText(l.text, px + w / 2, py + 35);
+      g.fillText(letters, px + w / 2, py + 35);
       g.fillStyle = l.glow;
-      g.fillText(l.text, px + w / 2, py + rows + 35);
+      g.fillText(letters, px + w / 2, py + rows + 35);
       const wide = Math.min((l.h * 1.25 * w) / 64, Math.hypot(bx - ax, bz - az) - 0.6), tall = (wide * 64) / w;
       const out = l.at === 'roof' ? 0.35 : 0.5;
       quad(px, py, w, new Vector2(ax + (bx - ax) * (l.along ?? 0.5) + nx * out, az + (bz - az) * (l.along ?? 0.5) + nz * out), new Vector2(nz, -nx), STREET_Y + (l.y ?? eaves + 0.15), wide, tall, [1, 1, 1]);

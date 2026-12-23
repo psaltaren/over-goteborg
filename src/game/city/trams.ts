@@ -39,7 +39,7 @@ import type { Run } from './schedule';
 import type { Link } from './trackData';
 import { TrackIndex } from './trackIndex';
 import type { TramState, TripTable } from './tripTable';
-import { doorsOf, sectionBoxes, sectionHalf, SKIRT, tramModel, type SectionBox } from './tramModel';
+import { doorsOf, sectionBoxes, sectionHalf, SKIRT, tramModel, type Livery, type SectionBox } from './tramModel';
 
 /** The most trams drawn at once (the area holds 30 at the weekday rush). */
 const CAPACITY = 48;
@@ -97,7 +97,8 @@ class SignAtlas {
   private readonly used: number[] = new Array(SIGN_ROWS).fill(-1);
   private frame = 0;
 
-  constructor() {
+  /** @param colour for every line's number, where each does not have its own. */
+  constructor(private readonly colour?: string) {
     this.data = new Uint8Array(SIGN_W * SIGN_H * SIGN_ROWS * 4);
     for (let i = 3; i < this.data.length; i += 4) this.data[i] = 255;
     this.texture = new DataTexture(this.data, SIGN_W, SIGN_H * SIGN_ROWS);
@@ -145,7 +146,7 @@ class SignAtlas {
     let x = 14;
     if (line) {
       // The line's number on its colour, dark or light figures as the colour wants.
-      const colour = LINE_COLOURS[line] ?? '#3a3f45';
+      const colour = this.colour ?? LINE_COLOURS[line] ?? '#3a3f45';
       const c = new Color(colour);
       ctx.fillStyle = colour;
       ctx.fillRect(x, 12, 96, SIGN_H - 24);
@@ -268,7 +269,7 @@ export class Trams {
   private readonly paths: TramPath[];
   private readonly lengths: number[];
   private readonly tracks: TrackIndex;
-  private readonly atlas = new SignAtlas();
+  private readonly atlas: SignAtlas;
   private readonly body = fading(new MeshBasicMaterial({ vertexColors: true }), 'body');
   private readonly glass = glassMaterial();
   private readonly lampMaterial = fading(new MeshBasicMaterial(), 'lamp');
@@ -306,12 +307,13 @@ export class Trams {
   private readonly up = new Vector3(0, 1, 0);
   private readonly one = new Vector3(1, 1, 1);
 
-  constructor(private readonly physics: Physics, private readonly table: TripTable, runs: Run[], links: Link[]) {
+  constructor(private readonly physics: Physics, private readonly table: TripTable, runs: Run[], links: Link[], livery?: Livery) {
     this.group.name = 'trams';
+    this.atlas = new SignAtlas(livery?.line);
     this.paths = runs.map((r) => new TramPath(r, links));
     this.lengths = runs.map((r) => r.length);
     this.tracks = new TrackIndex(links);
-    const model = tramModel();
+    const model = tramModel(livery);
     this.ends = part(model.end, this.body, CAPACITY * 2);
     this.endGlass = part(model.endGlass, this.glass, CAPACITY * 2);
     this.middles = part(model.middle, this.body, CAPACITY * 2);

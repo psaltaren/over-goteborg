@@ -256,7 +256,9 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   };
   hud.motionButtons.forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); toggleMotion(); }));
   const tramData = await tramsUp;
-  const trams = tramData ? new Trams(physics, tramData.table, tramData.runs, tramData.links) : null;
+  // The hunt's city has made-up shops and a made-up tram company; the walk keeps the real ones.
+  const fiction = jakt ? await import('./hunt/fiction') : null;
+  const trams = tramData ? new Trams(physics, tramData.table, tramData.runs, tramData.links, fiction?.LIVERY) : null;
   if (trams) scene.add(trams.group);
   if (trams) evening?.addTrams(trams);
   // The stops: platforms, shelters, names, and the next trams on their displays.
@@ -267,7 +269,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   let liveChosen: string | null = null;
   try { liveChosen = localStorage.getItem('under-stockholm:live-trams'); } catch { /* No choice saved. */ }
   const liveWanted = debug ? params.has('live') || liveChosen === 'on' : liveChosen !== 'off';
-  const live = tramData && relayUrl() ? new LiveTrams(tramData, liveWanted) : null;
+  // Never in the hunt: its trams run on the timetable the game carries, and what the stops say is the story's.
+  const live = tramData && !jakt && relayUrl() ? new LiveTrams(tramData, liveWanted) : null;
   let liveWas: LiveStatus = live?.status ?? 'off';
   let liveFailTold = false;
   if (live) {
@@ -284,12 +287,12 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   }
   hud.relabel();
   /** The traffic notice for a platform (its stop point and lines), in force now, if Västtrafik has one. */
-  const noticeFor = (stop: string, lines: string[]) => (live?.enabled ? situationsFor(live.situations, time, { stop, area: areaOf(stop), lines })[0]?.title ?? null : null);
+  const noticeFor = (stop: string, lines: string[]): string | null => (hunt ? hunt.notice : live?.enabled ? situationsFor(live.situations, time, { stop, area: areaOf(stop), lines })[0]?.title ?? null : null);
   // Kopparmärra, and the city's sounds: rain, gulls, Domkyrkan's bell.
   const landmarks = new Landmarks(physics);
   scene.add(landmarks.group);
   // The names on the houses from Centralstationen on, as they are.
-  const signs = new RealSigns(signFile as unknown as SignFile, touchMode);
+  const signs = new RealSigns(signFile as unknown as SignFile, touchMode, fiction?.naming);
   scene.add(signs.mesh);
   const underFile = await undergroundUp;
   const underground = underFile ? new Underground(underFile, physics, world, () => time) : null;

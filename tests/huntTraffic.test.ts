@@ -126,7 +126,8 @@ describe('the cars nose to nose', () => {
       // What the game itself counts as standing fast.
       expect(longest).toBeLessThan(25);
     }
-  });
+    // Hours of traffic in one go: more than bun's five seconds when the computer has other things to do.
+  }, 30_000);
 });
 
 describe('the car one drives', () => {

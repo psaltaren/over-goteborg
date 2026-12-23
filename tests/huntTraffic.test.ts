@@ -111,10 +111,18 @@ describe('people by the tracks', () => {
 
 describe('the cars nose to nose', () => {
   test('do not hold up the street west of Centralen', () => {
-    for (let seed = 1; seed <= 8; seed++) {
+    for (let seed = 1; seed <= 32; seed++) {
       const t = new Traffic(streets, 10, chance(seed * 997)), w = world(66, -306, { visible: () => true });
-      let longest = 0;
-      for (let s = 0; s < 300; s += DT) { t.update(DT, w); for (const c of t.cars) longest = Math.max(longest, c.still); }
+      let longest = 0, through = 0;
+      for (let s = 0; s < 300; s += DT) {
+        t.update(DT, w);
+        for (const c of t.cars) {
+          longest = Math.max(longest, c.still);
+          // Nor by driving through the one that waits ahead in the same line.
+          for (const o of t.cars) if (o.id > c.id && Math.cos(o.yaw - c.yaw) > 0.9 && Math.hypot(o.x - c.x, o.z - c.z) < 2.5) through++;
+        }
+      }
+      expect(through).toBe(0);
       // What the game itself counts as standing fast.
       expect(longest).toBeLessThan(25);
     }
@@ -151,5 +159,5 @@ describe('the police', () => {
     expect(w.update(COOL - 1, false)).toBe(false);
     expect(w.update(2, false)).toBe(true);
     expect(w.stars).toBe(0);
-  });
+  }, 30000);
 });

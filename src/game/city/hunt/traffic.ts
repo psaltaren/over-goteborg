@@ -169,6 +169,8 @@ export class Car {
   lane = 0;
   meets: Array<{ node: number; s: number }> = [];
   notice = 0;
+  /** Seconds left of pushing past another. */
+  past = 0;
 
   constructor(readonly id: number, readonly look: number) {}
 
@@ -225,6 +227,11 @@ export class Traffic {
     }
     while (car.path.length > 3 && car.at[1] < car.s - 6) { car.path.shift(); car.at.shift(); }
     while (car.meets.length && car.meets[0].s < car.s - 6.5) this.release(car, car.meets.shift()!.node);
+  }
+
+  /** Whether someone else at the same junction has waited longer: it is their turn, then. */
+  private before(car: Car, node: number): boolean {
+    return this.cars.some((o) => o !== car && !o.parked && o.still > car.still + 1.5 && o.meets.some((m) => m.node === node && m.s - o.s > 3 && m.s - o.s < 9));
   }
 
   private release(car: Car, node: number): void { if (this.claims.get(node) === car) this.claims.delete(node); }
@@ -290,15 +297,17 @@ export class Traffic {
     // Pushing past, slowly, when two have waited for each other long enough.
     // Nose to nose neither has anything to wait for.
     const facing = car.still > 2.5 && this.cars.some((o) => o !== car && o.still > 1 && Math.cos(o.yaw - car.yaw) < -0.4 && Math.hypot(o.x - car.x, o.z - car.z) < 9);
-    const push = car.still > 9 || facing;
+    // Once begun it goes on for as long as it takes to be past: rolling again is not yet being through.
+    car.past = car.still > 9 || facing ? 4 : Math.max(0, car.past - dt);
+    const push = car.past > 0;
     for (let d = CAR.hl + 0.3; d < CAR.hl + reach; d += 0.8) {
       car.point(car.s + d, p);
       const gap = d - CAR.hl - 0.9;
       if (gap >= free) break;
       if (!push || d < CAR.hl + 0.6) for (const o of this.cars) {
         if (o !== car && Math.abs(o.x - p[0]) < 5 && Math.abs(o.z - p[1]) < 5 && inFootprint(o.foot, p[0], p[1], push ? 0.35 : 0.8)) {
-          // Two in each other's way: the older one goes first.
-          if (push && o.still > 1 && o.id > car.id) continue;
+          // Two in each other's way: the older one goes first. Never past one that waits ahead in the same line.
+          if (push && o.still > 1 && o.id > car.id && Math.cos(o.yaw - car.yaw) < 0.6) continue;
           free = Math.min(free, gap - 0.8);
         }
       }
@@ -348,7 +357,8 @@ export class Traffic {
       const to = m.s - car.s;
       if (to > reach + 6) break;
       const owner = this.claims.get(m.node);
-      if (!owner || owner === car || owner.parked || (car.still > 6 && owner.still > 3)) this.claims.set(m.node, car);
+      const open = !owner || owner.parked;
+      if (owner === car || (open && !this.before(car, m.node)) || (owner && car.still > 6 && owner.still > 3)) this.claims.set(m.node, car);
       else if (to > 3) { free = Math.min(free, to - CAR.hl - 3.2); break; }
     }
     top = Math.min(top, Math.sqrt(Math.max(0, free - 0.15) * 2 * BRAKE * 0.62), push ? 2 : TOP);

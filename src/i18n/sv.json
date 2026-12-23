@@ -75,17 +75,17 @@
     ],
     "from": "Växeln",
     "message": "Kväll, Elias. Ett bud till, sedan är du klar.",
-    "lead": "Du är Elias och kör kvällens sista bud genom ett regnigt Göteborg. Någon i gul regnjacka går efter dig.",
+    "lead": "Du är Elias, cykelbud i Göteborg. Kvällens sista paket ska till Domkyrkan. Buden före dig kom aldrig hem, och nu är de efter dig.",
     "start": "Ta budet",
-    "warning": "Innehåller blod, påkörningar och någon som jagar dig. Blodet går att stänga av innan du börjar. Bäst med hörlurar.",
-    "alt": "Elias springer genom regnet i kvällsmörkret. En person i gul regnjacka springer efter.",
+    "warning": "Från 15 år. Innehåller blod, våld och påkörningar. Blodet går att stänga av innan du börjar. Bäst med hörlurar.",
+    "alt": "Elias går genom regnet framför Domkyrkan med en kofot i handen. Bakom honom kommer de försvunna buden, bleka och med lysande telefoner på bröstet.",
     "todo": "Det här ska du göra",
     "steps": [
-      "Hämta paketet vid Centralstationens entré, några steg från där du börjar.",
-      "Bär det genom stan till Domkyrkans stora port. Uppe till vänster står vart du ska och hur långt det är kvar.",
-      "Göm dig när telefonen säger till. Bryt siktlinjen, håll dig i mörkret och vänta tills regnjackan har tappat bort dig.",
-      "Läs etiketten vid porten och bestäm vad du gör med paketet. Det finns tre slut."
+      "Hämta paketet vid Centralstationen.",
+      "Ta dig till Domkyrkan utan att bli tagen.",
+      "Läs etiketten och bestäm vad du gör."
     ],
+    "more": "Visa kontroller och tips",
     "tips": "Så klarar du dig",
     "advice": [
       "Lamporna avslöjar dig och mörkret döljer dig. Längst ner i bilden står det om du är dold eller syns.",

@@ -21,52 +21,55 @@
 
 @keyframes hunt-rain { to { transform: translateY(120px); } }
 
-/* The stop's sign, its tube nearly gone. */
-.is-hunt .menu-roundel {
-  background: radial-gradient(circle at 38% 32%, #fff6da, #e9dcb4 60%, #c9b988);
-  box-shadow: 0 0 44px rgba(255, 212, 94, 0.3), 0 0 150px rgba(165, 29, 29, 0.55), inset 0 0 22px rgba(90, 40, 0, 0.3);
-  animation: sign-warmup 1.6s ease-out both, hunt-flicker 7s linear 1.6s infinite;
+/* The picture across the whole page, darkest where the words are. */
+.is-hunt .menu { grid-template-columns: minmax(0, 1fr); padding-top: 0; padding-inline: 0; }
+.is-hunt .menu-inner { width: 100%; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); box-sizing: border-box; }
+.hunt-hero { position: relative; width: 100%; min-height: min(88vh, 860px); display: flex; align-items: center; overflow: hidden; }
+
+.is-hunt .menu-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: 60% 30%;
+  filter: brightness(1.45) contrast(1.06);
 }
 
-.is-hunt .menu-roundel span { color: #3a4654; text-shadow: none; }
-
-@keyframes hunt-flicker {
-  0%, 38%, 41%, 80%, 86%, 100% { opacity: 1; }
-  39.5% { opacity: 0.72; }
-  82% { opacity: 0.45; }
-  83% { opacity: 0.9; }
-  84.5% { opacity: 0.55; }
+.hunt-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(3, 4, 7, 0.92), rgba(3, 4, 7, 0.6) 34%, transparent 58%), linear-gradient(0deg, var(--bg), transparent 24%);
 }
 
-.is-hunt .menu-sign {
-  background: linear-gradient(180deg, #1d5479, #174766 55%, #123a54);
-  border-bottom-color: #a51d1d;
-  box-shadow: 0 0 60px rgba(165, 29, 29, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+.hunt-words { position: relative; z-index: 1; width: min(500px, 100%); margin-left: max(24px, 7vw); text-align: left; }
+.is-hunt .menu-lang { z-index: 2; background: rgba(3, 4, 7, 0.8); }
+
+.hunt-words h1 {
+  margin: 6px 0 0;
+  font-size: clamp(2.7rem, 6vw, 5rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: #fff;
 }
 
-.hunt-place { margin: 14px 0 0; font-size: 0.95rem; color: var(--muted); }
+.hunt-place { margin: 0; font-size: 1rem; color: #ffd45e; }
 
-/* The message, as the phone shows it in the game (`.hunt-phone`). */
-.hunt-text {
-  width: min(360px, 100%);
-  margin: 26px auto 0;
-  padding: 12px 14px 13px;
-  border: 1px solid #ffffff1c;
-  border-radius: 16px;
-  background: #14161f;
-  box-shadow: 0 10px 34px #0008;
-  text-align: left;
-  line-height: 1.45;
-}
-
-.hunt-text b { display: block; margin-bottom: 3px; font-size: 0.85rem; color: #8fd3ff; }
-
-.is-hunt .menu-lead { margin-top: 22px; }
+.is-hunt .menu-lead { margin: 20px 0 0; max-width: none; font-size: 1.15rem; line-height: 1.55; text-align: left; color: #e8ebf2; }
+.is-hunt .menu-actions { margin: 26px 0 0; justify-content: flex-start; align-items: flex-start; }
 
 .is-hunt .menu-start { background: #a51d1d; box-shadow: 0 0 24px rgba(165, 29, 29, 0.55); }
 .is-hunt .menu-start:hover { box-shadow: 0 0 34px rgba(200, 40, 40, 0.7); }
 
-.hunt-warning { margin: 18px auto 0; max-width: 32em; font-size: 0.95rem; line-height: 1.5; color: var(--muted); text-wrap: balance; }
+.hunt-warning { margin: 20px 0 0; font-size: 1rem; line-height: 1.5; color: #b4bccb; }
 .is-hunt .menu-status { min-height: 0; }
 
 .hunt-steps,
@@ -94,9 +97,20 @@
 
 .hunt-tips li { padding-left: 14px; border-left: 3px solid #ffd45e; }
 
-@media (max-width: 600px) { .hunt-text { margin-top: 20px; } }
+/* Everything one does not need before the first try. */
+.hunt-more { max-width: 520px; margin: 36px auto 0; text-align: left; }
+.hunt-more summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 1px solid #ffffff2a; border-radius: 10px; cursor: pointer; list-style: none; }
+.hunt-more summary::-webkit-details-marker { display: none; }
+.hunt-more summary::before { content: '+'; font: 700 1.2rem ui-monospace, Menlo, monospace; color: #ffd45e; }
+.hunt-more[open] summary::before { content: '−'; }
+.hunt-more summary:hover { border-color: #ffd45e; }
 
-@media (prefers-reduced-motion: reduce) {
-  .is-hunt .menu::before,
-  .is-hunt .menu-roundel { animation: none; }
+/* On a phone the picture is on top and the words below it. */
+@media (max-width: 760px) {
+  .hunt-hero { display: block; min-height: 0; }
+  .is-hunt .menu-shot { position: static; height: 50vh; object-position: 72% 30%; }
+  .hunt-hero::after { bottom: auto; height: 50vh; background: linear-gradient(0deg, var(--bg), transparent 45%); }
+  .hunt-words { width: auto; margin: -56px 20px 0; }
 }
+
+@media (prefers-reduced-motion: reduce) { .is-hunt .menu::before { animation: none; } }

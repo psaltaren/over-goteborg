@@ -77,7 +77,7 @@
     "message": "Evening, Elias. One more delivery and you're done.",
     "lead": "You are Elias, a bike courier in Gothenburg. The last parcel tonight goes to Domkyrkan, the cathedral. The couriers before you never came home, and now they are after you.",
     "start": "Take the job",
-    "warning": "Ages 15 and up. Contains blood, firearms, severed limbs and people being run over. Blood and severed limbs can be turned off before you begin. Best with headphones.",
+    "warning": "Ages 15 and up. Contains blood, firearms, severed limbs and people being run over. Blood and severed limbs can be turned off before you begin. Best with headphones. The voices are made with AI.",
     "alt": "Elias walks through the rain in front of the cathedral with a crowbar in his hand. Behind him come the missing couriers, pale, with phones glowing on their chests.",
     "todo": "What to do",
     "steps": [
@@ -92,7 +92,7 @@
       "Sneaking, you are seen from half as far. Running is heard a long way off, and your breath runs out.",
       "Bleeding leaves a trail. Injuries heal slowly on their own.",
       "Mind the tracks and the street. Trams and cars can run you over.",
-      "Punch someone and they may punch back. When an arm goes up there is time to guard or step back.", "If someone gets hold of you, press punch again and again to tear loose.", "Run into people and they fall. Punch someone or take a car in traffic and the police look for you. Stay out of sight until they give up.",
+      "Punch someone and they may punch back. When an arm goes up there is time to guard or step back.", "If someone gets hold of you, press punch again and again to tear loose. The police are stronger, and two are almost too many. Guard just as the baton falls and strike right after.", "If someone sees you punch people or take a car, they ring the police. Get to them before the call is done and nobody knows. More crimes, more stars.",
       "The dead couriers: one heavy blow from above or a shot to the head drops them at once. Without legs they crawl, without arms they cannot hold you.",
       "Shots are heard a long way off and draw more of them. Strike when you can and save the bullets.",
       "Move when you strike. Backwards you thrust them away, sideways you fell them, and at a run you leap in. Guard just as they grab, and your next blow lands hard.",

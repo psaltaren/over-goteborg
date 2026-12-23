@@ -238,6 +238,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   root.querySelector('.hud')?.classList.add('is-city');
   // The help with the city's keys, and on a phone without seats to sit on.
   root.querySelector('.pause-touch-help')?.setAttribute('data-t', 'touch.helpCity');
+  root.querySelector('#pause-title')!.textContent = 'Över Göteborg';
   hud.city = true;
   hud.relabel();
   // The metro's feedback address and its maker's tip jar are Joel's: none here until the city has its own.

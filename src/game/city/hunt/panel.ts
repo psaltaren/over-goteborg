@@ -24,7 +24,7 @@ export class Panel {
   constructor(parent: HTMLElement) {
     try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
     this.root.className = 'hunt';
-    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div><div class="hunt-task" hidden></div><div class="hunt-lures" hidden></div><div class="hunt-grade" role="status" hidden><b></b><span></span></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div><div class="hunt-task" hidden></div><div class="hunt-lures" hidden></div><div class="hunt-grade" role="status" hidden><b></b><span></span></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><i class="hunt-wave" aria-hidden="true"><u></u><u></u><u></u></i><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-held" hidden><span></span><i><b></b></i></div><div class="hunt-call" hidden><span></span><i><b></b></i></div><button type="button" class="hunt-mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4.5v-15L7 9z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg><kbd>M</kbd></button><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
     parent.append(this.root);
     const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
     [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card, this.life, this.dead] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card', 'life', 'dead'].map(at);
@@ -46,6 +46,51 @@ export class Panel {
     this.life.classList.toggle('is-low', health < 30);
     this.life.classList.toggle('is-mid', health >= 30 && health < 60);
     this.root.classList.toggle('is-spent', breath < 0.97);
+  }
+
+  /** Someone speaks on the phone. */
+  setSpeaking(on: boolean): void { this.phone.classList.toggle('is-speaking', on); }
+
+  /** The sound's button: `key` turns it too. */
+  mute(then: () => void): void {
+    const b = this.root.querySelector<HTMLButtonElement>('.hunt-mute')!;
+    b.setAttribute('aria-label', text.jakt.sound);
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => { e.stopPropagation(); then(); b.blur(); });
+  }
+  setSound(on: boolean, key: string): void {
+    const b = this.root.querySelector<HTMLButtonElement>('.hunt-mute')!;
+    if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
+    if (b.lastElementChild!.textContent !== key) b.lastElementChild!.textContent = key;
+  }
+
+  /** Held by the police: how firmly, 0 to 1, by one or two; null when loose. */
+  setHeld(hold: number | null, two = false, key = ''): void {
+    const e = this.root.querySelector<HTMLElement>('.hunt-held')!;
+    e.hidden = hold === null;
+    if (hold === null) return;
+    e.style.setProperty('--hold', (1 - hold).toFixed(2));
+    e.classList.toggle('is-two', two);
+    const label = (two ? text.jakt.holdTwo : text.jakt.hold).replace('{key}', key);
+    if (e.firstElementChild!.textContent !== label) e.firstElementChild!.textContent = label;
+  }
+
+  /** Whoever rings the police: where in the picture, in per cent, and how far they have come; null when nobody does. */
+  setCall(at: { x: number; y: number } | null, done = 0): void {
+    const e = this.root.querySelector<HTMLElement>('.hunt-call')!;
+    e.hidden = !at;
+    if (!at) return;
+    if (!e.firstElementChild!.textContent) e.firstElementChild!.textContent = text.jakt.calls;
+    e.style.left = `${at.x.toFixed(1)}%`;
+    e.style.top = `${at.y.toFixed(1)}%`;
+    e.style.setProperty('--done', done.toFixed(2));
+  }
+
+  /** Taken by the police: the word itself, over everything. */
+  setTaken(on: boolean): void {
+    if (on) { this.dead.firstElementChild!.textContent = text.jakt.takenTitle; this.dead.lastElementChild!.textContent = ''; }
+    this.dead.classList.toggle('is-taken', on);
+    this.dead.classList.toggle('is-on', on);
   }
 
   /** Killed, and by what; null when one is up again. */

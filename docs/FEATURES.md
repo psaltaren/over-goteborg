@@ -243,7 +243,9 @@ scripts/
   og-image.ts          Renders the landing picture (public/og.jpg) and link preview cards from the game
   hunt-image.ts        Renders the picture on the start page of ?jakt (public/jakt.jpg) from the game
   station-walk.ts      Walks from Drottningtorget through Grand Central to the platforms and back (dev server running)
+  hunt-police.ts       Is seen, held and taken by the police in ?jakt, and gets loose; --touch as on a phone (dev server running)
   hunt-turbo.ts        Rides the scooter's burst in ?jakt, on a computer's screen and a phone's (dev server running)
+  hunt-voices.ts       Records the spoken lines of ?jakt with a speech model (--yes, costs money) and checks them (--check)
   readme-clip.ts       Records the README's opening clip (docs/under-stockholm.webp) from the game
   launch-video.ts      The launch video (video/, not committed), cut to its own music
   capture.ts           Films scenes frame by frame for the clip and the videos, with captions

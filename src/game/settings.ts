@@ -15,8 +15,8 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   passengers: 'KeyN', motion: 'KeyV', pixels: 'KeyP', ghosts: 'KeyG', screensaver: 'KeyB',
 };
 
-export type Channel = 'master' | 'announcements' | 'ambience' | 'trains';
-export const CHANNELS: Channel[] = ['master', 'announcements', 'ambience', 'trains'];
+export type Channel = 'master' | 'announcements' | 'ambience' | 'trains' | 'voices';
+export const CHANNELS: Channel[] = ['master', 'announcements', 'ambience', 'trains', 'voices'];
 
 export interface Settings {
   /** Multiplies mouse, touch and gamepad look speed. */
@@ -33,7 +33,7 @@ export const SENSITIVITY = { min: 0.25, max: 3, step: 0.05 };
 export const FOV = { min: 60, max: 100, step: 1, initial: 72 };
 
 function defaults(): Settings {
-  return { sensitivity: 1, fov: FOV.initial, volume: { master: 1, announcements: 1, ambience: 1, trains: 1 }, keys: { ...DEFAULT_KEYS }, battery: false };
+  return { sensitivity: 1, fov: FOV.initial, volume: { master: 1, announcements: 1, ambience: 1, trains: 1, voices: 1 }, keys: { ...DEFAULT_KEYS }, battery: false };
 }
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);

@@ -22,6 +22,8 @@ const TOOLS = `(() => {
   T.home = () => { T.stop(); player.teleport(f.clone().set(66, 18.35, -306), 0.6); hunt.body.health = 100; hunt.wanted.clear(); T.step(0.5); };
   // Seen from the side, both of them in the picture.
   T.side = () => { const c = player.camera, y = player.yaw; hunt.debugCam = () => { c.position.set(f.x - Math.sin(y) * 0.5 + Math.cos(y) * 2.6, f.y + 1.45, f.z - Math.cos(y) * 0.5 - Math.sin(y) * 2.6); c.lookAt(f.x - Math.sin(y) * 0.5, f.y + 1, f.z - Math.cos(y) * 0.5); }; };
+  // What the police hear of takes a while: what counts here is how many things there are to tell.
+  const tell = hunt.crime.bind(hunt); T.crimes = 0; hunt.crime = (...a) => { T.crimes++; tell(...a); };
   T.someone = () => hunt.crowd.minds.find((m) => !m.actor.helpless);
 })()`;
 
@@ -52,7 +54,7 @@ try {
   want('running into someone knocks them down', ran.fell && ran.least > 0.6, ran);
 
   // Blow for blow with someone who does not take it.
-  const fought = await run<{ wound: boolean }>(`T.home(); const m = T.someone(); T.put(m.actor, 1); m.actor.fighter.grit = 3; m.actor.fighter.left = 3; T.face(m.actor); T.step(0.2, () => { m.rest = 9; }); hunt.punch(); window.__m = m; return { wound: true };`);
+  const fought = await run<{ wound: boolean }>(`T.home(); const m = T.someone(); T.put(m.actor, 1); m.actor.fighter.grit = 3; m.actor.fighter.left = 3; T.face(m.actor); T.step(0.2, () => { m.rest = 9; }); hunt.punch(); window.__m = m; T.crimes = 0; return { wound: true };`);
   await new Promise((r) => setTimeout(r, 260));
   await run('T.step(0.1)');
   await shot('3-punch');
@@ -64,9 +66,9 @@ try {
   await page.evaluate(`dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))`);
   want('arms up take the worst of it', kept.health > 85 && kept.health < 100, kept);
   for (let i = 0; i < 2; i++) { await run(`const m = window.__m; T.stop(); m.actor.reels = 0; T.put(m.actor, 1); T.face(m.actor); T.step(1.2, () => { m.actor.fighter.calm(); T.face(m.actor); }); hunt.punch();`); await new Promise((r) => setTimeout(r, 260)); }
-  const down = await run<{ down: boolean; stars: number }>(`T.step(0.4); return { down: !!window.__m.actor.doll, stars: hunt.wanted.stars };`);
+  const down = await run<{ down: boolean; crimes: number }>(`T.step(0.4); return { down: !!window.__m.actor.doll, crimes: T.crimes };`);
   await shot('5-down');
-  want('three blows and down, one crime', down.down && down.stars === 1, down);
+  want('three blows and down, one crime', down.down && down.crimes === 1, down);
 
   // The one in the raincoat: held, torn loose; held, and not.
   const seize = `T.home(); hunt.wanted.clear(); hunt.crowd.clear(); hunt.about = true; hunt.hunter.let = true; hunt.story.chapter = 'hunted'; T.put(hunt.mira, 2.2); hunt.hunter.chase([player.feet.x, player.feet.z]); T.least = 9; T.step(2.5, () => { if (!hunt.grip) hunt.hunter.chase([player.feet.x, player.feet.z]); });`;

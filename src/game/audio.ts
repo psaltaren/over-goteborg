@@ -27,7 +27,7 @@ export class Audio {
   private world!: GainNode;
   private trains!: GainNode;
   private voices!: GainNode;
-  private volumes: Record<Channel, number> = { master: 1, announcements: 1, ambience: 1, trains: 1 };
+  private volumes: Record<Channel, number> = { master: 1, announcements: 1, ambience: 1, trains: 1, voices: 1 };
   private exterior!: GainNode;
   private muffler!: BiquadFilterNode;
   private muffled = 0;
@@ -37,6 +37,8 @@ export class Audio {
   private whine!: OscillatorNode;
   private whineGain!: GainNode;
   private muted = false;
+  private hushed = false;
+  private speech!: GainNode;
   /** People around the player speak aloud (`speak`). Off by default, a switch in the settings. */
   chatter = false;
   private brakeGain: GainNode | null = null;
@@ -76,7 +78,8 @@ export class Audio {
     this.world = ctx.createGain();
     this.trains = ctx.createGain();
     this.voices = ctx.createGain();
-    for (const bus of [this.world, this.trains, this.voices]) bus.connect(this.master);
+    this.speech = ctx.createGain();
+    for (const bus of [this.world, this.trains, this.voices, this.speech]) bus.connect(this.master);
     this.applyVolumes();
     // The world outside the carriage passes through a filter that closes with the doors.
     this.exterior = ctx.createGain();
@@ -213,7 +216,7 @@ export class Audio {
    */
   get output(): AudioOut | null {
     if (!this.ctx) return null;
-    if (this.out?.ctx !== this.ctx) this.out = { ctx: this.ctx, bus: this.exterior, cabin: this.world };
+    if (this.out?.ctx !== this.ctx) this.out = { ctx: this.ctx, bus: this.exterior, cabin: this.world, voice: this.speech, hush: (on) => { if (on === this.hushed) return; this.hushed = on; this.applyVolumes(); } };
     return this.out;
   }
 
@@ -279,11 +282,12 @@ export class Audio {
 
   private applyVolumes(): void {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime, rest = this.hushed ? 0.5 : 1;
     this.master.gain.setTargetAtTime(this.masterLevel, t, 0.05);
-    this.world.gain.setTargetAtTime(this.volumes.ambience, t, 0.05);
-    this.trains.gain.setTargetAtTime(this.volumes.trains, t, 0.05);
+    this.world.gain.setTargetAtTime(this.volumes.ambience * rest, t, this.hushed ? 0.12 : 0.3);
+    this.trains.gain.setTargetAtTime(this.volumes.trains * rest, t, this.hushed ? 0.12 : 0.3);
     this.voices.gain.setTargetAtTime(this.volumes.announcements, t, 0.05);
+    this.speech.gain.setTargetAtTime(this.volumes.voices, t, 0.05);
   }
 
   /** The master volume and each bus's, 0 to 1. */

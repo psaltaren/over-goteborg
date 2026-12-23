@@ -4,7 +4,7 @@ import { Ground, SHUT, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
 import { minding } from '../src/game/city/hunt/crowd';
 import { Walker } from '../src/game/city/hunt/walker';
 import { Driving, Streets, Traffic, type World } from '../src/game/city/hunt/traffic';
-import { COOL, Wanted } from '../src/game/city/hunt/wanted';
+import { CALL, COOL, Wanted, Witness } from '../src/game/city/hunt/wanted';
 import walk from '../src/game/city/hunt/walk.json';
 
 const streets = new Streets(new Ground(walk as WalkFile));
@@ -146,19 +146,44 @@ describe('the car one drives', () => {
 });
 
 describe('the police', () => {
-  test('want one more for each thing done, three at most, and tire', () => {
+  test('want one more for each thing they hear of that counts for enough, three at most, and tire', () => {
     const w = new Wanted();
-    expect(w.crime('hit')).toBe(true);
-    expect(w.crime('ran over')).toBe(false);
-    w.update(2, true);
-    w.crime('police');
+    expect(w.report('hit')).toBe(true);
+    expect(w.stars).toBe(1);
+    // One more small thing is not yet another star; the next is.
+    expect(w.report('theft')).toBe(false);
+    expect(w.report('hit')).toBe(true);
+    expect(w.stars).toBe(2);
+    w.report('police');
     expect(w.stars).toBe(3);
-    w.update(2, true);
-    expect(w.crime('theft')).toBe(false);
+    w.report('police', 'police', 'police');
+    expect(w.stars).toBe(3);
     expect(w.update(COOL - 1, false)).toBe(false);
     w.update(0.1, true);
     expect(w.update(COOL - 1, false)).toBe(false);
     expect(w.update(2, false)).toBe(true);
     expect(w.stars).toBe(0);
   }, 30000);
+
+  test('the same shots, or two under the same car, are one thing', () => {
+    const w = new Wanted();
+    expect([w.fresh('shots'), w.fresh('shots'), w.fresh('ran over'), w.fresh('ran over'), w.fresh('hit'), w.fresh('hit')]).toEqual([true, false, true, false, true, true]);
+    w.update(8, false);
+    expect(w.fresh('shots')).toBe(true);
+  });
+
+  test('nothing is known until someone has rung, and what happens meanwhile is told as well', () => {
+    const w = new Witness<string>();
+    w.tell(null, 'hit');
+    expect(w.update(CALL * 2, true)).toBe(null);
+    w.tell('her', 'hit');
+    expect(w.update(CALL - 0.5, true)).toBe(null);
+    w.tell('him', 'ran over');
+    expect(w.who).toBe('her');
+    expect(w.update(1, true)).toEqual(['hit', 'ran over']);
+    expect(w.who).toBe(null);
+    w.tell('her', 'theft');
+    expect(w.update(1, false)).toEqual([]);
+    expect(w.update(CALL * 2, true)).toBe(null);
+  });
 });

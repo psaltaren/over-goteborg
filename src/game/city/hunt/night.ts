@@ -132,6 +132,13 @@ export class Night {
     return out;
   }
 
+  /** Taken by the police: the pistol lies in their car again. True if it is needed. */
+  taken(): boolean {
+    if (this.act !== 'station') return false;
+    this.go('brunn');
+    return true;
+  }
+
   /** The pistol is taken out of the car. */
   armedWith(): NightBeat[] {
     if (this.act !== 'brunn') return [];

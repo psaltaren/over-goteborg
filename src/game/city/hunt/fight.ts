@@ -77,6 +77,8 @@ export class Fighter {
     return false;
   }
 
+  /** Has had enough, and comes with fists or whatever is in them. */
+  rouse(seconds = 14): void { this.angry = seconds; }
   calm(): void { this.angry = 0; this.wind = null; }
 
   /** Every frame with how far off the other stands: the moment an arm goes back, and the moment a blow lands. */

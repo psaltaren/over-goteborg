@@ -7,6 +7,10 @@ export interface AudioOut {
   bus: AudioNode;
   /** Sounds inside the carriage with you, and your own footsteps: never muffled. */
   cabin: AudioNode;
+  /** Those who speak: heard over the rest. */
+  voice: AudioNode;
+  /** The rest turned down a little while someone speaks. */
+  hush(on: boolean): void;
 }
 
 const noises = new WeakMap<AudioContext, Map<string, AudioBuffer>>();

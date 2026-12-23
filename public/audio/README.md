@@ -17,4 +17,4 @@ Without them the game is whole: the browser's Swedish voice reads every call aft
 
 Only clips used by the current route are fetched and decoded after sound activation.
 
-The sounds of people in `sfx/` are public domain and CC0, and are in the repository (sources in its README).
+The sounds of people in `sfx/` are public domain and CC0, and are in the repository (sources in its README). So are the spoken lines of `?jakt` in `jakt/`, made with a speech model by `scripts/hunt-voices.ts`: nobody's recorded voice, and free to go out.

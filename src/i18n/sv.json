@@ -77,7 +77,7 @@
     "message": "Kväll, Elias. Ett bud till, sedan är du klar.",
     "lead": "Du är Elias, cykelbud i Göteborg. Kvällens sista paket ska till Domkyrkan. Buden före dig kom aldrig hem, och nu är de efter dig.",
     "start": "Ta budet",
-    "warning": "Från 15 år. Innehåller blod, skjutvapen, avhuggna kroppsdelar och påkörningar. Blod och avhuggna delar går att stänga av innan du börjar. Bäst med hörlurar.",
+    "warning": "Från 15 år. Innehåller blod, skjutvapen, avhuggna kroppsdelar och påkörningar. Blod och avhuggna delar går att stänga av innan du börjar. Bäst med hörlurar. Rösterna är gjorda med AI.",
     "alt": "Elias går genom regnet framför Domkyrkan med en kofot i handen. Bakom honom kommer de försvunna buden, bleka och med lysande telefoner på bröstet.",
     "todo": "Det här ska du göra",
     "steps": [
@@ -92,7 +92,7 @@
       "Smyger du syns du på halva avståndet. Springer du hörs du långt, och orken tar slut.",
       "Den som blöder lämnar spår. Skador läker långsamt av sig själva.",
       "Se upp vid spåren och på gatan. Spårvagnar och bilar kan köra på dig.",
-      "Slår du någon kan du få slag tillbaka. Lyfter en person armen hinner du skydda dig eller ta ett steg bakåt.", "Får någon tag i dig, tryck slå flera gånger för att slita dig loss.", "Springer du in i folk ramlar de. Slår du någon eller tar en bil i trafiken letar polisen efter dig. Håll dig undan tills de ger upp.",
+      "Slår du någon kan du få slag tillbaka. Lyfter en person armen hinner du skydda dig eller ta ett steg bakåt.", "Får någon tag i dig, tryck slå flera gånger för att slita dig loss. Polisen är starkare, och två är nästan för många. Skydda dig just när batongen faller och slå direkt efter.", "Ser någon att du slår folk eller tar en bil ringer de polisen. Hinn fram innan samtalet är klart, så vet ingen. Fler brott ger fler stjärnor.",
       "De döda buden: ett tungt slag uppifrån eller ett skott i huvudet fäller dem direkt. Utan ben kryper de, utan armar kan de inte hålla fast dig.",
       "Skott hörs långt och lockar fler. Slå när du kan och spara skotten.",
       "Rör dig när du slår. Bakåt stöter du bort dem, åt sidan fäller du dem och i språng hoppar du in. Skydda dig just när de griper, så blir nästa slag tungt.",

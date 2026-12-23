@@ -86,8 +86,8 @@ if (LANDING) {
   const game = files.filter((f) => /\.(mp3|wasm)$/.test(f) || /^assets\/(boot|rapier|physics|silverpilen|view)-/.test(f));
   if (game.length) stop(`the landing page alone would upload the game's files: ${game.join(', ')}`);
 } else if (!WITH_RECORDINGS) {
-  // Of the audio, only the free recordings of people (audio/sfx/) may go out.
-  const clips = files.filter((f) => f.startsWith('audio/') && !f.startsWith('audio/sfx/'));
+  // Of the audio, only the free recordings of people (audio/sfx/) and the game's own voices (audio/jakt/) may go out.
+  const clips = files.filter((f) => f.startsWith('audio/') && !/^audio\/(sfx|jakt)\//.test(f));
   if (clips.length) stop(`the game without the recordings would upload ${clips.length} of them: ${clips.slice(0, 5).join(', ')}...`);
 }
 console.log(`${files.length} files to upload${LANDING ? ', none of them the game\'s' : WITH_RECORDINGS ? '' : ', none of them a recorded announcement'}.`);

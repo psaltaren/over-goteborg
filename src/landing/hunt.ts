@@ -59,4 +59,8 @@ export function dressForHunt(): void {
   const heading = at('#about-heading');
   heading.textContent = text.about;
   at('.menu-about').replaceChildren(heading, el('p', '', text.story));
+  // No timetable here: that line and the dot before it go.
+  const note = at('.menu-note');
+  note.lastElementChild!.remove();
+  note.lastElementChild!.remove();
 }

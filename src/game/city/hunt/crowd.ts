@@ -6,6 +6,7 @@ import type { Pt } from '../geo';
 import { Actor, type Around } from './actor';
 import type { Blow } from './body';
 import { Fighter, GRIT } from './fight';
+import { CHASE } from './police';
 import type { Marks } from './marks';
 import type { Ground } from './nav';
 import type { Walker } from './walker';
@@ -126,6 +127,8 @@ export class Crowd {
       if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
       if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
       else if (!a.helpless && a.fighter.angry > 0 && !hidden) this.brawl(dt, a, feet);
+      // On the phone, once there is some way between them.
+      else if (!a.helpless && a === this.caller && far > 6) w.stand(dt, [feet.x, feet.z]);
       else if (!a.helpless && !minding(dt, w, trams, (x, z) => ground.open(x, z))) this.walk(dt, m, cars);
       this.meet(a, cars, mine, trams, struck);
       a.update(dt, !hidden && far < 130);
@@ -186,37 +189,50 @@ export class Crowd {
     for (const t of trams) if (Math.abs(t.speed) > HIT) for (const f of t.sections) if (inFootprint(f, x, z, 0.25)) { a.strike(blowOf(f, t.speed, x, z, false), Infinity); this.alarm(x, z); return; }
   }
 
+  /** Whoever is on the phone to the police. */
+  caller: Actor | null = null;
+
   /**
    * The police: as many as there are stars, after the player as long as one of them sees them, and round where they were
-   * last seen after that. Returns whether any sees the player, and whether one has got hold of them.
+   * last seen after that. The second goes round to cut the way off. Whoever has been struck uses the baton for a while,
+   * and anything that comes for them (`foe`) goes first. Returns whether any sees the player, and who has got to them.
    */
-  patrol(dt: number, stars: number, feet: Vector3, sees: (a: Actor) => boolean, held: boolean, hidden: boolean): { seen: boolean; caught: boolean } {
+  patrol(dt: number, stars: number, feet: Vector3, now: { sees(a: Actor): boolean; foe(a: Actor): Actor | null; fend(a: Actor, foe: Actor): void; held: boolean; hidden: boolean; holder: Actor | null }): { seen: boolean; by: Actor | null } {
     const { ground, visible } = this.set;
-    let seen = false, caught = false;
+    let seen = false, by: Actor | null = null;
     if (this.police.length < stars && this.wait <= 0.2) {
       const at = ground.somewhere(feet.x, feet.z, 32, 65, this.random);
       if (at && !visible(...at)) { const a = this.actor(this.officer, at); a.fighter = new Fighter(GRIT.police, this.random); this.police.push(a); this.last = [feet.x, feet.z]; }
     }
     this.lookout -= dt;
-    for (const a of [...this.police]) {
+    for (const [i, a] of [...this.police].entries()) {
       const w = a.walker, far = a.distance(feet);
       if ((far > 110 || (!stars && far > 25)) && !visible(w.x, w.z)) { a.remove(); this.police.splice(this.police.indexOf(a), 1); continue; }
+      const foe = a.helpless || a.reels > 0 ? null : now.foe(a);
       if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
+      else if (foe) { if (a.distance(foe.person.root.position) > 1.2) w.go(dt, [foe.walker.x, foe.walker.z], 3, 1); else w.stand(dt, [foe.walker.x, foe.walker.z]); now.fend(a, foe); }
       else if (!a.helpless) {
-        if (!stars) { if (w.go(dt, this.last, 1.4)) this.last = ground.somewhere(w.x, w.z, 30, 80, this.random) ?? this.last; }
+        if (!stars) { a.fighter.calm(); if (w.go(dt, this.last, 1.4)) this.last = ground.somewhere(w.x, w.z, 30, 80, this.random) ?? this.last; }
         else {
-          if (far < 60 && sees(a)) { seen = true; this.last = [feet.x, feet.z]; }
-          if (far < 1.35 && held) caught = true;
-          if (w.go(dt, this.last, seen ? 5.7 : 3.6, 0.9) && !seen) this.last = ground.somewhere(this.last[0], this.last[1], 6, 26, this.random) ?? this.last;
+          if (far < 60 && now.sees(a)) { seen = true; this.last = [feet.x, feet.z]; }
+          if (a === now.holder) { if (far > 0.85) w.go(dt, [feet.x, feet.z], 1.4, 0.8); else w.stand(dt, [feet.x, feet.z]); }
+          else if (a.fighter.angry > 0 && far < 6 && !now.holder) this.brawl(dt, a, feet);
+          else {
+            if (far < 1.35 && now.held) by ??= a;
+            const [x, z] = this.last, off = Math.hypot(x - w.x, z - w.z) || 1, past: Pt = [x + ((x - this.police[0].walker.x) / off) * 2.6, z + ((z - this.police[0].walker.z) / off) * 2.6];
+            const to = seen && i % 2 === 1 && far > 3 && far < 16 && ground.open(...past) ? past : this.last;
+            if (w.go(dt, to, seen ? CHASE[Math.min(3, stars)] : 3.6, 0.9) && !seen) this.last = ground.somewhere(x, z, 6, 26, this.random) ?? this.last;
+          }
         }
       }
-      a.update(dt, !hidden && far < 130);
+      a.update(dt, !now.hidden && far < 130);
     }
-    return { seen, caught };
+    return { seen, by };
   }
 
   clear(): void {
     for (const a of this.police) a.remove();
     this.police.length = 0;
+    this.caller = null;
   }
 }

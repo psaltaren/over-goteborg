@@ -3,7 +3,7 @@
 
 import { noiseBurst, Spatial, tone, type AudioOut } from '../../sfx';
 
-export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third';
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third';
 
 export class HuntSounds {
   private readonly queue: Array<{ sound: Sound; at?: { x: number; y: number; z: number }; volume: number }> = [];
@@ -83,6 +83,7 @@ export class HuntSounds {
       case 'punch': note(120, 0.6, 0.1, { glideTo: 55 }); burst(1300, 0.28, 0.05, { q: 1 }); break;
       case 'gasp': burst(900, 0.12, 0.3, { sweepTo: 2100, q: 1.6, attack: 0.12, color: 'pink' }); break;
       case 'phone': for (const d of [0, 0.22]) { note(168, 0.10, 0.13, { type: 'square', delay: d }); note(336, 0.03, 0.12, { delay: d }); } note(1318, 0.045, 0.25, { delay: 0.45 }); note(1760, 0.04, 0.4, { delay: 0.57 }); break;
+      case 'cuffs': for (const d of [0, 0.05, 0.1, 0.42, 0.47, 0.52]) burst(3600, 0.26, 0.018, { q: 5, delay: d }); note(2350, 0.08, 0.16, { type: 'triangle', delay: 0.14 }); note(2350, 0.08, 0.2, { type: 'triangle', delay: 0.56 }); break;
       case 'send': note(880, 0.05, 0.1); note(1174, 0.05, 0.2, { delay: 0.08 }); break;
       case 'sting': note(55, 0.35, 2.4, { type: 'sawtooth', attack: 0.3 }); note(58.3, 0.3, 2.4, { type: 'sawtooth', attack: 0.3 }); note(233, 0.05, 2.0, { type: 'triangle', attack: 0.5, glideTo: 220 }); break;
       case 'horn': note(392, 0.22, 0.55, { type: 'sawtooth', attack: 0.02 }); note(494, 0.18, 0.55, { type: 'sawtooth', attack: 0.02 }); break;

@@ -35,7 +35,7 @@ function recordings(): Plugin {
     closeBundle() {
       if (RECORDINGS) return;
       if (LANDING_ONLY) { rmSync(out, { recursive: true, force: true }); return; }
-      for (const name of readdirSync(out)) if (name !== 'sfx') rmSync(join(out, name), { recursive: true, force: true });
+      for (const name of readdirSync(out)) if (name !== 'sfx' && name !== 'jakt') rmSync(join(out, name), { recursive: true, force: true });
     },
   };
 }
@@ -87,10 +87,6 @@ ${PAGES.map((p) => `  <url>\n    <loc>${base()}${p.path}</loc>\n${alternates('  
 
 - [Över Göteborg](${base()}${PAGES[1].path}): the English landing page, with the next trams from Drottningtorget and the game itself
 - [Över Göteborg på svenska](${base()}): the same page in Swedish
-
-## Source
-
-- [psaltaren/over-goteborg](https://github.com/psaltaren/over-goteborg): the code, MIT: TypeScript, three.js and Rapier, no game engine. Built on [Under Stockholm](https://github.com/joelhagvall/under-stockholm) by Joel Hägvall.
 `,
     },
     ...Object.fromEntries(ICONS.map((icon) => [icon.file, { type: 'image/png', body: icon.png }])),

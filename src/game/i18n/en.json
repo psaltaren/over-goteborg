@@ -103,7 +103,10 @@
     "hoistDown": "The construction hoist sinks down the shaft, into Västlänken.",
     "hoistUp": "The construction hoist goes up to the works at Rosenlund.",
     "exitUp": "The stair in the emergency exit leads up to Nils Ericsonsgatan.",
-    "exitLocked": "An emergency exit from Västlänken. It only opens from inside."
+    "exitLocked": "An emergency exit from Västlänken. It only opens from inside.",
+    "stationIn": "Through the doors into Göteborg Grand Central.",
+    "stationOut": "Out through the doors to the street.",
+    "stationShut": "The station is closed. It opens on 13 December 2026."
   },
   "tramReal": {
     "toggle": "Real trams (Västtrafik)",

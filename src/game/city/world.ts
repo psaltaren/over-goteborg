@@ -7,7 +7,7 @@
 import { Box3, Group, type Mesh, type Object3D } from 'three';
 import type { Physics, StaticCollider } from '../physics';
 import { freeMemory } from '../world/section';
-import { cityTiles, PLAY, STREET_Y, type Rect } from './geo';
+import { cityTiles, PLAY, STATION, STREET_Y, type Rect } from './geo';
 import { Tiles } from './tiles';
 
 /** Geometry built when the player comes near the rect it stands in: at once, or in steps spread over frames. */
@@ -95,7 +95,13 @@ export class CityWorld {
     const { x0, x1, z0, z1 } = PLAY;
     const [y0, y1] = [STREET_Y - 1, STREET_Y + EDGE_HEIGHT];
     physics.box({ x: x0 - 1, y: y0, z: z0 - 1 }, { x: x1 + 1, y: y1, z: z0 });
-    physics.box({ x: x0 - 1, y: y0, z: z1 }, { x: x1 + 1, y: y1, z: z1 + 1 });
+    // The north one opens onto the station's ground, which has walls of its own.
+    const n = STATION;
+    physics.box({ x: x0 - 1, y: y0, z: z1 }, { x: n.x0, y: y1, z: z1 + 1 });
+    physics.box({ x: n.x1, y: y0, z: z1 }, { x: x1 + 1, y: y1, z: z1 + 1 });
+    physics.box({ x: n.x0 - 1, y: y0, z: z1 }, { x: n.x0, y: y1, z: n.z1 });
+    physics.box({ x: n.x1, y: y0, z: z1 }, { x: n.x1 + 1, y: y1, z: n.z1 });
+    physics.box({ x: n.x0 - 1, y: y0, z: n.z1 }, { x: n.x1 + 1, y: y1, z: n.z1 + 1 });
     physics.box({ x: x0 - 1, y: y0, z: z0 }, { x: x0, y: y1, z: z1 });
     physics.box({ x: x1, y: y0, z: z0 }, { x: x1 + 1, y: y1, z: z1 });
     this.tiles = new Tiles(physics, windowLight, phone);

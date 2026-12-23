@@ -56,12 +56,15 @@ export const LOOKS: Record<number, Look> = {
   1229863.5: { row: 'eggers', ground: 'veranda', groundH: 3.6, roof: GREEN },
   // Grand Central (2026): brick fins, and an arch in each step to the north, the largest to the east.
   23096726: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 4, bay: 3.4, roof: 0x5a5450, extras: [
-    { kind: 'arch', faces: [-1, 0], paint: 0xb8a590, at: 0.44, wide: 19, high: 9.5 },
-    { kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.36, wide: 8.4, high: 8.4 },
+    { kind: 'arch', faces: [-1, 0], paint: 0xd2c0a2, at: 0.44, wide: 19, high: 9.5 },
+    { kind: 'arch', faces: [0, 1], paint: 0xd2c0a2, at: 0.36, wide: 8.4, high: 8.4 },
   ] },
-  23096726.2: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.5, wide: 8.4, high: 8 }] },
-  23096726.3: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.5, wide: 7.6, high: 7.4 }] },
-  23096726.4: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xb8a590, at: 0.5, wide: 7, high: 6.8 }] },
+  23096726.2: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [
+    { kind: 'arch', faces: [0, 1], paint: 0xd2c0a2, at: 0.5, wide: 8.4, high: 8 },
+    { kind: 'arch', faces: [0, -1], paint: 0xd2c0a2, at: 0.744, wide: 7.6, high: 7 },
+  ] },
+  23096726.3: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xd2c0a2, at: 0.5, wide: 7.6, high: 7.4 }] },
+  23096726.4: { row: 'fins', ground: 'finDoors', groundH: 4.6, storeys: 3, bay: 3.4, roof: 0x5a5450, extras: [{ kind: 'arch', faces: [0, 1], paint: 0xd2c0a2, at: 0.5, wide: 7, high: 6.8 }] },
   // The old head post office of 1925 (Clarion Hotel Post), and the hotel's tower of 2012.
   72231334: { row: 'post', top: 'postAttic', ground: 'postArches', groundH: 5.6, storeys: 3, bay: 4.2, roof: 0x4d4f4a },
   612282857: { row: 'post', top: 'postAttic', ground: 'postArches', groundH: 5.6, storeys: 3, bay: 4.2, roof: 0x4d4f4a, dormers: 9, dormer: GREEN, extras: [
@@ -206,10 +209,10 @@ export const LOOKS: Record<number, Look> = {
 };
 
 /** The names on the roofs and over the doors, as they stand there: letters of their own, not the companies' marks. */
-export interface Lettering { text: string; house: number; /** The way the wall faces (the wall nearest it is taken). */ faces: [number, number]; at: 'roof' | 'wall'; /** Over the street, and the letters' height. */ y?: number; h: number; colour: string; /** Lit at night. */ glow: string }
+export interface Lettering { text: string; house: number; /** The way the wall faces (the wall nearest it is taken). */ faces: [number, number]; at: 'roof' | 'wall'; /** Its middle as a share of the wall, where that is not the wall's own. */ along?: number; /** Over the street, and the letters' height. */ y?: number; h: number; colour: string; /** Lit at night. */ glow: string }
 export const LETTERING: Lettering[] = [
   { text: 'CENTRALSTATION', house: 1561674703, faces: [0, -1], at: 'wall', y: 4.7, h: 1, colour: '#d9dcdc', glow: '#fff4d8' },
-  { text: 'CENTRALSTATION', house: 23096726, faces: [-1, 0], at: 'wall', y: 3.6, h: 0.9, colour: '#f4f2ea', glow: '#fff8e4' },
+  { text: 'CENTRALSTATION', house: 23096726, faces: [-1, 0], at: 'wall', along: 0.44, y: 10.9, h: 1.2, colour: '#f4f2ea', glow: '#fff8e4' },
   { text: 'HOTEL EGGERS', house: 1229863, faces: [-1, 0], at: 'roof', h: 1.15, colour: '#e2c477', glow: '#35ff86' },
   { text: 'HOTEL EGGERS', house: 1229863, faces: [0, -1], at: 'roof', h: 1.15, colour: '#e2c477', glow: '#35ff86' },
   { text: 'RADISSON BLU', house: 73851090, faces: [0, 1], at: 'roof', h: 2.1, colour: '#f4f4f2', glow: '#ffffff' },

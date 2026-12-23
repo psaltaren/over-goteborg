@@ -390,7 +390,7 @@ function realStorey(p: Painter, kind: Storey, y: number): void {
     });
   } else if (kind === 'fins') {
     // Grey-brown brick in upright fins, tall narrow glass between them.
-    bricks(p, y, [196, 176, 154], 34);
+    bricks(p, y, [226, 208, 180], 30);
     each((x) => {
       for (const o of [22, 150]) {
         p.shade(x + o, y + 22, 84, 210, 0.5);
@@ -399,7 +399,7 @@ function realStorey(p: Painter, kind: Storey, y: number): void {
       }
       for (const o of [0, 116, 240]) p.on(x + o, y, 10, ROW, 'rgba(255,240,220,0.16)');
     });
-    p.on(0, y + ROW - 14, WIDE, 14, '#ab9885');
+    p.on(0, y + ROW - 14, WIDE, 14, '#cdbb9b');
   } else if (kind === 'classic') {
     // Smooth plaster, a tall window in a white surround under a small ledge of its own.
     p.wall(0, y, WIDE, ROW, '#eeeae2');
@@ -478,7 +478,7 @@ function realGround(p: Painter, kind: Ground, y: number): void {
   const B = WIDE / BAYS;
   if (kind === 'stationDoors') bricks(p, y, [194, 166, 118], 44);
   else if (kind === 'postArches') bricks(p, y, [184, 146, 88], 30);
-  else if (kind === 'finDoors') bricks(p, y, [190, 170, 148], 34);
+  else if (kind === 'finDoors') bricks(p, y, [220, 202, 174], 30);
   else if (kind === 'rustic' || kind === 'arcade') {
     p.wall(0, y, WIDE, ROW, '#b9b5ad');
     for (let k = 0; k < 5; k++) for (let x = (k % 2) * -64; x < WIDE; x += 128) { const v = 206 + Math.floor(p.rnd() * 26); p.on(x + 2, y + k * 52 + 2, 124, 48, `rgb(${v},${v - 2},${v - 6})`); }

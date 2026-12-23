@@ -21,3 +21,6 @@ TODO.md
 # The recorded C20 announcements stay on the developer's machine (public/audio/README.md)
 public/audio/*.mp3
 .omo/
+
+# Renderings of the pages (render.py)
+.sida-fran-bild/

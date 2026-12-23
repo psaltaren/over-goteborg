@@ -1,19 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { PLAY, STREET_Y } from '../src/game/city/geo';
+import { playable, STREET_Y } from '../src/game/city/geo';
 import file from '../src/game/city/osm/underground.json';
 import tracks from '../src/game/city/osm/tracks.json';
 import { readLinks, type TrackFile } from '../src/game/city/trackData';
 import { TrackIndex } from '../src/game/city/trackIndex';
-import { RAIL_CENTRALEN, RAIL_HAGA, Underground, type UndergroundFile } from '../src/game/city/underground';
+import { CENTRALEN_OPENS, RAIL_CENTRALEN, RAIL_HAGA, Underground, type UndergroundFile } from '../src/game/city/underground';
 import type { CityWorld } from '../src/game/city/world';
+import { inRooms } from '../src/game/city/grandCentral';
+import { about } from '../src/game/city/hallLife';
 import { VL } from '../src/game/layout';
 import type { Physics } from '../src/game/physics';
 
 /** Västlänken laid out, with nothing built: a world that only notes what is queued. */
-function underground(): { u: Underground; queued: Array<{ under: boolean }> } {
+function underground(when = CENTRALEN_OPENS + 3600): { u: Underground; queued: Array<{ under: boolean }> } {
   const queued: Array<{ under: boolean }> = [];
   const world = { later: (_rect: unknown, _build: unknown, _release: unknown, _ready: unknown, under = false) => queued.push({ under }) } as unknown as CityWorld;
-  return { u: new Underground(file as unknown as UndergroundFile, {} as Physics, world), queued };
+  return { u: new Underground(file as unknown as UndergroundFile, {} as Physics, world, () => when), queued };
 }
 const index = new TrackIndex(readLinks(tracks as unknown as TrackFile));
 
@@ -54,25 +56,22 @@ describe('Västlänken', () => {
     const { u } = underground();
     const street = u.doors.filter((d) => Math.abs(d.y - STREET_Y) < 0.1);
     const below = u.doors.filter((d) => d.y < STREET_Y - 5);
-    expect(street.length).toBe(2);
+    // The hoist and the emergency exit; the station's three doors, from the street and from the hall.
+    expect(street.length).toBe(2 + 6);
     expect(below.length).toBe(2);
     for (const d of street) {
-      expect(d.x).toBeGreaterThan(PLAY.x0 + 1);
-      expect(d.x).toBeLessThan(PLAY.x1 - 1);
-      expect(d.z).toBeGreaterThan(PLAY.z0 + 1);
-      expect(d.z).toBeLessThan(PLAY.z1 - 1);
+      expect(playable(d.x, d.z, -1)).toBe(true);
       expect(index.distance(d.x, d.z)).toBeGreaterThan(8);
     }
     // Down the hoist: out onto the tunnel's walkway, beside the line.
-    const down = u.doors.find((d) => d.to && d.under)!;
+    const down = u.doors.find((d) => d.say === 'hoistDown')!;
     const { d: off } = u.spine.locate(down.to!.x, down.to!.z);
     expect(off).toBeLessThan(VL.tunnel.half);
     expect(down.to!.y).toBeLessThan(STREET_Y - 15);
     // Up again (the hoist, and the emergency exit): onto the street, in the playable area, outside the door stepped in.
     for (const d of u.doors.filter((x) => x.to && !x.under)) {
       expect(d.to!.y).toBeCloseTo(STREET_Y + 0.05, 5);
-      expect(d.to!.z).toBeLessThan(PLAY.z1 - 1);
-      expect(d.to!.z).toBeGreaterThan(PLAY.z0 + 1);
+      expect(playable(d.to!.x, d.to!.z, -1)).toBe(true);
       const back = u.doorAt({ x: d.to!.x, y: d.to!.y, z: d.to!.z } as never);
       expect(back).toBeNull();
     }
@@ -81,7 +80,7 @@ describe('Västlänken', () => {
   test('names where the player stands under the street', () => {
     const { u } = underground();
     const c = u.scene('Centralen');
-    expect(u.where(c.x, c.z)).toBe('Centralen');
+    expect(u.where(c.x, c.z)).toBe('Göteborgs Central');
     const h = u.scene('Haga');
     expect(u.where(h.x, h.z)).toBe('Station Haga');
     const mid = u.spine.frame((u.at.throat + u.at.haga) / 2);
@@ -92,5 +91,35 @@ describe('Västlänken', () => {
     expect(c.x).toBeLessThan(Math.max(...south.map((p) => p[0])));
     expect(c.z).toBeGreaterThan(Math.min(...south.map((p) => p[1])));
     expect(c.z).toBeLessThan(Math.max(...south.map((p) => p[1])));
+  });
+
+  test('opens Grand Central on 13 December 2026: shut before it, and through each door and back from then on', () => {
+    const before = underground(CENTRALEN_OPENS - 60), after = underground();
+    expect(before.u.doors.filter((d) => d.say === 'stationShut' && !d.to).length).toBe(3);
+    expect(before.u.doors.some((d) => d.say === 'stationIn' || d.say === 'stationOut')).toBe(false);
+    // The hall is one part more.
+    expect(after.queued.length).toBe(before.queued.length + 1);
+    const { u } = after;
+    const ins = u.doors.filter((d) => d.say === 'stationIn'), outs = u.doors.filter((d) => d.say === 'stationOut');
+    expect(ins.length).toBe(3);
+    expect(outs.length).toBe(3);
+    for (const d of [...ins, ...outs]) {
+      const to = d.to!;
+      expect(d.under).toBe(d.say === 'stationIn');
+      // In: onto the hall's floor. Out: outside it, on ground one may walk. Either way not straight back.
+      expect(inRooms(to.x, to.z, 0.5)).toBe(d.under);
+      if (!d.under) expect(playable(to.x, to.z)).toBe(true);
+      expect(u.doorAt({ x: to.x, y: to.y, z: to.z } as never)).toBeNull();
+    }
+    // The hall and the platforms under it go by their own names.
+    expect(u.where(50, -4, STREET_Y)).toBe('Göteborg Grand Central');
+    // The wells lie in the hall's floor, one over each platform.
+    for (const w of u.wells()) for (const [x, z] of [[w.x0, w.z0], [w.x1, w.z1]]) expect(inRooms(x, z)).toBe(true);
+  });
+
+  test('has more people in its hall in the rush than at night', () => {
+    expect(about(8, 26)).toBe(26);
+    expect(about(13, 26)).toBeLessThan(15);
+    expect(about(2, 26)).toBeLessThan(4);
   });
 });

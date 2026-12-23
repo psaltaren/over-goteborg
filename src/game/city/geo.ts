@@ -45,6 +45,12 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
  */
 export const PLAY: Rect = { x0: -150, x1: 1650, z0: -950, z1: -100 };
 
+/** And north past the tracks to Göteborg Grand Central, round it to its three doors. */
+export const STATION: Rect = { x0: -60, x1: 190, z0: PLAY.z1, z1: 60 };
+
+/** Whether the player may be at (`x`, `z`), or so far outside it. */
+export const playable = (x: number, z: number, margin = 0): boolean => [PLAY, STATION].some((r) => x > r.x0 - margin && x < r.x1 + margin && z > r.z0 - margin && z < r.z1 + margin);
+
 /** How far the trams' paths run on past `PLAY`, beyond the fog, so they come and go unseen. */
 export const TRACK_REACH = 200;
 

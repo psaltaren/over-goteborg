@@ -33,8 +33,9 @@ import { setDaylight } from '../world/section';
 import { Sky } from '../world/sky';
 import { TRAM_FLOOR, TRAM_PLATFORM, TRAM_WIDTH } from '../layout';
 import { stepAside } from './aside';
-import { grow, PLACES, placeNear, PLAY, STREET_Y, yawToward, type Pt } from './geo';
+import { PLACES, placeNear, playable, STREET_Y, yawToward, type Pt } from './geo';
 import { loadTramData } from './tramData';
+import { HallLife } from './hallLife';
 import { loadUnderground, RAIL_HAGA, Underground, type Door } from './underground';
 import type { WeatherState } from '../weatherFeed';
 import { areaOf } from './liveMatch';
@@ -292,6 +293,9 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   scene.add(signs.mesh);
   const underFile = await undergroundUp;
   const underground = underFile ? new Underground(underFile, physics, world, () => time) : null;
+  /** The people in the station hall, once it has opened. */
+  const hallLife = underground?.open ? new HallLife(physics, underground.wells(), touchMode ? 14 : 26) : null;
+  if (hallLife) scene.add(hallLife.mesh);
   /** The door last stepped into, so standing in one says or does it once; and no door at all for a moment after one. */
   let doorIn: Door | null = null;
   let doorsFrom = 0;
@@ -325,9 +329,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   // Where the player starts: where they last stood, if that was in the city, else on Drottningtorget.
   const startFeet = new Vector3(START.at[0], STREET_Y + DROP, START.at[1]);
   const player = new Player(physics, startFeet, yawToward(START.at, START.toward));
-  const inCity = (x: number, z: number) => x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1;
   const place = options.resume ? savedPlace() : null;
-  if (place && inCity(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
+  if (place && playable(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
   if (staged) player.teleport(new Vector3(EVENING_START[0], STREET_Y + DROP, EVENING_START[1]), yawToward(EVENING_START, PLACES.Brunnsparken));
   const rider = evening?.addRider(physics, player, hud) ?? null;
   const hunt = jakt && evening && rider ? await new (await import('./hunt/hunt')).Hunt({ root, scene, physics, player, hud, rider, lights: evening.lights, world, trams, touchMode, debug }).ready() : null;
@@ -602,8 +605,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     }
     trams.showDisplay(st.id, st.line, st.headsign, nextName ? sv.tram.display.replace('{stop}', nextName) : sv.tram.last);
   }
-  const playable = grow(PLAY, 10);
-  const inside = (x: number, z: number) => x > playable.x0 && x < playable.x1 && z > playable.z0 && z < playable.z1;
+  const inside = (x: number, z: number) => playable(x, z, 10);
 
   /** When each tram last rang at the player, so a tram rings once as it comes, not every frame. */
   const warned = new Map<number, number>();
@@ -761,6 +763,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     if (door && door !== doorIn) through(door);
     doorIn = door;
 
+    // Once the player has moved, so that the others make way for where they stand now.
+    hallLife?.update(dt, stockholm(time).hours, under ? player.feet : null);
     // The place the player is nearest, in the status bar.
     const near = placeNear(player.feet.x, player.feet.z);
     // In-world, the line ridden in Swedish whatever the menus' language.
@@ -769,7 +773,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     // How late Västtrafik's word has it, from a minute late.
     const late = riding && riding.next >= 0 ? tramData!.table.lateAt(riding.id, riding.next) : null;
     if (ridingLine && late !== null && late >= 60) ridingLine += `, ${sv.tram.late.replace('{min}', String(Math.floor(late / 60)))}`;
-    hud.setStatus(under && underground ? underground.where(player.feet.x, player.feet.z) : near.name, ridingLine || rider?.status || '');
+    hud.setStatus(under && underground ? underground.where(player.feet.x, player.feet.z, player.feet.y) : near.name, ridingLine || rider?.status || '');
     const out = listening ? audio.output : null;
     if (out) placeListener(out, player.camera.position, player.yaw);
     weather.update(dt, time, null, out);
@@ -856,6 +860,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       stops,
       /** Västlänken under the street: its line (`spine`), its doors, where along the line its parts lie (`at`). */
       underground,
+      /** The people in the station hall (`standing`), null before it opens. */
+      hall: hallLife,
       /** Västtrafik's word and the live plan (`live.stats`, `live.live`, `live.situations`), null without a relay. */
       live,
       /** The sound, and the city's own (rain, gulls, the bell). */

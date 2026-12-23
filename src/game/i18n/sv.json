@@ -832,7 +832,8 @@
     "noticeHead": "Trafikinformation"
   },
   "vastlanken": {
-    "centralen": "Centralen",
+    "centralen": "Göteborgs Central",
+    "hall": "Göteborg Grand Central",
     "haga": "Station Haga",
     "tunnel": "Västlänken",
     "site": "Västlänken, Rosenlund",
@@ -842,7 +843,7 @@
     "exit": "Nödutgång",
     "closed": "Stängt",
     "opens": "Öppnar 13 december 2026",
-    "welcome": "Välkommen till Centralen",
+    "welcome": "Välkommen till Göteborgs Central",
     "railEnd": "Spåret slutar här. Etapp 2 byggs.",
     "siteName": "Västlänken · Haga",
     "siteNo": "Arbetsplats. Obehöriga äga ej tillträde.",
@@ -851,7 +852,10 @@
     "hoistDown": "Bygghissen sjunker genom schaktet, ner till Västlänken.",
     "hoistUp": "Bygghissen går upp till arbetsplatsen vid Rosenlund.",
     "exitUp": "Trappan i nödutgången leder upp till Nils Ericsonsgatan.",
-    "exitLocked": "Nödutgång från Västlänken. Den går bara att öppna inifrån."
+    "exitLocked": "Nödutgång från Västlänken. Den går bara att öppna inifrån.",
+    "stationIn": "Genom dörrarna in i Göteborg Grand Central.",
+    "stationOut": "Ut genom dörrarna till gatan.",
+    "stationShut": "Stationen är stängd. Den öppnar 13 december 2026."
   },
   "battery": {
     "toggle": "Batteriläge",

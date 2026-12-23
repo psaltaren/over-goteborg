@@ -12,7 +12,7 @@ import { TrackIndex, segmentDistance } from '../src/game/city/trackIndex';
 import { readLinks, type TrackFile } from '../src/game/city/trackData';
 import type { Pt } from '../src/game/city/geo';
 
-const BOX = { x0: -140, z0: -800, w: 1140, h: 700 };
+const BOX = { x0: -140, z0: -800, w: 1140, h: 862 };
 const START: Pt = [66, -306];
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const CITY = join(import.meta.dir, '..', 'src', 'game', 'city');

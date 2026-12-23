@@ -75,7 +75,7 @@ export class RealSigns {
       g.fillText(l.text, px + w / 2, py + rows + 35);
       const wide = Math.min((l.h * 1.25 * w) / 64, Math.hypot(bx - ax, bz - az) - 0.6), tall = (wide * 64) / w;
       const out = l.at === 'roof' ? 0.35 : 0.5;
-      quad(px, py, w, new Vector2((ax + bx) / 2 + nx * out, (az + bz) / 2 + nz * out), new Vector2(nz, -nx), STREET_Y + (l.y ?? eaves + 0.15), wide, tall, [1, 1, 1]);
+      quad(px, py, w, new Vector2(ax + (bx - ax) * (l.along ?? 0.5) + nx * out, az + (bz - az) * (l.along ?? 0.5) + nz * out), new Vector2(nz, -nx), STREET_Y + (l.y ?? eaves + 0.15), wide, tall, [1, 1, 1]);
     });
     if (y + 2 * rows > high) throw new Error('The signs do not fit their sheet');
     const t = new CanvasTexture(c);

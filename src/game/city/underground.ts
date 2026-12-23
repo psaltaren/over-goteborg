@@ -7,16 +7,19 @@
 // Kanozi's design (Trafikverket's pictures): dark green granite, a brass ceiling over the outer tracks with fluted brown
 // walls behind them, a high pale concrete hall over the middle two, slate columns, glass boxes round the escalators.
 
-import { CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Vector3, type Texture } from 'three';
+import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Vector3, type Texture } from 'three';
 import { MeshBuilder, type Paint } from '../gfx/builder';
 import { mix, rgb, type RGB } from '../gfx/color';
 import { noise3 } from '../gfx/noise';
 import { FONT, fitText } from '../gfx/signs';
 import sv from '../i18n/sv.json';
 import { VL } from '../layout';
+import { stockholm } from '../clock';
 import type { Physics, StaticCollider } from '../physics';
 import { Section } from '../world/section';
 import { STREET_Y, type Pt, type Rect } from './geo';
+import { HALL_DOORS, ROOMS, stationHall } from './grandCentral';
+import { DOWN, face, glass, Signs, UP, v } from './laid';
 import { place, Spine, sweep, sweepSection, sweptBoxes, type Cross, type Frame } from './sweep';
 import type { CityWorld } from './world';
 
@@ -63,12 +66,14 @@ export interface Door {
   z: number;
   y: number;
   half: number;
+  /** Its half size along z, where that is another. */
+  halfZ?: number;
   /** Where it leads, and which way the player then looks (null: it does not open from this side). */
   to: { x: number; y: number; z: number; yaw: number } | null;
   /** Whether it leads under the street. */
   under: boolean;
   /** What is said going through (`text.vastlanken`, in the menus' language: it tells what the player does). */
-  say: 'hoistDown' | 'hoistUp' | 'exitUp' | 'exitLocked';
+  say: 'hoistDown' | 'hoistUp' | 'exitUp' | 'exitLocked' | 'stationIn' | 'stationOut' | 'stationShut';
 }
 
 const AMBIENT = rgb(0x2a2b2e);
@@ -160,81 +165,6 @@ function surfaces(): NonNullable<typeof textures> {
   return textures;
 }
 
-let glassMaterial: MeshBasicMaterial | null = null;
-const glass = () => (glassMaterial ??= new MeshBasicMaterial({ color: 0xcfe3e6, transparent: true, opacity: 0.16, depthWrite: false, side: DoubleSide }));
-
-const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
-const ab = new Vector3();
-const ad = new Vector3();
-
-/** A quad facing `facing` (its corners in either order round it), split into cells for the baked light. */
-function face(b: MeshBuilder, a: Vector3, c1: Vector3, c2: Vector3, d: Vector3, facing: Vector3, paint: Paint, cell = 3): void {
-  const n = ab.subVectors(c1, a).cross(ad.subVectors(d, a));
-  if (n.dot(facing) < 0) b.gridQuad(a, d, c2, c1, paint, cell);
-  else b.gridQuad(a, c1, c2, d, paint, cell);
-}
-
-const UP = v(0, 1, 0), DOWN = v(0, -1, 0);
-
-/** The signs of a part, drawn into an atlas of its own: a row each, white or yellow on black, or a green exit sign. */
-class Signs {
-  readonly texture: Texture;
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly rows: string[] = [];
-
-  constructor(private readonly count: number) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 64 * count;
-    this.ctx = canvas.getContext('2d')!;
-    this.texture = new CanvasTexture(canvas);
-    this.texture.colorSpace = SRGBColorSpace;
-    this.texture.anisotropy = 4;
-  }
-
-  /** A row with `text`: on black, white (or `color`), with a yellow mark (an arrow, a letter) before it, or a green exit. */
-  row(text: string, kind: 'plain' | 'yellow' | 'exit' | 'notice' = 'plain'): number {
-    const key = `${kind}|${text}`;
-    const at = this.rows.indexOf(key);
-    if (at >= 0) return at;
-    const row = this.rows.length;
-    if (row >= this.count) throw new Error('Signs: the atlas is full');
-    this.rows.push(key);
-    const { ctx } = this;
-    const y = row * 64;
-    ctx.fillStyle = kind === 'exit' ? '#14864a' : kind === 'notice' ? '#f2efe6' : '#141516';
-    ctx.fillRect(0, y, 512, 64);
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = kind === 'notice' ? '#1b1c1e' : kind === 'yellow' ? '#f5c518' : '#ffffff';
-    fitText(ctx, text, 488, 700, 36, FONT);
-    ctx.fillText(text, 256, y + 33);
-    this.texture.needsUpdate = true;
-    return row;
-  }
-
-  /** A sign `w` by `h` meters, its middle at `at`, facing `facing` (horizontal), showing row `row`; both sides with `two`. */
-  put(layer: MeshBuilder, at: Vector3, facing: Vector3, w: number, h: number, row: number, two = false): void {
-    // Looking at its face (against `facing`), the text runs to the right: x's way for a sign that faces +z.
-    const right = v(facing.z, 0, -facing.x).normalize().multiplyScalar(w / 2);
-    const up = v(0, h / 2, 0);
-    const v0 = 1 - (row + 1) / this.count, v1 = 1 - row / this.count;
-    const a = at.clone().sub(right).sub(up), b = at.clone().add(right).sub(up), c = at.clone().add(right).add(up), d = at.clone().sub(right).add(up);
-    const lift = facing.clone().normalize().multiplyScalar(0.01);
-    for (const [side, push] of two ? [[1, lift], [-1, lift.clone().negate()]] as const : [[1, lift]] as const) {
-      const [p, q, r, s] = [a, b, c, d].map((x) => x.clone().add(push));
-      // Seen from the front the text reads left to right; from behind, the back's own copy does too.
-      if (side > 0) {
-        layer.tri(p, q, r, rgb(0xffffff), { uvs: [[0, v0], [1, v0], [1, v1]] });
-        layer.tri(p, r, s, rgb(0xffffff), { uvs: [[0, v0], [1, v1], [0, v1]] });
-      } else {
-        layer.tri(q, p, s, rgb(0xffffff), { uvs: [[0, v0], [1, v0], [1, v1]] });
-        layer.tri(q, s, r, rgb(0xffffff), { uvs: [[0, v0], [1, v1], [0, v1]] });
-      }
-    }
-  }
-}
-
 /** A display of lit text (green on black), not baked: the departure boards. */
 function board(lines: string[], w: number, h: number): Mesh {
   const canvas = document.createElement('canvas');
@@ -267,6 +197,8 @@ export class Underground {
   /** How far along the line each place lies: the platforms' ends, the station's west end, the four tracks joined, the rails' end, the rock, the hoist, Haga's hall. */
   readonly at: { platformsE: number; platformsW: number; station: number; throat: number; railsEnd: number; rock: number; hoist: number; haga: number };
   private readonly tracks: Pt[][];
+  /** Whether Centralen is open to travellers, as the game starts. */
+  readonly open: boolean;
 
   /** @param clock the game's clock (epoch seconds): whether Centralen has opened yet, when a part is built. */
   constructor(private readonly file: UndergroundFile, private readonly physics: Physics, private readonly world: CityWorld, private readonly clock: () => number = () => Date.now() / 1000) {
@@ -290,11 +222,13 @@ export class Underground {
     flat.from = this.at.station;
     flat.to = this.at.haga;
     this.tracks = file.tracks;
+    this.open = clock() >= CENTRALEN_OPENS;
     this.register();
   }
 
   /** The name the status line gives where the player stands under the street. */
-  where(x: number, z: number): string {
+  where(x: number, z: number, y = -Infinity): string {
+    if (y > STREET_Y - 2) return sv.vastlanken.hall;
     const { s, d } = this.spine.locate(x, z);
     if (x < VL.station.west + 30 && d < 40) return sv.vastlanken.centralen;
     if (s >= this.at.haga - 10 && d < 40) return sv.vastlanken.haga;
@@ -303,7 +237,7 @@ export class Underground {
 
   /** The door the player's feet stand in, if any. */
   doorAt(feet: Vector3): Door | null {
-    for (const d of this.doors) if (Math.abs(feet.x - d.x) < d.half && Math.abs(feet.z - d.z) < d.half && Math.abs(feet.y - d.y) < 2) return d;
+    for (const d of this.doors) if (Math.abs(feet.x - d.x) < d.half && Math.abs(feet.z - d.z) < (d.halfZ ?? d.half) && Math.abs(feet.y - d.y) < 2) return d;
     return null;
   }
 
@@ -328,6 +262,15 @@ export class Underground {
     };
     const S = VL.station;
     lazily({ x0: S.east - 10, x1: S.west + 10, z0: S.wallS - 6, z1: S.wallN + 6 }, true, (c) => this.centralen(c));
+    // The station hall over the platforms, once it has opened: the same level of the world, so no dark between them.
+    const rooms = { x0: Math.min(...ROOMS.map((r) => r.x0)) - 1, x1: Math.max(...ROOMS.map((r) => r.x1)) + 1, z0: Math.min(...ROOMS.map((r) => r.z0)) - 1, z1: Math.max(...ROOMS.map((r) => r.z1)) + 1 };
+    if (this.open) lazily(rooms, true, (c) => stationHall(c, this.physics, this.wells(), this.minutes()));
+    for (const d of HALL_DOORS) {
+      const along = d.nx ? { half: 0.6, halfZ: 7.5 } : { half: 4, halfZ: 0.6 };
+      const yaw = Math.atan2(d.nx, d.nz);
+      this.doors.push({ x: d.door.x, z: d.door.z, y: STREET_Y, ...along, under: true, say: this.open ? 'stationIn' : 'stationShut', to: this.open ? { x: d.x - d.nx * 3, y: STREET_Y + 0.05, z: d.z - d.nz * 3, yaw } : null });
+      if (this.open) this.doors.push({ x: d.x - d.nx * 0.4, z: d.z - d.nz * 0.4, y: STREET_Y, ...along, under: false, say: 'stationOut', to: { x: d.out.x, y: STREET_Y + 0.05, z: d.out.z, yaw: yaw + Math.PI } });
+    }
     lazily({ x0: S.west - 10, x1: S.throat + 10, z0: -50, z1: 40 }, true, (c) => this.throat(c));
     for (let s = this.at.throat; s < this.at.haga; s += 130) {
       const from = s, to = Math.min(this.at.haga, s + 130);
@@ -347,6 +290,24 @@ export class Underground {
     );
     const door = this.exitDoor();
     this.doors.push({ x: door.x, z: door.z, y: door.y, half: 1.1, under: false, say: 'exitUp', to: { x: EXIT.x, y: STREET_Y + 0.05, z: EXIT.z - 2.6, yaw: 0 } });
+  }
+
+  /** The openings in the station hall's floor, over the second flight up from each platform's middle stairs. */
+  wells(): Rect[] {
+    const x0 = VL.stairs.middle + VL.stairs.length, half = VL.stairs.width / 2;
+    return this.file.platforms.map((p) => (Math.min(...p.map((q) => q[1])) + Math.max(...p.map((q) => q[1]))) / 2)
+      .map((z) => ({ x0: x0 + 1.3, x1: x0 + (STREET_Y - this.landing()) / Math.tan(Math.PI / 6), z0: z - half, z1: z + half }));
+  }
+
+  /** The landing at the top of the platforms' stairs. */
+  private landing(): number {
+    return RAIL_CENTRALEN + VL.platform + VL.stairs.rise;
+  }
+
+  /** The time of day in Stockholm, in minutes. */
+  private minutes(): number {
+    const t = stockholm(this.clock());
+    return t.hour * 60 + t.minute;
   }
 
   /** The plane round the line from `s0` to `s1`, `margin` meters out. */
@@ -400,7 +361,7 @@ export class Underground {
     const [x0, x1] = [S.east, S.west];
     const [zS, zN] = [S.wallS, S.wallN];
     const colS = S.columnS, colN = S.columnN, half = S.column / 2;
-    const opens = this.clock() < CENTRALEN_OPENS;
+    const opens = !this.open;
 
     // The track bed, and the four tracks on their slabs.
     face(s.lit, v(x0, yF, zS), v(x1, yF, zS), v(x1, yF, zN), v(x0, yF, zN), UP, C.bed, 4);
@@ -510,7 +471,7 @@ export class Underground {
       const pz = (p.z0 + p.z1) / 2;
       for (const [sx, up] of [[VL.stairs.east, sv.vastlanken.upPark], [VL.stairs.middle, sv.vastlanken.upGrand]] as const) {
         if (sx < p.x0 || sx + VL.stairs.length > p.x1) continue;
-        yield* this.stairBox(s, colliders, sx, pz, yP, yB, signs, art, up, opens);
+        yield* this.stairBox(s, colliders, sx, pz, yP, yB, signs, art, up, opens, !opens && sx === VL.stairs.middle);
       }
     }
 
@@ -542,7 +503,7 @@ export class Underground {
   }
 
   /** One glass box round an escalator, a stair and a second escalator, up from the platform at `x` to the hall above. */
-  private *stairBox(s: Section, colliders: StaticCollider[], x: number, zc: number, yP: number, yB: number, signs: Signs, art: MeshBuilder, up: string, opens: boolean): Generator<void, void> {
+  private *stairBox(s: Section, colliders: StaticCollider[], x: number, zc: number, yP: number, yB: number, signs: Signs, art: MeshBuilder, up: string, opens: boolean, through: boolean): Generator<void, void> {
     const { physics } = this;
     const L = VL.stairs.length, W = VL.stairs.width / 2, rise = VL.stairs.rise;
     const run = rise / Math.tan(Math.PI / 6);
@@ -560,41 +521,62 @@ export class Underground {
     face(panes, v(xc, yP, zc - W), v(xc, yP, zc + W), v(xc, yB, zc + W), v(xc, yB, zc - W), v(1, 0, 0), rgb(0xffffff), 50);
     s.lit.box({ x: xc - 0.05, y: yB - 0.12, z: zc - W }, { x: xc + 0.05, y: yB, z: zc + W }, C.black, ['py']);
     // The back pane is glass to see through, and a wall to walk against.
-    colliders.push(physics.box({ x: xc, y: yP, z: zc - W }, { x: xc + 0.1, y: shaftTop, z: zc + W }));
+    colliders.push(physics.box({ x: xc, y: yP, z: zc - W }, { x: xc + 0.1, y: through ? yTop - 0.2 : shaftTop, z: zc + W }));
     const pane = new Mesh(panes.build(), glass());
     pane.renderOrder = 1;
     s.extras.add(pane);
-    // Above the brass the box goes on up as a shaft of slate to the hall, where a shutter is down at its far end.
+    // Above the brass the box goes on up as a shaft of slate to the hall, where a shutter is down at its far end;
+    // or it goes on through (`through`), up a second flight to the station hall.
     const slate = s.artLayer(surfaces().slate);
     for (const [za, nz] of [[zc - W, 1], [zc + W, -1]] as const) face(slate, v(x, yB, za), v(xc, yB, za), v(xc, shaftTop, za), v(x, shaftTop, za), v(0, 0, nz), rgb(0xffffff), 3);
     face(slate, v(x, yB, zc - W), v(x, yB, zc + W), v(x, shaftTop, zc + W), v(x, shaftTop, zc - W), v(1, 0, 0), rgb(0xffffff), 3);
     face(slate, v(xc, yB, zc - W), v(xc, yB, zc + W), v(xc, yTop, zc + W), v(xc, yTop, zc - W), v(-1, 0, 0), rgb(0xffffff), 3);
     face(s.lit, v(x, shaftTop, zc - W), v(xc, shaftTop, zc - W), v(xc, shaftTop, zc + W), v(x, shaftTop, zc + W), DOWN, C.pale, 3);
-    face(s.lit, v(xc - 0.1, yTop, zc - W), v(xc - 0.1, yTop, zc + W), v(xc - 0.1, yTop + 3, zc + W), v(xc - 0.1, yTop + 3, zc - W), v(-1, 0, 0), C.shutter, 1);
-    for (let y = yTop + 0.15; y < yTop + 3; y += 0.15) s.lit.box({ x: xc - 0.12, y, z: zc - W + 0.1 }, { x: xc - 0.1, y: y + 0.02, z: zc + W - 0.1 }, rgb(0x6f7378));
+    if (!through) {
+      face(s.lit, v(xc - 0.1, yTop, zc - W), v(xc - 0.1, yTop, zc + W), v(xc - 0.1, yTop + 3, zc + W), v(xc - 0.1, yTop + 3, zc - W), v(-1, 0, 0), C.shutter, 1);
+      for (let y = yTop + 0.15; y < yTop + 3; y += 0.15) s.lit.box({ x: xc - 0.12, y, z: zc - W + 0.1 }, { x: xc - 0.1, y: y + 0.02, z: zc + W - 0.1 }, rgb(0x6f7378));
+    }
+    this.flight(s, colliders, xa, zc, yP, rise);
+    // The landing at the top, up to the shutter.
+    s.floor.box({ x: xb, y: yTop - 0.2, z: zc - W }, { x: xc, y: yTop, z: zc + W }, C.granite, ['ny']);
+    colliders.push(physics.box({ x: xb, y: yTop - 0.2, z: zc - W }, { x: xc, y: yTop, z: zc + W }));
+    if (through) {
+      // On from the landing to the hall's floor, between walls of slate, open over the steps from where the hall's well is.
+      const up2 = STREET_Y - yTop, xd = xc + up2 / Math.tan(Math.PI / 6), xw = xc + 1.3;
+      this.flight(s, colliders, xc, zc, yTop, up2);
+      for (const [z, nz] of [[zc - W, 1], [zc + W, -1]] as const) {
+        face(slate, v(xc, yTop, z), v(xd, yTop, z), v(xd, STREET_Y, z), v(xc, STREET_Y, z), v(0, 0, nz), rgb(0xffffff), 3);
+        colliders.push(physics.box({ x: xc, y: yTop, z: z - 0.05 }, { x: xd, y: STREET_Y, z: z + 0.05 }));
+      }
+      face(s.lit, v(xc, shaftTop, zc - W), v(xw, shaftTop, zc - W), v(xw, shaftTop, zc + W), v(xc, shaftTop, zc + W), DOWN, C.pale, 3);
+      face(slate, v(xw, shaftTop, zc - W), v(xw, shaftTop, zc + W), v(xw, STREET_Y, zc + W), v(xw, STREET_Y, zc - W), v(1, 0, 0), rgb(0xffffff), 3);
+      s.light((xc + xd) / 2, STREET_Y + 1.5, zc, LAMP.hall, 1.1, 10);
+    } else colliders.push(physics.box({ x: xc - 0.1, y: yTop, z: zc - W }, { x: xc + 0.5, y: shaftTop, z: zc + W }));
+    s.light(x + L / 2, yB - 0.6, zc, LAMP.warm, 0.9, 10);
+    s.light(xb, yTop + 2.6, zc, LAMP.hall, 0.9, 8);
+    // Its name over the way in, and on the shutter what it says.
+    signs.put(art, v(x - 0.05, yB - 0.6, zc), v(-1, 0, 0), 4.5, 0.55, signs.row(up, 'yellow'));
+    if (!through) signs.put(art, v(xc - 0.13, yTop + 1.5, zc), v(-1, 0, 0), 2.6, 0.5, signs.row(opens ? sv.vastlanken.opens : sv.vastlanken.closed, 'notice'));
+    yield;
+  }
+
+  /** Two escalators (stopped, walked like stairs) either side of a fixed stair, from (`xa`, `y`) up `rise` toward the west. */
+  private flight(s: Section, colliders: StaticCollider[], xa: number, zc: number, y: number, rise: number): void {
+    const { physics } = this;
+    const W = VL.stairs.width / 2, run = rise / Math.tan(Math.PI / 6), xb = xa + run;
     // The flights: two escalators (stopped, walked like stairs) either side of a fixed stair, all at the same slope.
     const slope = Math.atan2(rise, run);
     const len = Math.hypot(run, rise);
     for (const [za, zb, metal] of [[zc - W + 0.2, zc - 1.2, true], [zc - 1.2, zc + 1.2, false], [zc + 1.2, zc + W - 0.2, true]] as const) {
       // A step every 0.2 m up, as dark lines on the escalators and as treads on the stair.
       for (let k = 0; k < rise / 0.2; k++) {
-        const ax = xa + (k * 0.2) / Math.tan(slope), ay = yP + k * 0.2;
+        const ax = xa + (k * 0.2) / Math.tan(slope), ay = y + k * 0.2;
         s.lit.box({ x: ax, y: ay, z: za }, { x: ax + 0.2 / Math.tan(slope), y: ay + 0.2, z: zb }, metal ? (k % 2 ? rgb(0x9aa1a6) : rgb(0x5d646a)) : C.pale, ['ny']);
       }
       // The escalators' handrails, black, a metre over the steps all the way up.
-      if (metal) for (const zr of [za + 0.05, zb - 0.05]) slopedBar(s.lit, v(xa - 0.6, yP + 0.95, zr), v(xb + 0.6, yTop + 0.95, zr), 0.08, C.black);
-      colliders.push(physics.tiltedBox({ x: (xa + xb) / 2 + Math.sin(slope) * 0.1, y: yP + rise / 2 - Math.cos(slope) * 0.1, z: (za + zb) / 2 }, { x: len / 2, y: 0.1, z: (zb - za) / 2 }, slope));
+      if (metal) for (const zr of [za + 0.05, zb - 0.05]) slopedBar(s.lit, v(xa - 0.6, y + 0.95, zr), v(xb + 0.6, (y + rise) + 0.95, zr), 0.08, C.black);
+      colliders.push(physics.tiltedBox({ x: (xa + xb) / 2 + Math.sin(slope) * 0.1, y: y + rise / 2 - Math.cos(slope) * 0.1, z: (za + zb) / 2 }, { x: len / 2, y: 0.1, z: (zb - za) / 2 }, slope));
     }
-    // The landing at the top, up to the shutter.
-    s.floor.box({ x: xb, y: yTop - 0.2, z: zc - W }, { x: xc, y: yTop, z: zc + W }, C.granite, ['ny']);
-    colliders.push(physics.box({ x: xb, y: yTop - 0.2, z: zc - W }, { x: xc, y: yTop, z: zc + W }));
-    colliders.push(physics.box({ x: xc - 0.1, y: yTop, z: zc - W }, { x: xc + 0.5, y: shaftTop, z: zc + W }));
-    s.light(x + L / 2, yB - 0.6, zc, LAMP.warm, 0.9, 10);
-    s.light(xb, yTop + 2.6, zc, LAMP.hall, 0.9, 8);
-    // Its name over the way in, and on the shutter what it says.
-    signs.put(art, v(x - 0.05, yB - 0.6, zc), v(-1, 0, 0), 4.5, 0.55, signs.row(up, 'yellow'));
-    signs.put(art, v(xc - 0.13, yTop + 1.5, zc), v(-1, 0, 0), 2.6, 0.5, signs.row(opens ? sv.vastlanken.opens : sv.vastlanken.closed, 'notice'));
-    yield;
   }
 
   // ---- The throat: four tracks to two, west of the platforms ----

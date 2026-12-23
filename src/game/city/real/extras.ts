@@ -123,8 +123,21 @@ export function layExtras(s: Section, ring: Vector2[], eaves: number, extras: Ex
         };
         ring_(r + 0.5, r + 1.1, 0.25, scale(paint, 1.05));
         ring_(r, r + 0.5, 0.14, scale(paint, 0.8));
-        for (let k = 0; k < n; k++) s.unlit.tri(at(m, Math.max(0, spring), 0.1), p(((k + 1) / n) * Math.PI, r, 0.1), p((k / n) * Math.PI, r, 0.1), pane);
-        if (spring > 0) s.unlit.quad(at(m - r, 0, 0.1), at(m + r, 0, 0.1), at(m + r, spring, 0.1), at(m - r, spring, 0.1), pane);
+        if (e.wide < 7 || phone) {
+          for (let k = 0; k < n; k++) s.unlit.tri(at(m, Math.max(0, spring), 0.1), p(((k + 1) / n) * Math.PI, r, 0.1), p((k / n) * Math.PI, r, 0.1), pane);
+          if (spring > 0) s.unlit.quad(at(m - r, 0, 0.1), at(m + r, 0, 0.1), at(m + r, spring, 0.1), at(m - r, spring, 0.1), pane);
+        } else {
+          // A hall behind it: brightest over the floor and dimmer up under the vault, a round of light further in, and globes.
+          const cols = 24, rows = 8;
+          const edge = (t: number) => Math.max(0, spring) + Math.sqrt(Math.max(0, r * r - t * t)) * (spring < 0 ? e.high / r : 1);
+          for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+            const [t0, t1] = [-r + (e.wide * i) / cols, -r + (e.wide * (i + 1)) / cols], [h0, h1] = [(e.high * j) / rows, (e.high * (j + 1)) / rows];
+            if (h0 >= Math.max(edge(t0), edge(t1))) continue;
+            const inner = Math.hypot((t0 + t1) / 2 / r, (h0 + h1) / 2 / e.high), glow = (inner < 0.62 ? 1.12 : inner < 0.76 ? 0.72 : 0.9) * (1.1 - (0.4 * j) / rows);
+            s.unlit.quad(at(m + t0, Math.min(h0, edge(t0)), 0.1), at(m + t1, Math.min(h0, edge(t1)), 0.1), at(m + t1, Math.min(h1, edge(t1)), 0.1), at(m + t0, Math.min(h1, edge(t0)), 0.1), scale(pane, glow));
+          }
+          if (evening) for (const [t, h] of [[-0.42, 0.6], [-0.3, 0.68], [0, 0.72], [0.12, 0.62], [0.4, 0.58]]) s.unlit.quad(at(m + t * r - 0.14, h * e.high - 0.14, 0.12), at(m + t * r + 0.14, h * e.high - 0.14, 0.12), at(m + t * r + 0.14, h * e.high + 0.14, 0.12), at(m + t * r - 0.14, h * e.high + 0.14, 0.12), rgb(0xfff8e6));
+        }
         const bar = rgb(0x2e2a28);
         for (let t = -r + e.wide / 8; t < r - 0.1; t += e.wide / 8) {
           const top = Math.max(0, spring) + Math.sqrt(Math.max(0, r * r - t * t)) * (spring < 0 ? e.high / r : 1);

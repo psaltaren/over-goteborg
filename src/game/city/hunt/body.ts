@@ -2,6 +2,7 @@
 
 import { Vector3, type PerspectiveCamera } from 'three';
 import { STREET_Y } from '../geo';
+import { SELF } from './aid';
 import type { Footprint } from '../aside';
 import type { Marks } from './marks';
 import type { Person } from './person';
@@ -16,11 +17,20 @@ export interface Blow {
   low: boolean;
 }
 
+/** What can be the end of one: told on the way back. */
+export type Cause = 'tram' | 'car' | 'crash' | 'bite' | 'fist' | 'shock' | 'fall';
+
 /** Hurt this badly one leaves a trail. */
 export const BLEEDS = 72;
+/** And for so many seconds after the last wound. */
+const FRESH = 26;
+/** Killed: seconds until it is said by what, and until one is on the way back. */
+export const DEATH = { told: 0.5, over: 1.75 } as const;
 
 export class Body {
   health = 100;
+  why: Cause = 'fall';
+  private fresh = 0;
   down: Ragdoll | null = null;
   /** Real seconds since the blow. */
   private since = 0;
@@ -37,18 +47,31 @@ export class Body {
   /** How fast time runs: slowly while one flies. */
   get tempo(): number {
     if (!this.down) return 1;
+    // Killed there is no use in lying there.
+    if (this.dead) return this.since < 0.4 ? 0.3 : 0.9;
     return this.since < 0.9 ? 0.28 : Math.min(1, 0.28 + (this.since - 0.9) * 1.2);
   }
 
   get dead(): boolean { return this.health <= 0; }
   /** Lying still, or as good as. */
   get still(): boolean { return !!this.down && (this.down.age > 6 || (this.down.age > 1.5 && this.down.speed < 0.6)); }
+  /** Killed, and it has been seen. */
+  get told(): boolean { return this.dead && !!this.down && this.since > DEATH.told; }
+  get over(): boolean { return this.dead && !!this.down && this.since > DEATH.over; }
   get rising(): boolean { return this.getting > 0; }
 
-  strike(b: Blow, camera: PerspectiveCamera): void {
+  /** Loses some health to something; true if it was the last. */
+  hurt(much: number, why: Cause): boolean {
+    this.health = Math.max(0, this.health - much);
+    this.why = why;
+    if (much > 0) this.fresh = FRESH;
+    return this.health <= 0;
+  }
+
+  strike(b: Blow, camera: PerspectiveCamera, why: Cause = b.low ? 'car' : 'tram'): void {
     if (this.down) return;
     const { me, marks, sounds } = this;
-    this.health = Math.max(0, this.health - b.damage);
+    this.hurt(b.damage, why);
     const at = me.root.position, fast = Math.hypot(b.x, b.z) || 1, way = { x: b.x / fast, z: b.z / fast };
     this.down = new Ragdoll(me, b, b.low);
     this.since = this.landed = 0;
@@ -123,12 +146,13 @@ export class Body {
     this.getting = seconds * 0.75;
   }
 
-  /** On one's feet: healing slowly, dripping while badly hurt. */
+  /** On one's feet: what is worst heals by itself, the rest takes a dressing; dripping for a while after a wound. */
   walk(dt: number, moved: number): void {
     this.getting = Math.max(0, this.getting - dt);
-    this.health = Math.min(100, this.health + dt * (this.health < 40 ? 1.6 : 0.9));
+    if (this.health < SELF) this.health = Math.min(SELF, this.health + dt * 1.6);
+    this.fresh = Math.max(0, this.fresh - dt);
     this.me.blood.value = Math.max(0, this.me.blood.value - dt * 0.0016);
-    if (this.health >= BLEEDS) return;
+    if (this.health >= BLEEDS || this.fresh <= 0) return;
     this.drip += moved;
     if (this.drip < 1.6 + this.health * 0.035) return;
     this.drip = 0;

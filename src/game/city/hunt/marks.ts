@@ -135,9 +135,9 @@ export class Marks {
   }
 
   /** Blood on the ground at a place, `size` meters across half of it. */
-  lay(kind: 'splash' | 'pool' | 'smear', x: number, y: number, z: number, size: number, yaw = Math.random() * 7, long = size): void {
+  lay(kind: 'splash' | 'pool' | 'smear', x: number, y: number, z: number, size: number, yaw = Math.random() * 7, long = size, much = 1): void {
     if (!this.bloody) return;
-    this.blood.push({ x, y: this.groundAt(x, y, z), z, w: kind === 'pool' ? size * 0.25 : size, h: kind === 'pool' ? size * 0.25 : long, yaw, kind, seed: Math.random(), much: 1, to: size, age: 0 });
+    this.blood.push({ x, y: this.groundAt(x, y, z), z, w: kind === 'pool' ? size * 0.25 : size, h: kind === 'pool' ? size * 0.25 : long, yaw, kind, seed: Math.random(), much, to: size, age: 0 });
     const room = this.most - this.followers.size - 4;
     if (this.blood.length > room) this.blood.splice(0, this.blood.length - room);
   }

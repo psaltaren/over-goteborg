@@ -5,6 +5,7 @@
 import { inFootprint, type Footprint } from '../aside';
 import type { Pt } from '../geo';
 import { TRACK, type Ground } from './nav';
+import { Wear } from './wear';
 
 /** Half a car's length and width, and how far apart its axles stand from the middle. */
 export const CAR = { hl: 2.15, hw: 0.9, axle: 1.35 } as const;
@@ -169,6 +170,7 @@ export class Car {
   lane = 0;
   meets: Array<{ node: number; s: number }> = [];
   notice = 0;
+  readonly wear = new Wear();
   /** Seconds left of pushing past another. */
   past = 0;
 
@@ -373,14 +375,19 @@ export class Traffic {
   }
 }
 
+/** 80 km/h, given the room for it. */
+export const TOP_SPEED = 22.5;
+
 /** A car with the player at the wheel, in the shape of `player.wheels`. Pointing along -z at heading 0, as the player. */
 export class Driving {
   speed = 0;
+  /** What the engine gives, 0 to 1: a wreck only rolls. */
+  power = 1;
   constructor(public heading: number) {}
 
   drive(dt: number, forward: number, side: number, yaw: number): number {
-    const f = Math.max(-1, Math.min(1, forward)), s = Math.max(-1, Math.min(1, side));
-    if (f > 0) this.speed += (this.speed < 0 ? 9 : 5.2 * (1 - this.speed / 19)) * f * dt;
+    const f = this.power > 0 ? Math.max(-1, Math.min(1, forward)) : Math.min(0, forward) * (this.speed > 0.1 ? 1 : 0), s = Math.max(-1, Math.min(1, side));
+    if (f > 0) this.speed += (this.speed < 0 ? 9 : 5.2 * this.power * (1 - this.speed / (TOP_SPEED * this.power))) * f * dt;
     else if (f < 0) this.speed = Math.max(-4, this.speed + (this.speed > 0 ? 10 : 3.5) * f * dt);
     this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (f ? 0.25 : 1.6) * dt);
     // Tighter the slower it goes, and only as it rolls.

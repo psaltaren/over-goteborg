@@ -10,7 +10,7 @@
 .hunt-eye { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 5px 14px; border-radius: 99px; background: #0b0d14b8; font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
 .hunt-eye[hidden] { display: none; }
 .hunt-eye.is-seen { background: #8d1414d9; }
-.hunt-turbo { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 99px; background: #0b0d14b8; font-size: 14px; font-weight: 600; }
+.hunt-turbo { position: absolute; left: 50%; bottom: 92px; --at: translateX(-50%); transform: var(--at); white-space: nowrap; display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 99px; background: #0b0d14b8; font-size: 14px; font-weight: 600; }
 .hunt-turbo[hidden] { display: none; }
 .hunt-turbo i { width: 96px; height: 7px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
 .hunt-turbo b { display: block; height: 100%; background: #2fd0b0; transform-origin: left; transform: scaleX(var(--charge, 1)); }
@@ -30,7 +30,25 @@
 .hunt-phone b { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 13px; color: #8fd3ff; }
 .hunt-phone.is-mira b { color: #ffd45e; }
 .hunt-phone p { margin: 0; font-size: 16px; }
-.hunt-goal { position: absolute; left: 24px; top: 108px; max-width: min(360px, calc(100% - 48px)); padding: 7px 12px; border-left: 3px solid #ffb040; background: #0b0d14a8; font-size: 15px; font-weight: 600; }
+.hunt-side { position: absolute; left: 24px; top: 106px; display: grid; gap: 7px; justify-items: start; max-width: min(360px, calc(100% - 48px)); }
+.hunt-life { display: flex; align-items: center; gap: 8px; padding: 5px 11px 5px 9px; border-radius: 99px; background: #0b0d14b8; }
+.hunt-life svg { width: 16px; height: 16px; fill: #ff5d55; }
+.hunt-life i, .hunt-breath { display: block; width: 132px; height: 8px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
+.hunt-life b, .hunt-breath b { display: block; height: 100%; transform-origin: left; }
+.hunt-life b { background: #5fd38a; transform: scaleX(var(--life, 1)); transition: transform 0.18s ease-out; }
+.hunt-life.is-mid b { background: #ffb040; }
+.hunt-life.is-low b { background: #ff4b42; }
+.hunt-life.is-low { animation: hunt-blink 0.8s steps(2) infinite; }
+.hunt-breath { height: 4px; margin-left: 33px; opacity: 0; transition: opacity 0.4s; }
+.hunt-breath b { background: #8fd3ff; transform: scaleX(var(--breath, 1)); }
+.is-spent .hunt-breath { opacity: 1; }
+.hunt-dead { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center; background: #0a0204a0; opacity: 0; transition: opacity 0.12s; }
+.hunt-dead.is-on { opacity: 1; }
+.hunt-dead h2 { margin: 0; font-size: 46px; line-height: 1.05; letter-spacing: -0.02em; color: #ff5d55; }
+.hunt-dead p { margin: 0; font-size: 19px; font-weight: 600; }
+.hunt-turbo.is-ready { animation: hunt-ready 1.1s ease-in-out infinite; }
+@keyframes hunt-ready { 50% { background: #1d6b5cf2; transform: var(--at) scale(1.05); } }
+.hunt-goal { padding: 7px 12px; border-left: 3px solid #ffb040; background: #0b0d14a8; font-size: 15px; font-weight: 600; }
 .hunt-goal[hidden] { display: none; }
 .hunt-card { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; overflow-y: auto; background: #06070ce8; pointer-events: auto; }
 .hunt-card[hidden] { display: none; }
@@ -46,11 +64,12 @@
 .hunt-buttons { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 290px; display: grid; gap: 10px; pointer-events: auto; }
 .hunt-buttons button { width: 64px; height: 64px; border: 1px solid #ffffff4a; border-radius: 50%; background: #10131cb8; color: #fff; font: 600 13px/1.1 system-ui, sans-serif; }
 .hunt-buttons button.is-on { background: #3b5b86d9; }
-.is-touch .hunt-phone { top: 148px; right: 12px; }
+.is-touch .hunt-gun { top: 74px; bottom: auto; right: 14px; }
+.is-touch .hunt-phone { top: 188px; right: 12px; }
 .is-touch .hunt-stars { top: 78px; right: 16px; }
-.is-touch .hunt-goal { top: 84px; left: 12px; max-width: calc(100% - 150px); }
+.is-touch .hunt-side { top: 80px; left: 12px; gap: 5px; max-width: calc(100% - 150px); }
 .is-touch .hunt-eye { bottom: 210px; }
-.is-touch .hunt-turbo { left: 16px; bottom: 180px; transform: none; }
-@media (prefers-reduced-motion: reduce) { .hunt-phone { transition: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
+.is-touch .hunt-turbo { left: 16px; bottom: 206px; --at: none; }
+@media (prefers-reduced-motion: reduce) { .hunt-phone { transition: none; } .hunt-life.is-low, .hunt-turbo.is-ready { animation: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
 /* A phone on its side has no height for a column: a row, beside the game's own buttons. */
 @media (max-height: 500px) { .is-touch .hunt-buttons { grid-auto-flow: column; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }

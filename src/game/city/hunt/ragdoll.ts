@@ -23,10 +23,14 @@ const APART: Array<[number, number, number]> = [
   [HL, FL, 0.45], [HR, FR, 0.45], [HEAD, HL, 0.86], [HEAD, HR, 0.86], [KL, KR, 0.8], [KL, SL, 0.42], [KR, SR, 0.42], [EL, HR, 0.6], [ER, HL, 0.6], [WL, HEAD, 0.5], [WR, HEAD, 0.5], [KL, SR, 0.42], [KR, SL, 0.42],
 ];
 const GRAVITY = 9.8;
+/** Cloth over wet stone: what stops a body is the same however fast it goes, so twice the speed goes four times as far. */
+export const DRAG = 0.56;
+/** A car stands this high over the street: what lies there goes under it, and only the wheels meet it. */
+const UNDER = 0.36;
 
 /** What the body may run into: the ground's height, walls, and whatever drives. */
 /** Something solid that drives: a tram is a wall, a car has a bonnet to land on. */
-export type Solid = Footprint & { car?: boolean };
+export type Solid = Footprint & { car?: boolean; speed?: number };
 export interface Surroundings { ground: number; open(x: number, z: number): boolean; boxes: Solid[] }
 /** How high a car stands, so far along from its middle. */
 const carTop = (along: number): number => (along > 1.1 || along < -1.95 ? 0.95 : along > 0.2 ? 0.95 + (1.1 - along) * 0.55 : 1.46);
@@ -77,6 +81,24 @@ export class Ragdoll {
     });
   }
 
+  /** A wheel goes over it: whichever points are under one are pressed down and dragged along. Returns how many, and the highest of them in the body (the head is 4). */
+  crush(f: Footprint, speed: number, ground: number, axle: number, track: number): { n: number; head: boolean; side: number; front: number } | null {
+    let n = 0, head = false, side = 0, front = 0;
+    this.points.forEach((p, i) => {
+      if (p.y > ground + 0.5) return;
+      const ux = p.x - f.x, uz = p.z - f.z, along = ux * f.dx + uz * f.dz, across = -ux * f.dz + uz * f.dx;
+      if (Math.abs(Math.abs(along) - axle) > 0.34 || Math.abs(Math.abs(across) - track) > 0.22) return;
+      n++;
+      if (i === HEAD) head = true;
+      side = Math.sign(across);
+      front = Math.sign(along) * (Math.sign(speed) || 1);
+      p.y = ground + POINTS[i][1];
+      const k = speed * 0.22 * STEP;
+      this.before[i].set(p.x - f.dx * k, p.y + 0.4 * STEP, p.z - f.dz * k);
+    });
+    return n ? { n, head, side, front } : null;
+  }
+
   private middle(a: number, b: number, out: Vector3): Vector3 { return out.copy(this.points[a]).add(this.points[b]).multiplyScalar(0.5); }
 
   /** Which way the hips or the shoulders face: across from right to left, and up toward the other pair. */
@@ -104,8 +126,7 @@ export class Ragdoll {
       V.copy(p).sub(q);
       q.copy(p);
       const lying = p.y < near.ground + thick + 0.012;
-      // Wet stone: a body slides on it a good way.
-      V.multiplyScalar(lying ? 0.968 : 0.9985);
+      if (lying) { const h = Math.hypot(V.x, V.z), k = h > 0 ? Math.max(0, 1 - (DRAG * GRAVITY * STEP * STEP) / h) : 0; V.x *= k; V.z *= k; V.y *= 0.968; } else V.multiplyScalar(0.9993);
       if (lying && V.lengthSq() < 1e-6) V.set(0, 0, 0);
       fast = Math.max(fast, V.length() / STEP);
       p.add(V);
@@ -124,10 +145,20 @@ export class Ragdoll {
           const outAlong = f.hl + thick - Math.abs(along), outAcross = f.hw + thick - Math.abs(across);
           if (outAlong <= 0 || outAcross <= 0) continue;
           if (f.car) {
+            const inside = Math.min(outAlong, outAcross), goes = Math.abs(f.speed ?? 0) > 0.8;
+            if (p.y < near.ground + UNDER && (goes || inside > 0.35)) continue;
+            // What is under it stays there until it has gone.
+            if (goes && inside > 0.3 && q.y < near.ground + 0.62) { p.y = near.ground + UNDER; continue; }
             // Over the bonnet, if that is the shorter way out.
             const up = near.ground + carTop(along) + thick - p.y;
             if (up <= 0) continue;
-            if (up < outAlong && up < outAcross) { p.y += up; q.x += (p.x - q.x) * 0.06; q.z += (p.z - q.z) * 0.06; continue; }
+            if (up < outAlong && up < outAcross) {
+              // Carried along a little by what it lies on, and off it again.
+              const v = (f.speed ?? 0) * STEP;
+              p.y += up;
+              q.x += (p.x - q.x - f.dx * v) * 0.004; q.z += (p.z - q.z - f.dz * v) * 0.004;
+              continue;
+            }
           }
           if (outAlong < outAcross) { const s = Math.sign(along) * outAlong; p.x += f.dx * s; p.z += f.dz * s; }
           else { const s = Math.sign(across) * outAcross; p.x += -f.dz * s; p.z += f.dx * s; }

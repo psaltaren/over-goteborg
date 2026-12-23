@@ -25,11 +25,14 @@ export interface Setting {
   blow(by: Actor): void;
 }
 
-/** How a tram or a car throws whoever it meets. */
+/**
+ * How a tram or a car throws whoever it meets. Slowly it only topples them; at town speed the legs go and the body comes
+ * up over the bonnet; faster than that it is thrown. A fifth is added to what a body really gets, so that it shows.
+ */
 export function blowOf(f: Footprint, speed: number, x: number, z: number, low: boolean): Blow {
-  const way = Math.sign(speed), across = Math.sign(-(x - f.x) * f.dz + (z - f.z) * f.dx) || 1, fast = Math.min(low ? 14 : 12, Math.abs(speed));
-  const k = fast * (low ? 0.85 : 1.05);
-  return { x: f.dx * way * k - f.dz * across * 1.4, y: 1.9 + k * 0.16, z: f.dz * way * k + f.dx * across * 1.4, damage: low ? Math.min(100, 12 + fast * 7) : fast > 5 ? 100 : 60, low };
+  const way = Math.sign(speed), across = Math.sign(-(x - f.x) * f.dz + (z - f.z) * f.dx) || 1, fast = Math.abs(speed);
+  const k = fast * (low ? 0.9 + fast * 0.003 : 1.05), up = low ? (fast < 5 ? 0.5 + fast * 0.12 : 1.1 + (fast - 5) * 0.2) : 1.9 + k * 0.14;
+  return { x: f.dx * way * k - f.dz * across * 1.4, y: up, z: f.dz * way * k + f.dx * across * 1.4, damage: low ? Math.min(100, 12 + fast * 7) : fast > 5 ? 100 : 60, low };
 }
 
 const HIT = 2.4;
@@ -71,6 +74,9 @@ export class Crowd {
   /** Where the police last saw the player. */
   last: Pt = [0, 0];
   private lookout = 0;
+
+  /** A wheel went over someone. */
+  over: ((car: Car, at: { side: number; front: number }) => void) | null = null;
 
   constructor(private readonly set: Setting, private readonly makers: Array<() => Person>, private readonly officer: () => Person, public most: number, private readonly random: () => number = Math.random) {}
 
@@ -169,7 +175,7 @@ export class Crowd {
 
   /** What drives into them. */
   private meet(a: Actor, cars: Car[], mine: Car | null, trams: Array<{ sections: Footprint[]; speed: number }>, struck: Actor[]): void {
-    if (a.doll) return;
+    if (a.doll) { for (const c of cars) { const got = a.wheels(c); if (got) this.over?.(c, got); } return; }
     const { x, z } = a.walker;
     for (const c of cars) if (Math.abs(c.speed) > HIT && inFootprint(c.foot, x, z, 0.25)) {
       a.strike(blowOf(c.foot, c.speed, x, z, true), Math.abs(c.speed) > 8 ? Infinity : 7);

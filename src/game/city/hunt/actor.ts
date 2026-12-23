@@ -7,6 +7,7 @@ import type { Ground } from './nav';
 import type { Person } from './person';
 import { Ragdoll, type Surroundings } from './ragdoll';
 import type { Blow } from './body';
+import { CAR, type Car } from './traffic';
 import type { V3 } from './impact';
 import { Fighter, GRIT } from './fight';
 import type { HuntSounds } from './sounds';
@@ -61,8 +62,8 @@ export class Actor {
     this.sounds.play('hit', { x: walker.x, y: this.y + 1, z: walker.z });
     // Only knocked over: nothing bleeds.
     if (b.damage <= 0) { this.pooled = true; return; }
-    marks.spray(walker.x, this.y + 1.1, walker.z, way, Math.round(20 + 70 * much), 1.5 + fast * 0.3);
-    marks.lay('splash', walker.x + way.x * 0.4, this.y + 0.4, walker.z + way.z * 0.4, 0.25 + 0.3 * much);
+    marks.spray(walker.x, this.y + 1.1, walker.z, way, Math.round(20 + 70 * much + Math.min(40, fast * 2.5)), 1.5 + fast * 0.36);
+    marks.lay('splash', walker.x + way.x * 0.4, this.y + 0.4, walker.z + way.z * 0.4, 0.25 + 0.3 * much + Math.min(0.35, fast * 0.018));
     if (marks.bloody) person.blood.value = Math.min(0.72, person.blood.value + 0.2 + 0.3 * much);
   }
 
@@ -89,10 +90,32 @@ export class Actor {
     this.person.flex.knock('chest', { x: at[0], y: at[1], z: at[2] }, { x: way.x, y: 0, z: way.z }, newtonSeconds);
   }
 
+  /** Seconds until a wheel is felt again. */
+  private rolled = 0;
+  /** What a car's wheels do to one who lies there; null if none of them goes over. */
+  wheels(car: Car): { head: boolean; side: number; front: number } | null {
+    const { doll: d, marks } = this;
+    if (!d || this.rolled > 0 || Math.abs(car.speed) < 1 || d.age < 0.25) return null;
+    const h = d.middleOfHips, f = car.foot;
+    if (Math.abs(h.x - f.x) + Math.abs(h.z - f.z) > 5.5) return null;
+    const ground = this.around.height(h.x, h.z), got = d.crush(f, car.speed, ground, CAR.axle, 0.8);
+    if (!got) return null;
+    this.rolled = Math.min(0.5, 1.3 / Math.abs(car.speed));
+    const way = { x: f.dx * Math.sign(car.speed), z: f.dz * Math.sign(car.speed) };
+    this.wounded = true;
+    this.sounds.play('crunch', h);
+    marks.spray(h.x, ground + 0.2, h.z, way, 26, 1.6 + Math.min(4, Math.abs(car.speed) * 0.25));
+    marks.lay('splash', h.x + way.x * 0.3, ground + 0.3, h.z + way.z * 0.3, 0.5);
+    if (marks.bloody) this.person.blood.value = Math.min(0.8, this.person.blood.value + 0.12);
+    if (Math.abs(car.speed) > 2.5) this.lies = Math.max(this.lies, 14);
+    return got;
+  }
+
   /** After the walker has moved (or while it lies there). `far` ones are not posed. */
   update(dt: number, visible: boolean): void {
     const { person, walker, marks } = this;
     person.root.visible = visible;
+    this.rolled = Math.max(0, this.rolled - dt);
     if (this.doll) {
       const d = this.doll, hips = d.middleOfHips, ground = this.around.height(hips.x, hips.z);
       d.update(dt, { ground, open: (x, z) => this.ground.open(x, z), boxes: this.around.boxes() });

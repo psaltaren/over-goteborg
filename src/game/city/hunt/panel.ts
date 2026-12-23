@@ -3,6 +3,7 @@
 
 import './hunt.css';
 import { text } from '../../i18n/text';
+import type { Cause } from './body';
 
 const BLOOD_KEY = 'over-goteborg:jakt-blod';
 
@@ -14,6 +15,8 @@ export class Panel {
   private readonly eye: HTMLElement;
   private readonly turbo: HTMLElement;
   private readonly card: HTMLElement;
+  private readonly life: HTMLElement;
+  private readonly dead: HTMLElement;
   private phoneTimer = 0;
   private shownStars = '';
   blood = true;
@@ -21,16 +24,34 @@ export class Panel {
   constructor(parent: HTMLElement) {
     try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
     this.root.className = 'hunt';
-    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-goal" hidden></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
     parent.append(this.root);
     const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
-    [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card'].map(at);
+    [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card, this.life, this.dead] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card', 'life', 'dead'].map(at);
+    this.life.setAttribute('aria-label', text.jakt.health);
   }
 
   /** How hurt and how afraid, 0 to 1 each. */
   feel(hurt: number, fear: number): void {
     this.root.style.setProperty('--hurt', hurt.toFixed(2));
     this.root.style.setProperty('--fear', fear.toFixed(2));
+  }
+
+  /** Health, 0 to 100, and breath, 0 to 1 (seen only when some is spent). */
+  setLife(health: number, breath: number): void {
+    const n = String(Math.ceil(health));
+    if (this.life.getAttribute('aria-valuenow') !== n) this.life.setAttribute('aria-valuenow', n);
+    this.root.style.setProperty('--life', (health / 100).toFixed(3));
+    this.root.style.setProperty('--breath', breath.toFixed(2));
+    this.life.classList.toggle('is-low', health < 30);
+    this.life.classList.toggle('is-mid', health >= 30 && health < 60);
+    this.root.classList.toggle('is-spent', breath < 0.97);
+  }
+
+  /** Killed, and by what; null when one is up again. */
+  setDead(why: Cause | null): void {
+    if (why) { this.dead.firstElementChild!.textContent = text.jakt.dead.title; this.dead.lastElementChild!.textContent = text.jakt.dead[why]; }
+    this.dead.classList.toggle('is-on', why !== null);
   }
 
   /** The warning before it starts, with the blood to turn off; `from` a place got to before, to go on from. */
@@ -118,14 +139,16 @@ export class Panel {
     gun.classList.toggle('is-empty', !g.loaded && !g.loading);
   }
 
-  /** What is left of the scooter's burst, 0 to 1; null off the scooter. */
-  setTurbo(charge: number | null, on: boolean): void {
+  /** What is left of the scooter's burst, 0 to 1; null off the scooter. `hint` says how to use it. */
+  setTurbo(charge: number | null, on: boolean, hint: string | null = null): void {
     this.turbo.hidden = charge === null;
     if (charge === null) return;
     this.turbo.classList.toggle('is-on', on);
     this.turbo.style.setProperty('--charge', charge.toFixed(2));
     const span = this.turbo.querySelector('span')!;
-    if (span.textContent !== text.jakt.turbo) span.textContent = text.jakt.turbo;
+    const label = hint ?? text.jakt.turbo;
+    this.turbo.classList.toggle('is-ready', hint !== null);
+    if (span.textContent !== label) span.textContent = label;
   }
 
   setStars(n: number, cooling: boolean): void {

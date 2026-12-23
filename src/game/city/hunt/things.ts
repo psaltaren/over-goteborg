@@ -33,6 +33,15 @@ export function parcel(): Mesh {
   return thing([[0.42, 0.26, 0.32, 0, 0.13, 0, [0.46, 0.29, 0.15]], [0.07, 0.262, 0.322, 0, 0.13, 0, [0.62, 0.48, 0.28]], [0.13, 0.005, 0.09, 0.12, 0.262, 0.05, [0.85, 0.84, 0.8]]]);
 }
 
+/** A dressing: a green box with a white cross on its lid and on its sides. */
+export function kit(): BufferGeometry {
+  const white: Box[6] = [1.5, 1.6, 1.5], green: Box[6] = [0.02, 0.42, 0.16];
+  return boxes([
+    [0.4, 0.15, 0.3, 0, 0.075, 0, green], [0.2, 0.008, 0.06, 0, 0.152, 0, white], [0.06, 0.008, 0.2, 0, 0.153, 0, white],
+    [0.11, 0.035, 0.306, 0, 0.075, 0, white], [0.035, 0.11, 0.308, 0, 0.075, 0, white], [0.12, 0.03, 0.04, 0, 0.165, 0, [0.05, 0.06, 0.06]],
+  ]);
+}
+
 /** A police officer's yellow vest with its two pale bands, and a dark cap, hung on a figure's own joints. */
 export function uniform(person: Person): Person {
   const { root, bones } = person, chest = bones.get('spine_02'), head = bones.get('head') ?? bones.get('Head');

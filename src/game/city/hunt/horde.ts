@@ -17,14 +17,20 @@ import type { HuntSounds } from './sounds';
 import type { Car, Soul } from './traffic';
 import type { Noise } from './undead';
 
+/** What one of them was done with by. */
+export type How = 'bar' | 'finish' | 'shot' | 'head' | 'car' | 'tram' | 'canal' | 'fall';
+
 export interface Yard {
   group: Group; ground: Ground; marks: Marks; sounds: HuntSounds; around: Around;
   visible(x: number, z: number): boolean;
   light(x: number, z: number): number;
   /** Whether one there sees the player. */
   sees(a: Dead): boolean;
-  /** One of the cars ran into one of them, this hard. */
+  /** One of the cars ran into one of them, this hard; or a wheel of it went over one. */
   ran?(car: Car, speed: number): void;
+  over?(car: Car, at: { side: number; front: number }): void;
+  /** One of them is done with, and by what. */
+  died?(d: Dead, how: How): void;
 }
 
 /** What the player is to them this moment. */
@@ -88,18 +94,18 @@ export class Horde {
   noise(at: Pt, loud: number): void { const n: Noise = { at, loud }; for (const d of this.all) if (!d.dead && !d.ghost && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
 
   /** Struck by something: the wounds, the fall, and what comes off. */
-  strike(d: Dead, part: Part, at: V3, way: V3, force: number, push: number, tool: Tool): Hurt & { sway: Sway; phone: boolean } {
+  strike(d: Dead, part: Part, at: V3, way: V3, force: number, push: number, tool: Tool, how: How = tool === 'shot' ? (part === 'head' ? 'head' : 'shot') : tool === 'wheels' ? 'car' : 'bar'): Hurt & { sway: Sway; phone: boolean } {
     const phone = d.lit && part === 'chest' && d.phone(P).distanceTo(S.set(...at)) < (tool === 'shot' ? 0.1 : 0.15);
     // Cut while it still stands as it stood: the piece is taken out of the pose it had.
     const cut = d.marksBloody && CUTS[part] ? CUTS[part]! : null;
     const was = d.dead, hurt = d.hit(part, at, way, force, push, tool, phone);
     if (hurt.off && cut) this.off(d, hurt.off, way, push);
     if (phone) { d.lit = false; this.fx.spark(P, { x: -way[0], y: 0.3, z: -way[2] }, 12, 2); this.yard.sounds.play('glass', P); }
-    if (hurt.dead && !was) this.died(d);
+    if (hurt.dead && !was) this.died(d, how);
     return { ...hurt, phone };
   }
 
-  private died(d: Dead): void { this.killed++; if (!this.called) this.gaps.push(LULL); d.lit = false; d.lies = Infinity; }
+  private died(d: Dead, how: How): void { this.killed++; this.yard.died?.(d, how); if (!this.called) this.gaps.push(LULL); d.lit = false; d.lies = Infinity; }
 
   private off(d: Dead, part: Part, way: V3, push: number): void {
     const cut = CUTS[part]!, { person } = d, joint = person.bones.get(cut.joint)!;
@@ -163,7 +169,7 @@ export class Horde {
     this.pile();
     for (const p of this.pieces) { const at = p.points[0]; p.update(dt, { ground: yard.around.height(at.x, at.z), open: (x, z) => yard.ground.open(x, z), boxes: p.still ? [] : yard.around.boxes() }, yard.marks, yard.sounds); if (!p.still || Math.hypot(at.x - feet.x, at.z - feet.z) > 0.42) continue; p.kick((at.x - feet.x) * 4, (at.z - feet.z) * 4); }
     this.draw(camera, hidden);
-    for (const at of this.fx.update(dt, real)) yard.sounds.play('shell', at);
+    for (const at of this.fx.update(dt, real, camera.quaternion)) yard.sounds.play('shell', at);
     return out;
   }
 
@@ -201,20 +207,47 @@ export class Horde {
   /** All of them at once, as when a line is cut. */
   fall(): void { for (const d of this.up) { d.wounds.dead = true; d.lit = false; if (!d.doll) d.fall({ x: Math.sin(d.walker.yaw) * 0.5, y: 0, z: Math.cos(d.walker.yaw) * 0.5, damage: 0, low: false }); d.lies = Infinity; } }
 
+  /** Ridden into, by something light but fast. */
+  bowl(d: Dead, way: V3, speed: number): void {
+    const was = d.dead;
+    d.strike({ x: way[0] * speed * 0.8, y: 1.3 + speed * 0.12, z: way[2] * speed * 0.8, damage: 0, low: true }, 4);
+    if (d.dead && !was) this.died(d, 'car');
+  }
+
   /** What drives into them. */
   private meet(d: Dead, cars: Car[], trams: Tram[]): void {
-    if (d.doll) return;
+    if (d.doll) { for (const c of cars) this.under(d, c); return; }
     const { x, z } = d.walker, was = d.dead;
     const run = (f: Footprint, speed: number, low: boolean) => {
       const b = blowOf(f, speed, x, z, low);
       d.strike(b, Math.abs(speed) > 7 ? Infinity : 3);
       const fast = Math.hypot(b.x, b.z) || 1, way: V3 = [b.x / fast, 0, b.z / fast];
-      // At speed something may come off.
-      if (d.marksBloody && fast > 6.5 && this.random() < 0.55) { const part = (low ? ['calf_l', 'calf_r'] : ['lowerarm_l', 'lowerarm_r', 'head'])[Math.floor(this.random() * (low ? 2 : 3))] as Part; if (d.wounds.has(part)) { d.wounds.gone.add(part); this.off(d, part, way, fast * 5); } }
-      if (d.dead && !was) this.died(d);
+      // At speed something comes off, and the faster the more.
+      for (let odds = (fast - 4) / 7; odds > 0; odds -= 1.1) if (this.random() < odds) this.loose(d, low ? ['calf_l', 'calf_r', 'lowerarm_l', 'lowerarm_r'] : ['lowerarm_l', 'lowerarm_r', 'head'], way, fast * 5);
+      if (d.dead && !was) this.died(d, low ? 'car' : 'tram');
     };
     for (const c of cars) if (Math.abs(c.speed) > 2.4 && inFootprint(c.foot, x, z, 0.25)) { run(c.foot, c.speed, true); this.yard.ran?.(c, c.speed); return; }
     for (const t of trams) if (Math.abs(t.speed) > 2.2) for (const f of t.sections) if (inFootprint(f, x, z, 0.25)) { run(f, t.speed, false); return; }
+  }
+
+  /** One of these parts torn off, if any of them is left. */
+  private loose(d: Dead, parts: Part[], way: V3, push: number): void {
+    const left = parts.filter((p) => d.wounds.has(p));
+    if (!d.marksBloody || !left.length) return;
+    const part = left[Math.floor(this.random() * left.length)];
+    d.wounds.gone.add(part);
+    this.off(d, part, way, push);
+  }
+
+  /** A car over one who lies there: that is the end of it, if it was not already. */
+  private under(d: Dead, c: Car): void {
+    const got = d.wheels(c);
+    if (!got) return;
+    const fast = Math.abs(c.speed), way: V3 = [c.foot.dx * Math.sign(c.speed), 0, c.foot.dz * Math.sign(c.speed)], was = d.dead;
+    if (fast > 2) d.wounds.dead = true;
+    if (fast > 3 && this.random() < 0.4) this.loose(d, got.head ? ['head'] : ['calf_l', 'calf_r', 'lowerarm_l', 'lowerarm_r'], way, 6 + fast * 2);
+    if (d.dead && !was) this.died(d, 'car');
+    this.yard.over?.(c, got);
   }
 
   /** Whoever flies into someone who stands takes them along. */

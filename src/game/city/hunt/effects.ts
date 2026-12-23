@@ -5,6 +5,7 @@ import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, Cy
 import { bag } from './things';
 import { dressed } from './person';
 
+const C = new Color();
 const HIDE = new Matrix4().makeScale(0, 0, 0), M = new Matrix4(), Q = new Quaternion(), S = new Vector3(), P = new Vector3(), UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 
 export class Many {
@@ -20,8 +21,8 @@ export class Many {
     group.add(this.mesh);
   }
   begin(): void { this.n = 0; }
-  put(m: Matrix4): void { if (this.n < this.most) this.mesh.setMatrixAt(this.n++, m); }
-  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) this.mesh.instanceMatrix.needsUpdate = true; }
+  put(m: Matrix4, colour?: Color): void { if (this.n >= this.most) return; if (colour) this.mesh.setColorAt(this.n, colour); this.mesh.setMatrixAt(this.n++, m); }
+  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
 }
 
 const glow = (): CanvasTexture => {
@@ -46,6 +47,7 @@ const hole = (): CanvasTexture => {
 };
 
 interface Spark { p: Vector3; v: Vector3; age: number; life: number; size: number }
+interface Puff { p: Vector3; v: Vector3; age: number; life: number; size: number; much: number }
 interface Shell { p: Vector3; v: Vector3; turn: number; floor: number; age: number; rung: boolean }
 
 export class Effects {
@@ -56,6 +58,8 @@ export class Effects {
   private readonly sparks: Many;
   private readonly shells: Many;
   private readonly holes: Many;
+  private readonly smoke: Many;
+  private readonly puffs: Puff[] = [];
   private readonly flash: Sprite;
   private readonly flying: Spark[] = [];
   private readonly spent: Shell[] = [];
@@ -72,6 +76,8 @@ export class Effects {
     this.sparks = new Many(group, new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: new Color(1, 0.72, 0.35), fog: false }), 60);
     this.shells = new Many(group, new CylinderGeometry(0.005, 0.005, 0.02, 6), dressed(new MeshBasicMaterial({ color: 0xc89a3c })), 24);
     this.holes = new Many(group, new PlaneGeometry(0.16, 0.16), new MeshBasicMaterial({ map: hole(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }), 24, 3);
+    this.smoke = new Many(group, new PlaneGeometry(1, 1), add(new Color(1, 1, 1)), few ? 14 : 30, 6);
+    this.smoke.mesh.setColorAt(0, C.set(0));
     this.flash = new Sprite(new SpriteMaterial({ map: light, color: new Color(1.6, 1.1, 0.55), blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
     this.flash.visible = false;
     group.add(this.flash);
@@ -85,6 +91,12 @@ export class Effects {
     });
   }
 
+  /** A puff of smoke, steam or spray, that grows and thins out. */
+  puff(at: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, size = 0.5, life = 1.6, much = 1): void {
+    if (this.puffs.length >= 30) this.puffs.shift();
+    this.puffs.push({ p: new Vector3(at.x, at.y, at.z), v: new Vector3(v.x, v.y, v.z), age: 0, life, size, much });
+  }
+
   shell(at: Vector3, v: Vector3, floor: number): void { if (this.spent.length >= 24) this.spent.shift(); this.spent.push({ p: at.clone(), v: v.clone(), turn: Math.random() * 6, floor, age: 0, rung: false }); }
 
   mark(at: Vector3, normal: Vector3): void {
@@ -95,7 +107,7 @@ export class Effects {
   fire(at: Vector3): void { this.flash.position.copy(at); this.flashing = 0.05; this.flash.scale.setScalar(0.42 + Math.random() * 0.25); this.flash.material.rotation = Math.random() * 6; }
 
   /** Returns the shells that rang on the ground this frame. */
-  update(dt: number, real: number): Vector3[] {
+  update(dt: number, real: number, facing?: Quaternion): Vector3[] {
     const rang: Vector3[] = [];
     this.flashing -= real;
     this.flash.visible = this.flashing > 0;
@@ -110,6 +122,15 @@ export class Effects {
       this.sparks.put(M.compose(s.p, Q.setFromUnitVectors(UP, P.copy(s.v).divideScalar(fast || 1)), S.set(s.size, s.size + fast * 0.012, s.size)));
     }
     this.sparks.end();
+    this.smoke.begin();
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const s = this.puffs[i], k = (s.age += dt) / s.life;
+      if (k >= 1) { this.puffs.splice(i, 1); continue; }
+      s.p.addScaledVector(s.v, dt);
+      s.v.multiplyScalar(1 - dt * 0.8);
+      this.smoke.put(M.compose(s.p, facing ?? Q.identity(), S.setScalar(s.size * (0.6 + k * 1.8))), C.setScalar(0.09 * s.much * Math.sin(Math.PI * Math.min(1, k * 0.85 + 0.15))));
+    }
+    this.smoke.end();
     this.shells.begin();
     for (const c of this.spent) {
       c.age += dt;
@@ -128,5 +149,5 @@ export class Effects {
     return rang;
   }
 
-  clear(): void { this.flying.length = this.spent.length = this.shotAt.length = 0; for (const m of [this.phones, this.glows, this.bags, this.caps]) { m.begin(); m.put(HIDE); m.end(); } }
+  clear(): void { this.flying.length = this.spent.length = this.shotAt.length = this.puffs.length = 0; for (const m of [this.phones, this.glows, this.bags, this.caps]) { m.begin(); m.put(HIDE); m.end(); } }
 }

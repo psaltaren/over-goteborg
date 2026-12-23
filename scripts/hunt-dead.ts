@@ -34,6 +34,7 @@ try {
   await page.click('#start');
   await page.waitForFunction('window.__us?.hunt?.horde && window.__us.hunt.crowd', { timeout: 40_000 });
   await page.evaluate(TOOLS);
+  await page.evaluate("import('/src/game/city/hunt/wear.ts').then((m) => { __dead.Wear = m.Wear; })");
   const run = async <T>(js: string) => (await page.evaluate(`(() => { const { hunt, player } = __us, h = hunt.horde, f = player.feet, T = __dead; ${js} })()`)) as T;
   const shot = async (name: string, cam = 'T.cam()') => { await run(`${cam}; __us.step(1 / 240, 60)`); writeFileSync(`${OUT}/${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 82 })); await run('hunt.debugCam = null'); };
   const want = (name: string, ok: boolean, got: unknown) => { console.log(`${ok ? 'ok ' : 'BAD'} ${name}: ${JSON.stringify(got)}`); if (!ok) bad.push(name); };
@@ -106,7 +107,7 @@ try {
   writeFileSync(`${OUT}/18-shot-after.jpg`, await page.screenshot({ type: 'jpeg', quality: 82 }));
 
   // A car into three of them, at town speed.
-  const car = await run<{ dead: number; down: number; high: number }>(`T.home(); const ds = [6, 6.8, 7.7].map((x, i) => { const d = T.one(x); d.walker.x += (i - 1) * 0.5; return d; }); window.ds = ds; const c = { foot: { x: f.x - Math.sin(0.6) * 2.5, z: f.z - Math.cos(0.6) * 2.5, dx: -Math.sin(0.6), dz: -Math.cos(0.6), hl: 2.2, hw: 0.9 }, speed: 9 }; const u = h.update.bind(h), bx = h.yard.around.boxes; h.update = (a, b, p, cars, ...r) => u(a, b, p, [...cars, c], ...r); h.yard.around.boxes = () => [...bx(), { ...c.foot, car: true }]; let high = 0; T.step(0.9, () => { c.foot.x += c.foot.dx * 9 / 60; c.foot.z += c.foot.dz * 9 / 60; for (const d of ds) if (d.doll) high = Math.max(high, d.doll.middleOfHips.y - f.y); }); h.update = u; h.yard.around.boxes = bx; return { dead: ds.filter((d) => d.dead).length, down: ds.filter((d) => d.doll).length, high };`);
+  const car = await run<{ dead: number; down: number; high: number }>(`T.home(); const ds = [6, 6.8, 7.7].map((x, i) => { const d = T.one(x); d.walker.x += (i - 1) * 0.5; return d; }); window.ds = ds; const c = { foot: { x: f.x - Math.sin(0.6) * 2.5, z: f.z - Math.cos(0.6) * 2.5, dx: -Math.sin(0.6), dz: -Math.cos(0.6), hl: 2.2, hw: 0.9 }, speed: 9, wear: new T.Wear() }; const u = h.update.bind(h), bx = h.yard.around.boxes; h.update = (a, b, p, cars, ...r) => u(a, b, p, [...cars, c], ...r); h.yard.around.boxes = () => [...bx(), { ...c.foot, car: true }]; let high = 0; T.step(0.9, () => { c.foot.x += c.foot.dx * 9 / 60; c.foot.z += c.foot.dz * 9 / 60; for (const d of ds) if (d.doll) high = Math.max(high, d.doll.middleOfHips.y - f.y); }); h.update = u; h.yard.around.boxes = bx; return { dead: ds.filter((d) => d.dead).length, down: ds.filter((d) => d.doll).length, high };`);
   await shot('19-car', 'T.cam(5, 7, 2.2, 0.4)');
   want('a car takes them down', car.down === 3 && car.dead >= 2 && car.high > 1.1, car);
 

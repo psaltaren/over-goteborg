@@ -35,8 +35,8 @@
 .hunt-life svg { width: 16px; height: 16px; fill: #ff5d55; }
 .hunt-life i, .hunt-breath { display: block; width: 132px; height: 8px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
 .hunt-life b, .hunt-breath b { display: block; height: 100%; transform-origin: left; }
-.hunt-life b { background: #5fd38a; transform: scaleX(var(--life, 1)); transition: transform 0.18s ease-out; }
-.hunt-life.is-mid b { background: #ffb040; }
+.hunt-life b { background: #e9e4d6; transform: scaleX(var(--life, 1)); transition: transform 0.18s ease-out; }
+.hunt-life.is-mid b { background: #ffc45e; }
 .hunt-life.is-low b { background: #ff4b42; }
 .hunt-life.is-low { animation: hunt-blink 0.8s steps(2) infinite; }
 .hunt-breath { height: 4px; margin-left: 33px; opacity: 0; transition: opacity 0.4s; }
@@ -85,6 +85,38 @@
 .pause-card h2 { font-size: clamp(34px, 6vw, 48px); font-weight: 800; line-height: 1; letter-spacing: -0.01em; text-transform: uppercase; }
 .pause-resume { background: #a51d1d; color: #fff; border: 1px solid #d04545; }
 .pause-option { background: #1c2030; color: #fff; border: 1px solid #ffffff38; }
+/* All of it as the start page has it: heavy white capitals, amber for where, red for danger, and black behind. */
+.hud-status { left: 24px; top: 20px; transform: none; min-width: 0; padding: 0 0 0 14px; border: 0; border-left: 3px solid #c8232c; border-radius: 0; background: none; box-shadow: none; text-align: left; color: #fff; text-shadow: 0 1px 10px #000, 0 0 2px #000; }
+.hud.is-city .hud-status { padding-left: 14px; }
+.hud-line { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: 0.01em; color: #ffd45e; }
+.hud-title { font-size: 27px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-transform: uppercase; }
+.hud-sub { color: #d5d8e2; }
+.hud > .hud-motion { display: none; }
+.hud-help { border-radius: 4px; background: #06070ca8; color: #d5d8e2; }
+.hud-caption { border: 0; border-radius: 4px; background: #06070ccc; font-size: 17px; font-weight: 600; }
+.hud-interaction, .hud-tip { border-color: #ffd45e; border-radius: 4px; background: #06070cd9; color: #fff; }
+.hunt-side { top: 84px; gap: 9px; max-width: min(480px, calc(100% - 48px)); }
+.hunt-goal { text-wrap: balance; }
+.hunt-life { gap: 9px; padding: 0 0 0 14px; background: none; filter: drop-shadow(0 1px 4px #000); }
+.hunt-life svg { width: 15px; height: 15px; fill: #c8232c; }
+.hunt-life i { width: 150px; height: 6px; border-radius: 1px; background: #00000080; box-shadow: 0 0 0 1px #ffffff40; }
+.hunt-breath { width: 150px; height: 3px; margin-left: 38px; border-radius: 1px; }
+.hunt-goal { padding: 8px 14px 9px; border-left: 3px solid #ffd45e; border-radius: 0 4px 4px 0; background: linear-gradient(90deg, #06070ce6 60%, #06070c66); font-size: 17px; font-weight: 700; }
+.hunt-task, .hunt-lures { padding: 4px 14px; border-left-color: #ffffff59; border-radius: 0 4px 4px 0; background: #06070cb8; }
+.hunt-phone { top: 80px; border: 0; border-top: 3px solid #c8232c; border-radius: 4px; background: #06070cf0; }
+.hunt-phone b { color: #ff6b62; }
+.hunt-phone.is-mira { border-top-color: #ffd45e; }
+.hunt-mute, .hunt-gun, .hunt-eye, .hunt-turbo, .hunt-held, .hunt-call, .hunt-grade { border-radius: 4px; background: #06070cd9; }
+.hunt-mute { right: 24px; }
+.hunt-stars { right: 128px; top: 27px; }
+.hunt-turbo b, .hunt-held b { background: #ffd45e; }
+.hunt-eye.is-seen { background: #a51d1d; }
+.is-touch .hud-status { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); padding-left: 10px; }
+.is-touch .hud-title { font-size: 16px; }
+.is-touch .hud-line { font-size: 11px; }
+.is-touch .hunt-side { top: 62px; }
+.is-touch .hunt-life { padding-left: 10px; }
+.is-touch .hunt-goal { font-size: 15px; }
 /* Someone speaks: three bars that move. */
 .hunt-wave { display: none; align-items: center; gap: 2px; height: 13px; margin: 0 auto 0 8px; }
 .is-speaking .hunt-wave { display: inline-flex; }

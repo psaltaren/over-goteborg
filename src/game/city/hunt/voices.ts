@@ -11,6 +11,8 @@ export class Voices {
   private next: Said[] = [];
   private phone: AudioBufferSourceNode | null = null;
   private street = 0;
+  /** The whole street holds its breath. */
+  still = false;
   /** Seconds of a line that can still be waited for; after that the moment has passed. */
   private static readonly LATE = 4;
 
@@ -48,7 +50,7 @@ export class Voices {
       if (s.clip && s.age > (s.at ? 0 : 0.75)) { this.next.splice(this.next.indexOf(s), 1); this.play(out, s.clip, s.at); }
       else if (s.clip === null || s.age > Voices.LATE) this.next.splice(this.next.indexOf(s), 1);
     }
-    out.hush(this.phone !== null);
+    out.hush(this.still ? 0.05 : this.phone ? 0.5 : 1);
   }
 
   private play(out: AudioOut, clip: AudioBuffer, at: At | null): void {

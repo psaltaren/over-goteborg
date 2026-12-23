@@ -262,6 +262,7 @@
     "ambience": "Ambience",
     "trains": "Trains",
     "voices": "Voices",
+    "music": "Music",
     "keys": "Keys",
     "press": "Press a key…",
     "reset": "Reset keys",
@@ -354,6 +355,7 @@
       "start": "Evening, Elias. One more delivery and you're done. The parcel is by the entrance.",
       "picked": "Good. Domkyrkan, the big door. No signature needed. Don't look at the label.",
       "follow": "Someone in a yellow raincoat has been behind you since the square. Don't turn round.",
+      "turned": "I asked you not to turn round, Elias.",
       "chase": "HIDE. That person killed Mira.",
       "lost": "Well done. Stay there until the coat has gone. You breathe too loudly, by the way.",
       "trail": "The blood on the ground isn't yours. Don't follow it.",
@@ -386,6 +388,7 @@
       "missing": "They already miss their pistol. One of them is on the way.",
       "taken": "You are late, Elias. They always let you go in the end."
     },
+    "whisper": "Drop the parcel. Before it sees you.",
     "shout": [
       "Elias! Wait!",
       "Elias! Drop it!",

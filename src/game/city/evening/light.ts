@@ -28,6 +28,8 @@ export const uniforms = {
   uShade: { value: new Vector3(...AIR.shade) },
   uHorizon: { value: new Color(AIR.horizon) },
   uTime: { value: 0 },
+  /** 1 in the station's hall while the hunt is there: half its lamps out, and the same film. */
+  uIndoor: { value: 0 },
   /** 1 for the hunt's rougher city (`?jakt`, not on phones): worn stone, dirt down the walls, bare trees. */
   uGrit: { value: 0 },
 };
@@ -55,6 +57,8 @@ vec3 eveLight() {
   float h = max(0.0, vEve.y - ${(STREET_Y + 3).toFixed(1)}) / 6.0;
   vec3 m = texture2D(uLightMap, clamp(at, 0.0, 1.0)).rgb;
   vec3 l = m * m * inside * 24.0 / (1.0 + h * h);
+  // The hunt's lamps are old sodium ones, and there is not much else.
+  l *= mix(vec3(1.0), vec3(1.55, 1.24, 0.84), uGrit);
   // Where many lamps meet it levels off, rather than burning out.
   return l / (1.0 + dot(l, vec3(0.045)));
 }
@@ -139,12 +143,14 @@ const BODY: Record<Kind, string> = {
   vec3 lamp = normalize(vec3(slope / max(steep, 0.02) * min(1.0, steep * 6.0) * 1.3, 0.85).xzy);
   float facing = dot(n, lamp);
   float lampOn = 0.22 + 1.05 * max(0.0, facing * 0.8 + 0.2);
-  vec3 night = cloth * ${NIGHT} * (uShade * up * 2.1 + here * lampOn * 1.25);
+  vec3 night = cloth * ${NIGHT} * (uShade * up * 2.7 + here * lampOn * 1.25);
   // Wet cloth, skin and blood catch the light behind them along the edge, and a highlight from the lamp.
   float edge = pow(clamp(1.0 - dot(n, eye), 0.0, 1.0), 3.5);
   float shine = pow(max(0.0, dot(n, normalize(lamp + eye))), mix(14.0, 60.0, blood));
-  night += (here * 0.030 * (0.25 + 0.75 * max(0.0, dot(lamp, -eye) * 0.5 + 0.5)) + uHorizon * 0.42) * edge * (0.35 + 0.65 * uWet);
-  night += here * shine * (0.008 * uWet + blood * 0.03);
+  night += (here * 0.075 * (0.25 + 0.75 * max(0.0, dot(lamp, -eye) * 0.5 + 0.5)) + uHorizon * 0.42) * edge * (0.35 + 0.65 * uWet);
+  // Folds of wet cloth: small, broken lights over the shoulders and down the sleeves.
+  float fold = eveNoise(vRest.xy * vec2(26.0, 15.0) + vRest.z * 19.0);
+  night += here * shine * ((0.012 + 0.045 * fold * fold) * uWet + blood * 0.03);
   // A lamp shines by itself, whatever lights the street.
   if (max(cloth.r, cloth.b) > 3.0) { day = cloth * 0.05; night = cloth * 0.075; }
   outgoingLight = mix(day, night, uEvening);
@@ -201,7 +207,7 @@ if (eveWater) {
   float down = fract(vMapUv.y * ${ROWS.toFixed(1)});
   vec3 glow = sheet.rgb * bulb * level * mix(1.0, 0.45 + down * 0.9, shop);
   // Real shops are lit from above and unevenly, and the panes are not clean.
-  if (uGrit > 0.5) glow *= mix(0.9, 0.52, shop) * (0.72 + 0.5 * eveNoise(vec2(along * 0.9, up * 0.8 + 40.0))) * mix(1.0, 0.55 + 0.6 * down, shop);
+  if (uGrit > 0.5) glow *= mix(vec3(0.95), vec3(0.52, 0.40, 0.26), shop) * (0.72 + 0.5 * eveNoise(vec2(along * 0.9, up * 0.8 + 40.0))) * mix(1.0, 0.55 + 0.6 * down, shop);
   outgoingLight = mix(wall, mix(dark, glow + dark * 0.4, on), glass);
 }`,
 };

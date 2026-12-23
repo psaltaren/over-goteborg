@@ -9,8 +9,10 @@ export interface AudioOut {
   cabin: AudioNode;
   /** Those who speak: heard over the rest. */
   voice: AudioNode;
-  /** The rest turned down a little while someone speaks. */
-  hush(on: boolean): void;
+  /** Music, on a volume of its own. */
+  music: AudioNode;
+  /** The rest turned down while someone speaks, to `rest` of what it is (1 is not at all). */
+  hush(rest: number): void;
 }
 
 const noises = new WeakMap<AudioContext, Map<string, AudioBuffer>>();

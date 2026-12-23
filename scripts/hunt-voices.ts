@@ -21,6 +21,7 @@ const VOICE: Record<Role, { name: string; how: string }> = {
   vaxeln: { name: 'Charon', how: 'a calm, polite telephone dispatcher, a little too friendly, slow and close to the microphone, quietly unsettling' },
   mira: { name: 'Leda', how: 'low, urgent and out of breath, speaking into a phone, determined' },
   shout: { name: 'Leda', how: 'shouted desperately across a street, pleading' },
+  whisper: { name: 'Leda', how: 'whispered close by, hoarse and frightened, almost without voice' },
   cop: { name: 'Orus', how: 'shouted as a firm order by a police officer' },
   passer: { name: 'Kore', how: 'annoyed and startled' },
 };

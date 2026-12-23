@@ -48,6 +48,9 @@ export class Panel {
     this.root.classList.toggle('is-spent', breath < 0.97);
   }
 
+  /** The phone back in the pocket: there is something else to look at. */
+  pocket(): void { window.clearTimeout(this.phoneTimer); this.phone.classList.remove('is-on'); }
+
   /** Someone speaks on the phone. */
   setSpeaking(on: boolean): void { this.phone.classList.toggle('is-speaking', on); }
 

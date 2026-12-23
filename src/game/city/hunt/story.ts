@@ -12,7 +12,9 @@ export type Chapter = 'fetch' | 'carry' | 'hunted' | 'label' | 'done' | 'lost';
 export type Beat =
   | { do: 'message'; id: Message }
   /** The parcel is taken; the hunter appears; the hunt is on; a safe place to come back to; the label is read. */
-  | { do: 'picked' } | { do: 'appear' } | { do: 'chase' } | { do: 'checkpoint' } | { do: 'label' } | { do: 'lose' };
+  | { do: 'picked' } | { do: 'appear' } | { do: 'chase' } | { do: 'checkpoint' } | { do: 'label' } | { do: 'lose' }
+  /** Turned round to: they stand there; they are gone; there again, nearer; gone up to, and what they say then. */
+  | { do: 'turned' } | { do: 'gone' } | { do: 'nearer' } | { do: 'whisper' };
 
 export interface Scene {
   player: Pt;
@@ -20,6 +22,9 @@ export interface Scene {
   mood: Mood | null;
   /** On foot or wheels and not lying down. */
   up: boolean;
+  /** The player looks at the one who follows, and how far off they are. */
+  sees?: boolean;
+  near?: number;
 }
 
 /** Domkyrkan's great door, under the porch to the west: clear of the trams at its stop. */
@@ -54,6 +59,37 @@ export class Story {
     if (now) this.quiet = 0;
   }
 
+  /** The warning has been given, and how often the player has looked round since: 1 seen, 2 gone, 3 seen nearer, 4 gone. */
+  warned = false;
+  looks = 0;
+  /** Went up to them and heard what they had to say. */
+  heard = false;
+  private away = 0;
+  private since = 99;
+  private leave = 0;
+
+  /** What comes of turning round, before the hunt is on. */
+  private turning(dt: number, s: Scene, out: Beat[]): void {
+    this.since += dt;
+    if (!this.warned) return;
+    if (this.leave > 0) {
+      this.leave -= dt;
+      if (this.leave <= 0) { this.looks = 4; this.since = 0; out.push({ do: 'gone' }); }
+      return;
+    }
+    const met = this.looks % 2 === 1;
+    if (met && !this.heard && s.sees && (s.near ?? 99) < 3.4) { this.heard = true; this.leave = 3; this.since = 0; out.push({ do: 'whisper' }); return; }
+    if (s.sees) {
+      this.away = 0;
+      if (met || this.looks > 2) return;
+      this.looks++;
+      this.since = 0;
+      out.push({ do: this.looks === 1 ? 'turned' : 'nearer' });
+      // Said when the street makes a sound again.
+      if (this.looks === 1) { this.tell('turned', true); this.quiet = 3; }
+    } else if (met && (this.away += dt) > 0.7) { this.away = 0; this.looks++; this.since = 0; out.push({ do: 'gone' }); }
+  }
+
   private go(chapter: Chapter): void { this.chapter = chapter; this.time = 0; }
 
   /** Killed: a message, and the end when it has happened too often. */
@@ -82,7 +118,9 @@ export class Story {
       if (s.up && off(player, PICKUP) < 2.4) { this.go('carry'); this.tell('picked', true); out.push({ do: 'picked' }, { do: 'checkpoint' }, { do: 'appear' }); }
     } else if (this.chapter === 'carry') {
       if (this.time > 14 && off(player, PICKUP) > 35) this.tell('follow');
-      if ((this.time > 34 && off(player, PICKUP) > 70) || off(player, PICKUP) > 170) {
+      this.turning(dt, s, out);
+      // Not while they have just looked at one another: there is time to walk up to them.
+      if (this.since > 11 && ((this.time > 34 && off(player, PICKUP) > 70) || off(player, PICKUP) > 170)) {
         this.go('hunted');
         this.tell('chase', true);
         out.push({ do: 'checkpoint' }, { do: 'chase' });
@@ -107,7 +145,9 @@ export class Story {
     }
     this.was = s.mood;
     if (this.quiet <= 0 && this.wait.length && this.chapter !== 'lost') {
-      out.push({ do: 'message', id: this.wait.shift()! });
+      const id = this.wait.shift()!;
+      if (id === 'follow') this.warned = true;
+      out.push({ do: 'message', id });
       this.quiet = 8.5;
     }
     return out;

@@ -3,7 +3,7 @@
 
 import { noiseBurst, Spatial, tone, type AudioOut } from '../../sfx';
 
-export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third';
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'low' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third';
 
 export class HuntSounds {
   private readonly queue: Array<{ sound: Sound; at?: { x: number; y: number; z: number }; volume: number }> = [];
@@ -18,12 +18,6 @@ export class HuntSounds {
     if (this.queue.length < 24) this.queue.push({ sound, at: at && { x: at.x, y: at.y, z: at.z }, volume });
   }
 
-/** How much of a fight there is, 0 to 1. */
-  fight = 0;
-  private pulse = 0;
-  private drum = 0;
-  private step = 0;
-
   update(out: AudioOut | null, dt: number): void {
     if (!out) { this.queue.length = 0; return; }
     for (const { sound, at, volume } of this.queue.splice(0)) {
@@ -36,16 +30,6 @@ export class HuntSounds {
         to = s.input;
       }
       this.make(out, to, sound, volume);
-    }
-    // Under a fight: low drums, three, three and two.
-    this.pulse += (this.fight - this.pulse) * Math.min(1, dt * 0.8);
-    this.drum -= dt;
-    if (this.pulse > 0.08 && this.drum <= 0) {
-      this.drum += 0.235;
-      if (this.drum < 0) this.drum = 0.235;
-      const k = this.step++ % 16, hard = [0, 3, 6, 8, 11, 14].includes(k);
-      if (hard) { tone(out, out.bus, k % 8 === 0 ? 62 : 82, 0.26 * this.pulse, 0.2, { glideTo: 40 }); noiseBurst(out, out.bus, { type: 'lowpass', frequency: 260, volume: 0.13 * this.pulse, decay: 0.09, color: 'brown' }); }
-      if (k === 0) tone(out, out.bus, [55, 55, 51.9, 58.3][(this.step >> 4) % 4], 0.07 * this.pulse, 3.6, { type: 'sawtooth', attack: 0.7 });
     }
     // Two beats, and a rest that grows shorter the nearer it is.
     this.beat -= dt;
@@ -86,6 +70,8 @@ export class HuntSounds {
       case 'cuffs': for (const d of [0, 0.05, 0.1, 0.42, 0.47, 0.52]) burst(3600, 0.26, 0.018, { q: 5, delay: d }); note(2350, 0.08, 0.16, { type: 'triangle', delay: 0.14 }); note(2350, 0.08, 0.2, { type: 'triangle', delay: 0.56 }); break;
       case 'send': note(880, 0.05, 0.1); note(1174, 0.05, 0.2, { delay: 0.08 }); break;
       case 'sting': note(55, 0.35, 2.4, { type: 'sawtooth', attack: 0.3 }); note(58.3, 0.3, 2.4, { type: 'sawtooth', attack: 0.3 }); note(233, 0.05, 2.0, { type: 'triangle', attack: 0.5, glideTo: 220 }); break;
+      // The bottom falls out of the street.
+      case 'low': note(41, 0.5, 3.2, { attack: 0.08, glideTo: 31 }); note(82.6, 0.14, 2.6, { type: 'triangle', attack: 0.2, glideTo: 61 }); break;
       case 'horn': note(392, 0.22, 0.55, { type: 'sawtooth', attack: 0.02 }); note(494, 0.18, 0.55, { type: 'sawtooth', attack: 0.02 }); break;
       case 'siren': note(440, 0.16, 0.9, { type: 'triangle', attack: 0.1, glideTo: 780 }); note(780, 0.16, 0.9, { type: 'triangle', attack: 0.1, delay: 0.95, glideTo: 440 }); break;
       // A throat that has forgotten what it is for.

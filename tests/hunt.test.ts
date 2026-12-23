@@ -4,6 +4,7 @@ import sv from '../src/game/i18n/sv.json';
 import { PICKUP } from '../src/game/city/evening/delivery';
 import { Hunter, noiseOf, PACES, sightRange, type Mood, type Senses } from '../src/game/city/hunt/hunter';
 import { Ground, OPEN, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
+import { STEP, tune, type Mood as Tune } from '../src/game/city/hunt/music';
 import { DOOR, Story } from '../src/game/city/hunt/story';
 import { Walker } from '../src/game/city/hunt/walker';
 import { PLACES, type Pt } from '../src/game/city/geo';
@@ -126,6 +127,40 @@ describe('the story', () => {
     expect(s.target).toBeNull();
   });
 
+  /** From the parcel on, looking at the one behind or not. */
+  const look = (s: Story, seconds: number, sees: boolean, near = 25): string[] => {
+    const out: string[] = [];
+    for (let t = 0; t < seconds; t += DT) for (const b of s.update(DT, { player: [150, -330], mood: 'stalk', up: true, sees, near })) out.push(b.do === 'message' ? b.id : b.do);
+    return out;
+  };
+
+  test('answers who turns round: seen, gone, nearer, and only then hunted', () => {
+    const s = new Story();
+    on(s, 1, PICKUP, null);
+    // Before the warning a look back is only that.
+    expect(look(s, 5, true)).not.toContain('turned');
+    expect(look(s, 22, false)).toContain('follow');
+    const first = look(s, 6, true);
+    // The look itself, and what is said about it once the street makes a sound again.
+    expect(first).toEqual(['turned', 'turned']);
+    expect(look(s, 2, false)).toContain('gone');
+    const second = look(s, 2, true);
+    expect(second).toContain('nearer');
+    expect(second).not.toContain('chase');
+    expect(look(s, 30, false)).toContain('chase');
+  });
+
+  test('lets who walks up to them hear it, once', () => {
+    const s = new Story();
+    on(s, 1, PICKUP, null);
+    look(s, 26, false);
+    look(s, 4, true);
+    const up = look(s, 6, true, 2.5);
+    expect(up.filter((b) => b === 'whisper').length).toBe(1);
+    expect(up).toContain('gone');
+    expect(s.heard).toBe(true);
+  });
+
   test('gives up on who is killed three times, and lets them try again', () => {
     const s = new Story();
     s.died();
@@ -135,6 +170,18 @@ describe('the story', () => {
     s.retry();
     expect(s.chapter).toBe('hunted');
     expect(s.target).toEqual(DOOR);
+  });
+});
+
+describe('the music', () => {
+  const steps = (m: Tune, bars = 8) => Array.from({ length: bars * 16 }, (_, n) => tune(m, n));
+  test('is silent when it should be, sparse in the street, and busy when it is run from', () => {
+    const busy = (m: Tune) => steps(m).flat().length / (8 * 16 * STEP[m]);
+    expect(steps('hush').flat()).toEqual([]);
+    expect(busy('dread')).toBeLessThan(0.5);
+    expect(busy('near')).toBeGreaterThan(busy('dread'));
+    expect(busy('chase')).toBeGreaterThan(busy('near') * 2);
+    for (const m of Object.keys(STEP) as Tune[]) for (const n of steps(m).flat()) { expect(n.volume).toBeLessThan(0.4); if ('f' in n) { expect(n.f).toBeGreaterThan(30); expect(n.f).toBeLessThan(1200); } }
   });
 });
 

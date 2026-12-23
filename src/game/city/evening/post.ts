@@ -5,6 +5,7 @@
 
 import { Color, DepthTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { uniforms as light } from './light';
+import { STREET_Y } from '../geo';
 import { AIR } from './style';
 
 const FRAGMENT = /* glsl */ `
@@ -23,6 +24,11 @@ uniform float uEvening;
 uniform float uWet;
 uniform float uTime;
 uniform float uStill;
+uniform float uIndoor;
+#ifdef MIST
+uniform sampler2D uLightMap;
+uniform vec3 uLightAt;
+#endif
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p) {
@@ -37,6 +43,23 @@ vec3 viewAt(vec2 uv) {
   vec4 p = uProjInv * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0);
   return p.xyz / p.w;
 }
+
+#ifdef MIST
+/** The rain in the air where the lamps light it: their light gathered along the way to what is seen. */
+vec3 mist(vec3 to, float far, float jitter) {
+  float end = min(far, 58.0), piece = end / float(MIST);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < MIST; i++) {
+    vec3 p = uEye + to * piece * (float(i) + jitter);
+    vec2 at = (p.xz - uLightAt.xy) * uLightAt.z, edge = min(at, 1.0 - at);
+    vec3 m = texture2D(uLightMap, clamp(at, 0.0, 1.0)).rgb;
+    float up = max(0.0, p.y - STREET);
+    sum += m * m * smoothstep(0.0, 0.06, min(edge.x, edge.y)) * smoothstep(9.5, 2.5, up);
+  }
+  sum *= piece;
+  return sum / (1.0 + dot(sum, vec3(0.05)));
+}
+#endif
 
 /** What a ray from the wet ground meets, in the camera's frame. */
 vec3 mirrored(vec3 from, vec3 dir, vec3 sky, float rough, float jitter) {
@@ -71,6 +94,22 @@ void main() {
   vec4 scene = texture2D(tScene, vUv);
   vec3 colour = scene.rgb;
   float gloss = 1.0 - scene.a;
+#ifdef GRIM
+  // The lens is set for the near street: what is far off goes soft, and nothing near smears into it.
+  float away = -viewAt(vUv).z, soft = smoothstep(38.0, 130.0, away);
+  if (soft > 0.02) {
+    vec3 sum = colour;
+    float n = 1.0, turnBy = grain(gl_FragCoord.xy + 3.0) * 6.2832;
+    for (int i = 0; i < 7; i++) {
+      float w = turnBy + float(i) * 2.399;
+      vec2 o = vUv + vec2(cos(w), sin(w)) * sqrt(float(i) + 0.7) * 1.15 * soft * uSize.y / 720.0 / uSize;
+      if (-viewAt(o).z < away * 0.6) continue;
+      sum += min(textureLod(tScene, o, soft).rgb, 5.0);
+      n += 1.0;
+    }
+    colour = sum / n;
+  }
+#endif
 #ifdef GRIM
   // Darker where things stand close: under the cars, along the walls, in the corners.
   vec3 here = viewAt(vUv);
@@ -119,6 +158,22 @@ void main() {
     float fog = smoothstep(uFog.x, uFog.y, far);
     colour = mix(colour, seen, much * (1.0 - fog));
   }
+#ifdef MIST
+  {
+    vec3 to = viewAt(vUv);
+    float far = length(to);
+    colour += mist(mat3(uCam) * (to / far), far, grain(gl_FragCoord.xy + 7.0)) * 0.034 * uWet * uEvening;
+  }
+#endif
+  float print = uEvening;
+#ifdef GRADE
+  print = max(uEvening, uIndoor);
+  // Half the lamps are out: what shines by itself keeps its light, the rest falls away toward the walls.
+  if (uIndoor > 0.0) {
+    float lit = max(colour.r, max(colour.g, colour.b));
+    colour *= mix(1.0, mix(0.48, 1.0, smoothstep(0.55, 1.0, lit)) * mix(1.0, 0.55, smoothstep(5.0, 32.0, length(viewAt(vUv)))), uIndoor);
+  }
+#endif
   // The glow: the picture itself, blurred wide, a few taps at each size so its blocks do not show.
   vec3 glow = vec3(0.0);
   float spin = grain(gl_FragCoord.xy + 5.0) * 6.2832;
@@ -134,19 +189,36 @@ void main() {
   }
   glow /= float(BLOOM - 2);
   vec3 bright = max(glow - 0.10, 0.0);
+#ifdef GRADE
+  // Light that has gone through the film and come back: warmer than what it came from.
+  bright *= vec3(1.18, 0.92, 0.74);
+#endif
   colour += bright * 0.62 * uEvening;
+#ifdef GRADE
+  colour += max(glow - 0.42, 0.0) * 0.5 * uIndoor;
+#endif
   // The film: a soft shoulder, a touch more colour, darker corners.
   vec3 film = colour * (0.75 + colour * 0.35) / (1.0 + colour * 0.42 + 0.02);
   film = mix(vec3(dot(film, vec3(0.2126, 0.7152, 0.0722))), film, 1.16);
+#ifdef GRADE
+  // A night film's print: black blacks, cold in the shadows, the lamps amber, and little colour besides.
+  float tone = dot(film, vec3(0.2126, 0.7152, 0.0722));
+  film = mix(vec3(tone), film, GRADE);
+  film *= mix(vec3(0.80, 0.98, 1.16), vec3(1.18, 0.99, 0.72), smoothstep(0.012, 0.22, tone));
+  film *= mix(0.80, 1.48, smoothstep(0.0, 0.10, tone));
+#endif
 #ifdef GRIM
-  // Shot at night on fast stock: less colour, a cold cast in the shadows, grain.
+  // Fast stock: grain.
   float grey = dot(film, vec3(0.2126, 0.7152, 0.0722));
-  film = mix(vec3(grey), film, 0.74) * mix(vec3(0.90, 1.0, 1.10), vec3(1.05, 1.0, 0.92), smoothstep(0.02, 0.45, grey));
   film *= 1.0 + (hash(gl_FragCoord.xy * 0.71 + fract(uTime) * 91.0) - 0.5) * 0.16 * uStill;
 #endif
   vec2 c = vUv - 0.5;
+#ifdef GRADE
+  film *= 1.0 - dot(c, c) * 0.95;
+#else
   film *= 1.0 - dot(c, c) * 0.55;
-  colour = mix(colour, film * 1.28, uEvening);
+#endif
+  colour = mix(colour, film * 1.28, print);
   colour += (grain(gl_FragCoord.xy + 11.0) - 0.5) / 255.0;
   gl_FragColor = vec4(max(colour, 0.0), 1.0);
   #include <colorspace_fragment>
@@ -159,22 +231,29 @@ export class EveningPost {
   private readonly material: ShaderMaterial;
   private readonly size = new Vector2();
 
-  /** @param phone a phone's lighter version: fewer steps along the mirrored ray, a smaller glow. */
-  constructor(phone: boolean, grim = false) {
+  /**
+   * @param phone a phone's lighter version: fewer steps along the mirrored ray, a smaller glow.
+   * @param grim the hunt's own, not on phones: shut corners, a lens, grain. @param hunt the hunt's print and lit rain.
+   */
+  constructor(phone: boolean, grim = false, hunt = false) {
     this.target = new WebGLRenderTarget(4, 4, {
       type: HalfFloatType, samples: phone ? 2 : 4, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
     });
     this.target.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
     this.material = new ShaderMaterial({
       name: 'evening',
-      defines: phone ? { STEPS: 14, GROW: '1.55', BLOOM: 5 } : { STEPS: 26, GROW: '1.275', BLOOM: 6, ...(grim ? { GRIM: 1 } : {}) },
+      defines: {
+        ...(phone ? { STEPS: 14, GROW: '1.55', BLOOM: 5 } : { STEPS: 26, GROW: '1.275', BLOOM: 6 }),
+        ...(grim ? { GRIM: 1 } : {}), ...(hunt ? { GRADE: phone ? '0.62' : '0.80', MIST: phone ? 4 : 12, STREET: STREET_Y.toFixed(1) } : {}),
+      },
       vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: FRAGMENT,
       uniforms: {
         tScene: { value: this.target.texture }, tDepth: { value: this.target.depthTexture },
         uProj: { value: new Matrix4() }, uProjInv: { value: new Matrix4() }, uCam: { value: new Matrix4() }, uEye: { value: new Vector3() },
         uSize: { value: this.size }, uZenith: { value: new Color(AIR.zenith) }, uFog: { value: new Vector2() }, uStill: { value: 1 },
-        uHorizon: light.uHorizon, uEvening: light.uEvening, uWet: light.uWet, uTime: light.uTime,
+        uHorizon: light.uHorizon, uEvening: light.uEvening, uWet: light.uWet, uTime: light.uTime, uIndoor: light.uIndoor,
+        uLightMap: light.uLightMap, uLightAt: light.uLightAt,
       },
       blending: NoBlending, depthTest: false, depthWrite: false,
     });

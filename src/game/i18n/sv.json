@@ -926,6 +926,7 @@
     "ambience": "Omgivning",
     "trains": "Tåg",
     "voices": "Röster",
+    "music": "Musik",
     "keys": "Tangenter",
     "press": "Tryck en tangent …",
     "reset": "Återställ tangenter",
@@ -1060,6 +1061,7 @@
       "start": "Kväll, Elias. Ett bud till, sedan är du klar. Paketet står vid entrén.",
       "picked": "Bra. Domkyrkan, stora porten. Ingen signatur behövs. Titta inte på etiketten.",
       "follow": "Någon i gul regnjacka har gått efter dig sedan torget. Vänd dig inte om.",
+      "turned": "Jag bad dig att inte vända dig om, Elias.",
       "chase": "GÖM DIG. Den personen dödade Mira.",
       "lost": "Duktigt. Stå kvar tills jackan har gått. Du andas för högt, förresten.",
       "trail": "Blodet på marken är inte ditt. Följ det inte.",
@@ -1092,6 +1094,7 @@
       "missing": "De saknar redan sin pistol. En av dem är på väg.",
       "taken": "Du är sen, Elias. De släpper dig alltid till slut."
     },
+    "whisper": "Släpp paketet. Innan den ser dig.",
     "shout": [
       "Elias! Vänta!",
       "Elias! Släpp det!",

@@ -2,7 +2,7 @@
 // game without it is as it was. This holds its parts together: the player's own figure and body, what lies on the
 // ground, and (as they come) the hunter, the story and the traffic.
 
-import { Group, Matrix4, MeshBasicMaterial, Vector3, type Mesh, type Scene } from 'three';
+import { Group, Matrix4, MeshBasicMaterial, Quaternion, Vector3, type Mesh, type Scene } from 'three';
 import { chosenLang } from '../../../lang';
 import type { Hud } from '../../hud';
 import { text } from '../../i18n/text';
@@ -37,8 +37,9 @@ import type { V3 } from './impact';
 import type { Solid } from './ragdoll';
 import { apart, BLOW, BUMP, Fighter, GRIT, Grip, TACKLE, type Bodied } from './fight';
 import { Hunter, noiseOf } from './hunter';
-import { reach } from './limb';
+import { reach, turnWorld } from './limb';
 import { Marks, type Follower } from './marks';
+import { Music } from './music';
 import { Ground, OPEN, SHUT, type WalkFile } from './nav';
 import { Panel } from './panel';
 import { dressed, people, type Person } from './person';
@@ -73,6 +74,7 @@ const REACH = 1.25;
 /** The arms put up within so many seconds of the hands closing turn them off for good; and how long the opening after it lasts. */
 const PARRY = { early: 0.38, open: 1.5 };
 /** Seconds Mira fights harder after a good blow or a parry. */
+const UP = new Vector3(0, 1, 0);
 const CHEER = 5;
 /** How often the one in the raincoat catches a blow. */
 const COAT = 0.65;
@@ -289,6 +291,7 @@ export class Hunt implements Stand {
     });
     this.arms = new Arms(this.group, { me: this.me, wall: (from, way, far) => this.wall(from, way, far) });
     this.mira.fighter = new Fighter(GRIT.mira);
+    this.mira.person.pose = (dt) => this.warnPose(dt);
     this.me.pose = () => { this.guardPose(); if (!body0.down) this.arms.pose(); };
     const body0 = this.body;
     // Hurt before it all began.
@@ -1323,10 +1326,13 @@ export class Hunt implements Stand {
 
   /** Behind the car, as far as the walls let it. */
   /** Close behind the right shoulder while one aims, and nearer than usual in a fight. */
+  private drawn = 0;
   private shoulder(real: number): void {
     const { player, physics } = this.stage, { camera, feet } = player;
     this.back2 += ((this.arms.aiming ? 1 : 0) - this.back2) * (1 - Math.exp(-real * 13));
-    const fov = settings.value.fov - this.back2 * 17;
+    // The street draws in round the one who stands there.
+    this.drawn += ((this.hold2 > 0 ? 1 : 0) - this.drawn) * (1 - Math.exp(-real * 2.2));
+    const fov = settings.value.fov - this.back2 * 17 - this.drawn * 13;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     if (this.back2 <= 0.02 || this.body.down) { if (this.back2 < 0.02) this.back2 = 0; return; }
     const { pitch, yaw } = player, sin = Math.sin(yaw), cos = Math.cos(yaw), k = this.back2;
@@ -1357,8 +1363,10 @@ export class Hunt implements Stand {
     Object.assign(this.going, { f: f * pace, s: s * pace });
     this.inside = now.under && this.night !== null && py > STREET_Y - 5 && px > 12 && px < 110;
     if (this.inside !== was) this.threshold();
+    uniforms.uIndoor.value += ((this.inside ? 1 : 0) - uniforms.uIndoor.value) * Math.min(1, real * 3);
     const here = { aboard: now.aboard, under: now.under && !this.inside };
     this.stop = Math.max(0, this.stop - real);
+    this.hold2 = Math.max(0, this.hold2 - real);
     this.tempo = body.tempo * (this.stop > 0 ? 0.06 : 1);
     this.clock = now.clock;
     const running = player.stepped > 0 && player.running && !this.sneaking;
@@ -1379,7 +1387,7 @@ export class Hunt implements Stand {
       this.nightly(dt);
       this.dressings(dt);
       const { feet } = player;
-      if (!this.lab) for (const beat of story.update(dt, { player: [feet.x, feet.z], mood: this.about ? this.hunter.mood : null, up: !body.down && !this.waking && !now.under })) this.happen(beat);
+      if (!this.lab) for (const beat of story.update(dt, { player: [feet.x, feet.z], mood: this.about ? this.hunter.mood : null, up: !body.down && !this.waking && !now.under, sees: this.beheld(), near: this.about ? this.mira.distance(feet) : undefined })) this.happen(beat);
     }
     this.show();
     this.meters();
@@ -1403,6 +1411,7 @@ export class Hunt implements Stand {
     if (mira.doll) hunter.reel(2.5);
     else if (this.grip) this.seen = true;
     else if (mira.reels > 0) w.stand(dt, [feet.x, feet.z]);
+    else if (this.story.chapter === 'carry' && this.story.warned && !mira.helpless) this.haunt(dt, far);
     else if (!mira.helpless) {
       this.look -= dt;
       if (this.look <= 0) {
@@ -1435,6 +1444,68 @@ export class Hunt implements Stand {
     mira.update(dt, far < 260 && !now.under);
   }
   private seen = false;
+
+  /** Seconds the street holds its breath, and how far the hand is up. */
+  private hold2 = 0;
+  private hand = 0;
+  private moved = 0;
+  private readonly shake = new Quaternion();
+  readonly music = new Music();
+
+  /** The player looks at the one in the raincoat, and nothing is between. */
+  private beheld(): boolean {
+    const { mira } = this, { camera } = this.stage.player, w = mira.walker;
+    if (!this.about || this.night || mira.doll) return false;
+    const dx = w.x - camera.position.x, dz = w.z - camera.position.z, d = Math.hypot(dx, dz) || 1;
+    camera.getWorldDirection(CHEST);
+    if (d > 75 || (dx * CHEST.x + dz * CHEST.z) / (d * Math.hypot(CHEST.x, CHEST.z)) < 0.86) return false;
+    return this.sight(EYE.copy(camera.position), CHEST.set(w.x, mira.y + 1.4, w.z)) > 0.98;
+  }
+
+  /** Whoever carries the parcel is followed from lamp to lamp: never seen on the way there, always there when looked for. */
+  private haunt(dt: number, far: number): void {
+    const { mira, story, stage } = this, { feet } = stage.player, w = mira.walker;
+    w.stand(dt, [feet.x, feet.z]);
+    this.moved -= dt;
+    if (story.looks % 2 || this.hold2 > 0 || story.looks > 3 || this.moved > 0) return;
+    this.moved = 0.8;
+    const [near, off] = story.looks ? [6.5, 10] : [12, 18];
+    if (far > near - 2.5 && far < off + 5 && stage.lights.levelAt(w.x, w.z) > 0.3 && this.clear(w.x, w.z)) return;
+    if (this.visible(w.x, w.z)) return;
+    this.lamp(near, off);
+  }
+
+  /** Whether one would be seen from here, once looked for. */
+  private clear(x: number, z: number): boolean {
+    const { feet } = this.stage.player;
+    return this.sight(EYE.set(feet.x, feet.y + 1.6, feet.z), CHEST.set(x, feet.y + 1.4, z)) > 0.98;
+  }
+
+  /** Puts them in the light behind the player's back, where they are seen by who turns round. */
+  private lamp(near: number, far: number): void {
+    const { player, lights } = this.stage, { feet, yaw } = player;
+    let best: Pt | null = null, most = 0;
+    for (let i = 0; i < 26; i++) {
+      const at = this.ground.somewhere(feet.x, feet.z, near, far, Math.random);
+      if (!at || this.visible(...at)) continue;
+      const d = Math.hypot(at[0] - feet.x, at[1] - feet.z), back = ((at[0] - feet.x) * Math.sin(yaw) + (at[1] - feet.z) * Math.cos(yaw)) / d;
+      if (back < 0.1) continue;
+      const worth = 0.2 + back * 0.5 + Math.min(0.8, lights.levelAt(...at));
+      if (worth > most && this.clear(...at)) { most = worth; best = at; }
+    }
+    if (best) { this.mira.place(...best); this.mira.walker.yaw = Math.atan2(feet.x - best[0], feet.z - best[1]); }
+  }
+
+  /** An open hand held up, and a slow no. */
+  private warnPose(dt: number): void {
+    this.hand += ((this.hold2 > 0 ? 1 : 0) - this.hand) * (1 - Math.exp(-dt * 5));
+    if (this.hand < 0.02) return;
+    const { bones, root } = this.mira.person, hand = bones.get('hand_r')!, k = this.hand;
+    root.updateWorldMatrix(true, true);
+    const now = root.worldToLocal(hand.getWorldPosition(new Vector3()));
+    reach(bones.get('upperarm_r')!, bones.get('lowerarm_r')!, hand, root.localToWorld(now.lerp(new Vector3(-0.27, 1.46, 0.40), k)));
+    turnWorld(bones.get('head')!, this.shake.setFromAxisAngle(UP, Math.sin(this.hold2 * 4.6) * 0.42 * k));
+  }
 
   /** The freshest blood of the player's near a place that leads on toward them. */
   private scent(x: number, z: number): Pt | null {
@@ -1520,7 +1591,17 @@ export class Hunt implements Stand {
         this.shout = 3;
         break;
       case 'checkpoint': this.checkpoint = { at: [player.feet.x, player.feet.z], yaw: player.yaw }; break;
-      case 'label': void this.end(); break;
+      case 'label': this.music.mood = 'hush'; void this.end(); break;
+      case 'turned': this.hold2 = 3; this.panel.pocket(); this.sounds.play('low'); break;
+      case 'nearer': this.panel.pocket(); this.sounds.play('sting', undefined, 0.8); break;
+      case 'whisper':
+        this.hold2 = 3;
+        this.panel.pocket();
+        this.stage.hud.say(`”${text.jakt.whisper}”`, 4);
+        this.voices.say('whisper', { x: this.mira.walker.x, y: this.mira.y + 1.6, z: this.mira.walker.z });
+        break;
+      // Into the dark, wherever that is.
+      case 'gone': this.hold2 = 0; this.moved = 0; if (this.story.looks > 3) this.behind(30, 48); else this.haunt(0, Infinity); break;
       case 'lose': void this.lost(); break;
     }
   }
@@ -1830,6 +1911,8 @@ export class Hunt implements Stand {
     this.getOut();
     this.wanted.clear();
     this.quiet();
+    this.grip = null;
+    this.hold2 = this.moved = 0;
     this.missed = false;
     this.missing = 0;
     this.unarmed = null;
@@ -1862,6 +1945,8 @@ export class Hunt implements Stand {
     const far = this.about ? mira.distance(feet) : Infinity;
     const fear = hunted ? Math.max(0, 1 - far / 55) * (hunter.mood === 'chase' ? 1 : 0.7) : this.about && !over(story) ? Math.max(0, 1 - far / 30) * 0.35 : 0;
     this.sounds.fear += (fear - this.sounds.fear) * 0.05;
+    this.music.mood = this.hold2 > 0 || story.chapter === 'label' ? 'hush' : over(story) ? 'dread' : hunted ? (hunter.mood === 'chase' ? 'chase' : 'search') : this.about && (story.warned || far < 30) ? 'near' : 'dread';
+    this.music.heat = 1;
     panel.setEye(hunted && !body.down ? (this.seen ? 'seen' : 'hidden') : null);
     panel.setGun(this.arms.gun.owned ? { loaded: this.arms.gun.loaded, spare: this.arms.gun.spare, loading: this.arms.gun.loading > 0, aim: this.arms.aiming, spread: this.arms.gun.spread } : null);
     const { target } = story, t = text.jakt;
@@ -1876,7 +1961,10 @@ export class Hunt implements Stand {
     for (const d of horde?.up ?? []) near = Math.min(near, d.distance(feet));
     const fear = this.hands.size ? 1 : Math.max(0, 1 - near / 13) * 0.8;
     sounds.fear += (fear * 0.8 - sounds.fear) * 0.05;
-    sounds.fight = night.called ? 1 : near < 16 ? 0.75 : night.act === 'quiet' ? 0 : 0.2;
+    // Nothing for a breath before every phone rings, and nothing when they fall.
+    const { act } = night, fighting = night.called || near < 18;
+    this.music.mood = act === 'quiet' ? 'hush' : act === 'answer' ? 'near' : act === 'over' ? 'dawn' : this.inside ? 'hall' : fighting ? 'fight' : 'near';
+    this.music.heat = night.called ? 1 : fighting ? 0.85 : 0.7;
     this.fear = fear;
     panel.setEye(null);
     const { gun } = arms;
@@ -1952,7 +2040,9 @@ export class Hunt implements Stand {
   hear(out: AudioOut | null, dt: number): void {
     this.sounds.spent = Math.max(0, Math.min(1, Math.max((70 - this.body.health) / 70, 1 - this.breath * 1.3)));
     this.sounds.update(out, dt);
+    this.voices.still = this.hold2 > 0.4;
     this.voices.update(out, dt);
+    this.music.update(out, dt, this.voices.speaking);
     this.panel.setSpeaking(this.voices.speaking);
   }
 }

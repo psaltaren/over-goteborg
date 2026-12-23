@@ -25,8 +25,10 @@ export class EveningSounds {
     if (out !== this.out) this.start(out);
     const t = out.ctx.currentTime;
     const v = Math.min(1, Math.abs(speed ?? 0) / TOP);
+    // Higher still in a burst.
+    const high = Math.min(2, Math.abs(speed ?? 0) / TOP);
     const motor = this.motor!, tyres = this.tyres!;
-    motor.osc.forEach((o, i) => o.frequency.setTargetAtTime([88, 177.4, 531][i] * (0.55 + 1.75 * v), t, 0.06));
+    motor.osc.forEach((o, i) => o.frequency.setTargetAtTime([88, 177.4, 531][i] * (0.55 + 1.75 * high), t, 0.06));
     motor.filter.frequency.setTargetAtTime(420 + 1500 * v, t, 0.1);
     motor.gain.gain.setTargetAtTime(speed === null ? 0 : 0.004 + 0.03 * v, t, 0.08);
     tyres.filter.frequency.setTargetAtTime(700 + 2600 * v, t, 0.1);

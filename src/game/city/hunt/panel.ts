@@ -12,6 +12,7 @@ export class Panel {
   private readonly goal: HTMLElement;
   private readonly stars: HTMLElement;
   private readonly eye: HTMLElement;
+  private readonly turbo: HTMLElement;
   private readonly card: HTMLElement;
   private phoneTimer = 0;
   private shownStars = '';
@@ -20,10 +21,10 @@ export class Panel {
   constructor(parent: HTMLElement) {
     try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
     this.root.className = 'hunt';
-    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-goal" hidden></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-goal" hidden></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
     parent.append(this.root);
     const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
-    [this.phone, this.goal, this.stars, this.eye, this.card] = ['phone', 'goal', 'stars', 'eye', 'card'].map(at);
+    [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card'].map(at);
   }
 
   /** How hurt and how afraid, 0 to 1 each. */
@@ -100,6 +101,16 @@ export class Panel {
     this.eye.classList.toggle('is-seen', state === 'seen');
     const label = text.jakt[state];
     if (this.eye.textContent !== label) this.eye.textContent = label;
+  }
+
+  /** What is left of the scooter's burst, 0 to 1; null off the scooter. */
+  setTurbo(charge: number | null, on: boolean): void {
+    this.turbo.hidden = charge === null;
+    if (charge === null) return;
+    this.turbo.classList.toggle('is-on', on);
+    this.turbo.style.setProperty('--charge', charge.toFixed(2));
+    const span = this.turbo.querySelector('span')!;
+    if (span.textContent !== text.jakt.turbo) span.textContent = text.jakt.turbo;
   }
 
   setStars(n: number, cooling: boolean): void {

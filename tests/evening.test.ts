@@ -7,7 +7,7 @@ import { readLinks, type TrackFile } from '../src/game/city/trackData';
 import { TrackIndex } from '../src/game/city/trackIndex';
 import { TRAM_WIDTH } from '../src/game/layout';
 import { clockOf, Delivery, GOAL, LIMIT, PICKUP } from '../src/game/city/evening/delivery';
-import { PUSH, Scooter, TOP } from '../src/game/city/evening/scooter';
+import { FAST, PUSH, Scooter, TOP, Turbo } from '../src/game/city/evening/scooter';
 import { FACADES, SHOPS } from '../src/game/city/evening/style';
 
 const DT = 1 / 60;
@@ -24,6 +24,20 @@ describe('the scooter', () => {
     expect(s.speed).toBeCloseTo(TOP, 5);
     drive(s, 5, 1, 0);
     expect(s.speed * 3.6).toBeLessThanOrEqual(20.0001);
+  });
+
+  test('goes twice as fast for a few seconds with a turbo, then has to wait for it, and is never faster without', () => {
+    const turbo = new Turbo(), s = new Scooter(0, turbo);
+    const go = (seconds: number, wanted: boolean) => { let top = 0, on = 0; for (let t = 0; t < seconds; t += DT) { turbo.update(DT, wanted); s.drive(DT, 1, 0, 0); top = Math.max(top, s.speed); if (turbo.on) on += DT; } return { top, on }; };
+    go(3, false);
+    expect(s.speed).toBeCloseTo(TOP, 5);
+    const burst = go(4, true);
+    expect(burst.top).toBeCloseTo(FAST, 1);
+    // Held down all the time it comes back in bursts, not as a new top speed.
+    expect(go(60, true).on).toBeLessThan(25);
+    go(12, false);
+    expect(s.speed).toBeCloseTo(TOP, 5);
+    expect(turbo.charge).toBe(1);
   });
 
   test('brakes to a stand within three meters, and does not back off by itself', () => {

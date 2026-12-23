@@ -13,7 +13,7 @@ import type { Player } from '../../player';
 import { PLACES, STREET_Y, type Pt } from '../geo';
 import { clockOf, Delivery, type DeliveryEvent, START } from './delivery';
 import { lit } from './light';
-import { Scooter } from './scooter';
+import { Scooter, TOP, type Turbo } from './scooter';
 
 /** The camera: how far behind and to the side of the shoulder it stays, and how near a wall may push it. */
 const CAMERA = { back: 3.3, side: 0.42, up: 1.62, room: 0.22, hide: 0.75, low: 0.35 };
@@ -81,6 +81,8 @@ export class Rider {
   /** Seen from behind now; not aboard a tram, nor under the street. */
   behind = false;
   scooter: Scooter | null = null;
+  /** Set by the hunt: the run key then gives the scooter a burst. */
+  turbo: Turbo | null = null;
   readonly delivery: Delivery;
   private readonly body: InstancedMesh;
   private readonly bodyMaterial = new MeshLambertMaterial({ color: 0xffffff });
@@ -130,7 +132,7 @@ export class Rider {
     if (this.near < 0 || !this.behind) return;
     const spot = this.spots[this.near];
     this.ridden = this.near;
-    this.scooter = new Scooter(spot.yaw);
+    this.scooter = new Scooter(spot.yaw, this.turbo);
     this.player.wheels = this.scooter;
     // On it where it stands, looking the way it points.
     this.player.teleport(new Vector3(spot.x, spot.y + 0.05, spot.z), spot.yaw);
@@ -181,6 +183,7 @@ export class Rider {
     const { player } = this;
     const { feet } = player;
     this.behind = third;
+    this.turbo?.update(dt, player.running && !!this.scooter && this.scooter.speed > 1.5);
     if (!third && this.scooter) this.stepOff();
     this.bodyMaterial.color.setScalar(0.07 + 0.5 * daylight);
     this.scooterMaterial.color.setScalar(0.08 + 0.7 * daylight);
@@ -238,10 +241,12 @@ export class Rider {
   /** Puts the camera out behind the shoulder, as far as the walls let it. In at once, out again gently. */
   private follow(dt: number, camera: PerspectiveCamera): void {
     const { player } = this;
+    // Left behind a little by a burst.
+    const far = CAMERA.back + Math.max(0, (this.scooter?.speed ?? 0) - TOP) * 0.2;
     const pitch = Math.max(-1.1, Math.min(0.75, player.pitch - 0.1));
     const [sin, cos] = [Math.sin(player.yaw), Math.cos(player.yaw)];
     const from = { x: player.feet.x, y: player.feet.y + CAMERA.up, z: player.feet.z };
-    const out = { x: sin * Math.cos(pitch) * CAMERA.back + cos * CAMERA.side, y: -Math.sin(pitch) * CAMERA.back + 0.12, z: cos * Math.cos(pitch) * CAMERA.back - sin * CAMERA.side };
+    const out = { x: sin * Math.cos(pitch) * far + cos * CAMERA.side, y: -Math.sin(pitch) * far + 0.12, z: cos * Math.cos(pitch) * far - sin * CAMERA.side };
     const length = Math.hypot(out.x, out.y, out.z);
     const dir = { x: out.x / length, y: out.y / length, z: out.z / length };
     const hit = this.physics.world.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, new this.physics.R.Ball(CAMERA.room), 0, length, true, undefined, undefined, player.collider);

@@ -12,6 +12,7 @@ import type { AudioOut } from '../../sfx';
 import { inFootprint, type Footprint } from '../aside';
 import { uniforms, type LightMap } from '../evening/light';
 import type { Rider, Stand } from '../evening/rider';
+import { Turbo } from '../evening/scooter';
 import { STREET_Y, type Pt } from '../geo';
 import type { DrawnTram, Trams } from '../trams';
 import type { CityWorld } from '../world';
@@ -103,6 +104,7 @@ export class Hunt implements Stand {
   private readonly beaten = new WeakSet<Actor>();
   /** Who touched last frame, so that a push counts once. */
   private touching = new Set<Actor>();
+  private readonly turbo = new Turbo();
   private readonly box: Mesh = parcel();
   private readonly was = new Vector3();
   private readonly shade: Follower;
@@ -157,6 +159,7 @@ export class Hunt implements Stand {
     this.mira.wounded = true;
     this.mira.person.blood.value = this.marks.bloody ? 0.26 : 0;
     stage.rider.stand = this;
+    stage.rider.turbo = this.turbo;
     window.addEventListener('keydown', (e) => {
       if (e.repeat || !stage.player.enabled || (e.target instanceof HTMLElement && e.target.closest('button, input, select, textarea, a'))) return;
       if (e.code === 'KeyC') this.sneaking = !this.sneaking;
@@ -755,6 +758,7 @@ export class Hunt implements Stand {
     this.sounds.fear += (fear - this.sounds.fear) * 0.05;
     panel.feel(Math.min(1, Math.max(0, (75 - body.health) / 75)), this.sounds.fear * 0.55);
     panel.setEye(hunted && !body.down ? (this.seen ? 'seen' : 'hidden') : null);
+    panel.setTurbo(this.stage.rider.scooter ? this.turbo.charge : null, this.turbo.on);
     const { target } = story, t = text.jakt;
     const m = target ? String(Math.round(Math.hypot(target[0] - feet.x, target[1] - feet.z) / 5) * 5) : '';
     panel.setGoal(hunted ? t.goalHide : story.chapter === 'fetch' ? t.goalFetch.replace('{m}', m) : target ? (Number(m) < 90 ? t.goalLabel : t.goalGo).replace('{m}', m) : story.chapter === 'done' ? t.goalFree : '');

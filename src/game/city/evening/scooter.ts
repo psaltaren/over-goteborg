@@ -3,8 +3,10 @@
 
 /** 20 km/h, as the city's own are held to; backing is a push with the foot. */
 export const TOP = 20 / 3.6;
+/** For a little while, where the story allows it (`Turbo`): twice that. */
+export const FAST = 40 / 3.6;
 const BACK = 1.1;
-const PULL = 3.4;
+const PULL = 3.4, SURGE = 7;
 const BRAKE = 8;
 const ROLL = 1.3;
 /** The walker only climbs a kerb it moves at with some speed: slower than this and the scooter would stand at it for good. */
@@ -15,11 +17,23 @@ const FOLLOW = { still: 3.4, full: 1.9 };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** A battery's worth of speed: spent in four seconds, full again in ten, and begun only with some of it there. */
+export class Turbo {
+  /** What is left, 0 to 1. */
+  charge = 1;
+  on = false;
+
+  update(dt: number, wanted: boolean): void {
+    this.on = wanted && (this.on ? this.charge > 0 : this.charge >= 0.3);
+    this.charge = Math.max(0, Math.min(1, this.charge + dt * (this.on ? -1 / 4 : 1 / 10)));
+  }
+}
+
 export class Scooter {
   /** Meters a second, along `heading` (a yaw: 0 looks along -z). */
   speed = 0;
 
-  constructor(public heading = 0) {}
+  constructor(public heading = 0, private readonly turbo: Turbo | null = null) {}
 
   /**
    * One frame's driving: `forward` and `side` from the keys or the stick (-1 to 1), and the way the rider looks.
@@ -27,8 +41,9 @@ export class Scooter {
    */
   drive(dt: number, forward: number, side: number, yaw: number): number {
     const f = Math.max(-1, Math.min(1, forward)), s = Math.max(-1, Math.min(1, side));
-    const to = f > 0 ? f * TOP : f < 0 ? (this.speed > 0.05 ? 0 : f * BACK) : 0;
-    const rate = f > 0 && this.speed < to ? PULL : f < 0 && this.speed > 0 ? BRAKE : ROLL;
+    const surge = !!this.turbo?.on;
+    const to = f > 0 ? f * (surge ? FAST : TOP) : f < 0 ? (this.speed > 0.05 ? 0 : f * BACK) : 0;
+    const rate = f > 0 && this.speed < to ? (surge ? SURGE : PULL) : f < 0 && this.speed > 0 ? BRAKE : ROLL;
     const step = rate * dt;
     this.speed += Math.max(-step, Math.min(step, to - this.speed));
     const turn = -s * TURN * dt;

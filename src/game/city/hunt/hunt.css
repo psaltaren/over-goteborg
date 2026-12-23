@@ -10,6 +10,11 @@
 .hunt-eye { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 5px 14px; border-radius: 99px; background: #0b0d14b8; font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
 .hunt-eye[hidden] { display: none; }
 .hunt-eye.is-seen { background: #8d1414d9; }
+.hunt-turbo { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 99px; background: #0b0d14b8; font-size: 14px; font-weight: 600; }
+.hunt-turbo[hidden] { display: none; }
+.hunt-turbo i { width: 96px; height: 7px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
+.hunt-turbo b { display: block; height: 100%; background: #2fd0b0; transform-origin: left; transform: scaleX(var(--charge, 1)); }
+.hunt-turbo.is-on b { background: #ffd45e; }
 .hunt-phone { position: absolute; right: 24px; top: 128px; width: min(330px, calc(100% - 48px)); padding: 12px 14px 13px; border-radius: 16px; background: #14161fe8; border: 1px solid #ffffff1c; box-shadow: 0 10px 34px #0008; transform: translateX(calc(100% + 40px)); transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .hunt-phone.is-on { transform: none; }
 .hunt-phone b { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 13px; color: #8fd3ff; }
@@ -35,4 +40,7 @@
 .is-touch .hunt-stars { top: 78px; right: 16px; }
 .is-touch .hunt-goal { top: 84px; left: 12px; max-width: calc(100% - 150px); }
 .is-touch .hunt-eye { bottom: 210px; }
+.is-touch .hunt-turbo { left: 16px; bottom: 180px; transform: none; }
 @media (prefers-reduced-motion: reduce) { .hunt-phone { transition: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
+/* A phone on its side has no height for a column: a row, beside the game's own buttons. */
+@media (max-height: 500px) { .is-touch .hunt-buttons { grid-auto-flow: column; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }

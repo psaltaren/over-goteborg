@@ -77,13 +77,13 @@
     "message": "Evening, Elias. One more delivery and you're done.",
     "lead": "You are Elias, a bike courier in Gothenburg. The last parcel tonight goes to Domkyrkan, the cathedral. The couriers before you never came home, and now they are after you.",
     "start": "Take the job",
-    "warning": "Ages 15 and up. Contains blood, violence and people being run over. The blood can be turned off before you begin. Best with headphones.",
+    "warning": "Ages 15 and up. Contains blood, firearms, severed limbs and people being run over. Blood and severed limbs can be turned off before you begin. Best with headphones.",
     "alt": "Elias walks through the rain in front of the cathedral with a crowbar in his hand. Behind him come the missing couriers, pale, with phones glowing on their chests.",
     "todo": "What to do",
     "steps": [
-      "Fetch the parcel at Centralstationen.",
-      "Reach Domkyrkan without being caught.",
-      "Read the label and decide what to do."
+      "Fetch the parcel at Centralstationen and take it to Domkyrkan.",
+      "When the phones ring, the dead couriers come. Strike for the head.",
+      "Get to Grand Central and smash Dispatch."
     ],
     "more": "Show controls and tips",
     "tips": "How to get through",
@@ -93,7 +93,9 @@
       "Bleeding leaves a trail. Injuries heal slowly on their own.",
       "Mind the tracks and the street. Trams and cars can run you over.",
       "Punch someone and they may punch back. When an arm goes up there is time to guard or step back.", "If someone gets hold of you, press punch again and again to tear loose.", "Run into people and they fall. Punch someone or take a car in traffic and the police look for you. Stay out of sight until they give up.",
-      "The third time you die the delivery is lost, but you can try again."
+      "The dead couriers: one heavy blow from above or a shot to the head drops them at once. Without legs they crawl, without arms they cannot hold you.",
+      "Shots are heard a long way off and draw more of them. Strike when you can and save the bullets.",
+      "Die three times before Domkyrkan and the delivery is lost. After that you start again from the latest stage, as often as you need."
     ],
     "keys": [
       [
@@ -102,7 +104,7 @@
       ],
       [
         "",
-        "Look around"
+        "Look around. Left strikes or fires, right aims"
       ],
       [
         "Shift",
@@ -114,10 +116,13 @@
       ],
       [
         "Q",
-        "Punch"
+        "Strike. Hold for a heavy blow from above"
       ], [
         "F",
         "Guard, while held"
+      ], [
+        "R",
+        "Reload the pistol"
       ],
       [
         "E",

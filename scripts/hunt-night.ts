@@ -58,14 +58,14 @@ const BOT = `(() => {
       b.stuck = slow ? b.stuck + 1 : 0;
       if (b.goal !== key || !b.way.length || b.stuck > 8) { b.goal = key; b.way = ground.path(f.x, f.z, goal[0], goal[1], 2) ?? []; if (b.stuck > 25) { player.yaw += 2; b.stuck = 9; player.setTouchMovement(1, 0); __us.step(0.5, 30); } }
       while (b.way.length > 1 && Math.hypot(b.way[0][0] - f.x, b.way[0][1] - f.z) < 0.9) b.way.shift();
-      const w = Math.hypot(goal[0] - f.x, goal[1] - f.z) < 5 ? goal : b.way[0] ?? goal;
+      const w = Math.hypot(goal[0] - f.x, goal[1] - f.z) < 5 && ground.clear(f.x, f.z, goal[0], goal[1]) ? goal : b.way[0] ?? goal;
       turn(w[0], w[1]);
       player.setTouchMovement(1, 0); player.setTouchRunning(n.act !== 'strike');
       b.was = [f.x, f.z];
       __us.step(0.1, 30);
     }
     const n = hunt.night;
-    return { act: n?.act, wave: n?.wave, left: n?.left, at: [Math.round(f.x), +f.y.toFixed(1), Math.round(f.z)], hp: Math.round(hunt.body.health), killed: hunt.horde.killed, up: hunt.horde.up.length, under: world.under, inside: hunt.inside, asking: hunt.panel.asking, ammo: hunt.arms.gun.loaded + hunt.arms.gun.spare, deaths: b.deaths, off: b.off };
+    return { act: n?.act, wave: n?.wave, left: n?.left, at: [Math.round(f.x), +f.y.toFixed(1), Math.round(f.z)], hp: Math.round(hunt.body.health), killed: hunt.horde.killed, up: hunt.horde.up.length, under: world.under, inside: hunt.inside, asking: hunt.panel.asking, ammo: hunt.arms.gun.loaded + hunt.arms.gun.spare, deaths: n?.deaths, off: b.off };
   };
 })()`;
 
@@ -84,7 +84,7 @@ try {
   await page.evaluate(`__us.hunt.resume(${from}, true)`);
   await new Promise((r) => setTimeout(r, 1500));
   await page.evaluate(BOT);
-  type State = { act: string; wave: number; asking: boolean; off: number; at: number[]; under: boolean };
+  type State = { hp: number; act: string; wave: number; asking: boolean; off: number; at: number[]; under: boolean };
   let s: State | null = null, k = 0, last = '', same = 0, died = false;
   const snap = async (name: string) => { if (SHOTS) writeFileSync(`${OUT}/${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 80 })); };
   for (let i = 0; i < 260; i++) {
@@ -105,7 +105,7 @@ try {
     last = now;
     if (same > 25) { bad.push(`stands still: ${JSON.stringify(s)}`); break; }
     // The dark between two places runs on the wall's clock.
-    await new Promise((r) => setTimeout(r, s!.act === 'station' && Math.abs(s!.at[0] - 16) < 6 && Math.abs(s!.at[2] + 4) < 8 ? 300 : 20));
+    await new Promise((r) => setTimeout(r, s!.hp <= 0 || s!.act === 'station' && Math.abs(s!.at[0] - 16) < 6 && Math.abs(s!.at[2] + 4) < 8 ? 300 : 20));
   }
   console.log(((await page.evaluate('__bot.log.join("  ")')) as string), JSON.stringify(s), JSON.stringify(await page.evaluate('({ least: __bot.least, held: __bot.held, most: __bot.most, off: __bot.off })')));
   if (!s?.asking) bad.push('never came to the last call');
@@ -121,6 +121,9 @@ try {
     const free = (await page.evaluate('__play(12), { act: __us.hunt.night.act, up: __us.hunt.horde.up.length }')) as { act: string; up: number };
     if (free.act !== 'free' || !free.up) bad.push(`no free play ${JSON.stringify(free)}`);
   }
+  // Whoever fights every one of them on the way still gets there: they are not made up for as fast as they fall.
+  const marks = (await page.evaluate('__bot.log')) as string[], dead = (act: string) => Number(marks.find((l) => l.startsWith(act))?.match(/dead(\d+)/)?.[1] ?? NaN);
+  for (const [a, z] of [['brunn', 'station'], ['station', 'wave1']]) if (dead(z) - dead(a) > 32) bad.push(`${dead(z) - dead(a)} killed from ${a} to ${z}: there is no end to them`);
   if ((s?.off ?? 0) > 0) bad.push(`${s!.off} steps outside the floor`);
 } finally {
   await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);

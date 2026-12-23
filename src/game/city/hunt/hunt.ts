@@ -1242,7 +1242,7 @@ export class Hunt implements Stand {
       return;
     }
     if (night.act === 'brunn' && !this.patrolCar && Math.hypot(feet.x - CAR_AT[0], feet.z - CAR_AT[1]) < 185) {
-      const c = this.ground.nearest(...CAR_AT, 30, OPEN), [x, z] = c < 0 ? CAR_AT : this.ground.at(c), car = new Car(9001, 0);
+      const [x, z] = this.ground.berth(...CAR_AT, 4, 45) ?? CAR_AT, car = new Car(9001, 0);
       Object.assign(car, { x, z, yaw: 2.2, parked: true });
       car.stamp();
       this.traffic.cars.unshift(car);

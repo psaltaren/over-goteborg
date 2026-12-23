@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { Ground, OPEN, type WalkFile } from '../src/game/city/hunt/nav';
 import { CAR_AT, Night, roundOf, STATION, WAVES, type NightBeat, type NightScene } from '../src/game/city/hunt/night';
 import { PACES, seesAt, Undead, type Senses } from '../src/game/city/hunt/undead';
 import { Gun, MAGAZINE } from '../src/game/city/hunt/gun';
@@ -133,4 +134,12 @@ describe('the weapons', () => {
       expect(TIMES[blow].cut).toBeLessThan(TIMES[blow].wind + 0.1);
     }
   });
+});
+
+test('the police car stands clear of tracks, road and walls, near where the goal says, and can be walked to', async () => {
+  const ground = new Ground((await Bun.file('src/game/city/hunt/walk.json').json()) as WalkFile), at = ground.berth(...CAR_AT, 4, 45)!;
+  expect(at).not.toBeNull();
+  expect(Math.hypot(at[0] - CAR_AT[0], at[1] - CAR_AT[1])).toBeLessThan(45);
+  for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (Math.hypot(a, b) <= 3.5) expect(ground.kind(at[0] + a, at[1] + b)).toBe(OPEN);
+  expect(ground.path(690, -560, at[0], at[1])).not.toBeNull();
 });

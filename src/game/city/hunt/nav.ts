@@ -99,6 +99,19 @@ export class Ground {
 
   open(x: number, z: number): boolean { return this.kind(x, z) !== SHUT; }
 
+  /** The nearest place with nothing but open ground for `room` meters around: to stand something large on, off the tracks. */
+  berth(x: number, z: number, room: number, reach: number): Pt | null {
+    let best: Pt | null = null, off = reach;
+    for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) {
+      const d = Math.hypot(a, b);
+      if (d >= off) continue;
+      let free = true;
+      for (let i = -room; i <= room && free; i++) for (let j = -room; j <= room; j++) if (Math.hypot(i, j) <= room && this.kind(x + a + i, z + b + j) !== OPEN) { free = false; break; }
+      if (free) { off = d; best = [x + a, z + b]; }
+    }
+    return best;
+  }
+
   /** The nearest cell with room to walk through, within `reach` meters; -1 for none. */
   nearest(x: number, z: number, reach = 12, kind?: number): number {
     for (let r = 0; r <= reach; r++) {

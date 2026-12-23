@@ -262,11 +262,12 @@ export class Rider {
     if (!target) return;
     const { feet } = this.player;
     const dx = target[0] - feet.x, dz = target[1] - feet.z, d = Math.hypot(dx, dz);
+    // On foot after someone else's errand it goes out as one comes up to it: from inside it lay over the whole picture.
     // Far off it is drawn nearer, within what the camera sees, and as wide as it would look.
     const k = Math.min(1, 240 / Math.max(1, d));
     this.beacon.position.set(feet.x + dx * k, STREET_Y, feet.z + dz * k);
     const wide = d < 30 ? 0.9 : 0.9 + Math.min(2.2, (d - 30) * 0.012);
     this.beacon.scale.set(wide, d < 30 ? 6 + d : 46, wide);
-    this.beaconMaterial.color.setHex(state === 'carrying' ? 0x4de0ff : 0xffb040).multiplyScalar(this.stand ? 0.11 : 0.24);
+    this.beaconMaterial.color.setHex(state === 'carrying' ? 0x4de0ff : 0xffb040).multiplyScalar(this.stand ? 0.11 * Math.min(1, Math.max(0, (d - 2.5) / 9)) : 0.24);
   }
 }

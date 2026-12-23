@@ -77,13 +77,13 @@
     "message": "Kväll, Elias. Ett bud till, sedan är du klar.",
     "lead": "Du är Elias, cykelbud i Göteborg. Kvällens sista paket ska till Domkyrkan. Buden före dig kom aldrig hem, och nu är de efter dig.",
     "start": "Ta budet",
-    "warning": "Från 15 år. Innehåller blod, våld och påkörningar. Blodet går att stänga av innan du börjar. Bäst med hörlurar.",
+    "warning": "Från 15 år. Innehåller blod, skjutvapen, avhuggna kroppsdelar och påkörningar. Blod och avhuggna delar går att stänga av innan du börjar. Bäst med hörlurar.",
     "alt": "Elias går genom regnet framför Domkyrkan med en kofot i handen. Bakom honom kommer de försvunna buden, bleka och med lysande telefoner på bröstet.",
     "todo": "Det här ska du göra",
     "steps": [
-      "Hämta paketet vid Centralstationen.",
-      "Ta dig till Domkyrkan utan att bli tagen.",
-      "Läs etiketten och bestäm vad du gör."
+      "Hämta paketet vid Centralstationen och ta det till Domkyrkan.",
+      "När telefonerna ringer kommer de döda buden. Slå mot huvudet.",
+      "Ta dig till Grand Central och krossa Växeln."
     ],
     "more": "Visa kontroller och tips",
     "tips": "Så klarar du dig",
@@ -93,7 +93,9 @@
       "Den som blöder lämnar spår. Skador läker långsamt av sig själva.",
       "Se upp vid spåren och på gatan. Spårvagnar och bilar kan köra på dig.",
       "Slår du någon kan du få slag tillbaka. Lyfter en person armen hinner du skydda dig eller ta ett steg bakåt.", "Får någon tag i dig, tryck slå flera gånger för att slita dig loss.", "Springer du in i folk ramlar de. Slår du någon eller tar en bil i trafiken letar polisen efter dig. Håll dig undan tills de ger upp.",
-      "Tredje gången du dör går budet förlorat, men du kan försöka igen."
+      "De döda buden: ett tungt slag uppifrån eller ett skott i huvudet fäller dem direkt. Utan ben kryper de, utan armar kan de inte hålla fast dig.",
+      "Skott hörs långt och lockar fler. Slå när du kan och spara skotten.",
+      "Dör du tre gånger före Domkyrkan går budet förlorat. Efter det börjar du om vid den senaste etappen, hur många gånger som helst."
     ],
     "keys": [
       [
@@ -102,7 +104,7 @@
       ],
       [
         "",
-        "Se dig omkring"
+        "Se dig omkring. Vänster slår eller skjuter, höger siktar"
       ],
       [
         "Shift",
@@ -114,10 +116,13 @@
       ],
       [
         "Q",
-        "Slå"
+        "Slå. Håll in för ett tungt slag uppifrån"
       ], [
         "F",
         "Skydda dig, så länge du håller ner"
+      ], [
+        "R",
+        "Ladda pistolen"
       ],
       [
         "E",

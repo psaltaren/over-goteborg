@@ -28,6 +28,9 @@ export interface Yard {
 }
 
 /** What the player is to them this moment. */
+/** How long the place of one killed in the streets stays empty, seconds. */
+const LULL = 26;
+
 /** `safe` behind the wheel: seen, but not to be got at. */
 export interface Prey { feet: Vector3; up: boolean; safe?: boolean; sneaking: boolean; held: boolean }
 
@@ -51,6 +54,8 @@ export class Horde {
   /** Where they come from, if from somewhere in particular. */
   gates: Pt[] | null = null;
   private wait = 0;
+  /** The places of those killed in the streets, and how long each stays empty: whoever stops to fight gets a breath after. */
+  private gaps: number[] = [];
   private made = 0;
   private lookout = 0;
   private readonly sights = new Map<Dead, boolean>();
@@ -77,6 +82,7 @@ export class Horde {
     this.fx.clear();
     this.called = false;
     this.want = 0;
+    this.gaps = [];
   }
 
   noise(at: Pt, loud: number): void { const n: Noise = { at, loud }; for (const d of this.all) if (!d.dead && !d.ghost && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
@@ -93,7 +99,7 @@ export class Horde {
     return { ...hurt, phone };
   }
 
-  private died(d: Dead): void { this.killed++; d.lit = false; d.lies = Infinity; }
+  private died(d: Dead): void { this.killed++; if (!this.called) this.gaps.push(LULL); d.lit = false; d.lies = Infinity; }
 
   private off(d: Dead, part: Part, way: V3, push: number): void {
     const cut = CUTS[part]!, { person } = d, joint = person.bones.get(cut.joint)!;
@@ -163,7 +169,8 @@ export class Horde {
 
   private come(dt: number, feet: Vector3): void {
     this.wait -= dt;
-    if (this.wait > 0 || this.up.length >= Math.min(this.want, this.most)) return;
+    this.gaps = this.gaps.map((t) => t - dt).filter((t) => t > 0);
+    if (this.wait > 0 || this.up.length >= Math.min(this.want, this.most) - (this.called ? 0 : this.gaps.length)) return;
     this.wait = this.gates ? 0.7 : 0.45;
     // Room is made of those who have lain there longest.
     if (this.all.length >= this.most + 6) { const old = this.all.filter((d) => d.dead).sort((a, b) => b.over - a.over)[0]; if (old && old.over > 4 && !this.yard.visible(old.walker.x, old.walker.z)) this.drop(old); else if (this.all.length >= this.most + 10 && old) this.drop(old); }

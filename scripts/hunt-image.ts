@@ -1,7 +1,8 @@
 // The picture that opens the start page of `?jakt` (`src/landing/hunt.ts`), taken in the game itself: Elias with a
 // crowbar in the rain, and behind him the couriers who answered before him, each with a phone lit on the chest. Nothing
 // of the game's own over it and no blood, since it is seen before the warning.
-// With `bun run dev` running: `bun scripts/hunt-image.ts [view]` writes public/jakt.jpg; `--try` writes every view
+// The page shows a photograph made from it (`scripts/hunt-poster.ts`).
+// With `bun run dev` running: `bun scripts/hunt-image.ts [view]` writes shots/hunt/start/jakt.jpg; `--try` writes every view
 // to shots/hunt/start/ to choose from.
 
 import { mkdirSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { VIEWS } from './evening-shots';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const trying = process.argv.includes('--try');
 const names = trying ? ['east', 'west', 'canal', 'hamngatan', 'dom', 'kungsgatan', 'nordstan', 'arkaden'] : [process.argv[2] ?? 'dom'];
-if (trying) mkdirSync('shots/hunt/start', { recursive: true });
+mkdirSync('shots/hunt/start', { recursive: true });
 
 /** How far beside him the camera looks: he stands to the right, and the page's words to the left. */
 const SIDE = process.argv.includes('--mid') ? 0 : 0.95;
@@ -120,7 +121,7 @@ try {
     const { at, to } = VIEWS[name];
     await page.evaluate(`__cast(${JSON.stringify(at)}, ${JSON.stringify(to)})`);
     await new Promise((r) => setTimeout(r, 120));
-    await page.screenshot({ path: trying ? `shots/hunt/start/${name}.jpg` : 'public/jakt.jpg', type: 'jpeg', quality: 78 });
+    await page.screenshot({ path: trying ? `shots/hunt/start/${name}.jpg` : 'shots/hunt/start/jakt.jpg', type: 'jpeg', quality: 78 });
     await page.evaluate('__us.player.setTouchMovement(0, 0)');
   }
 } finally {

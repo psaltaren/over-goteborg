@@ -77,7 +77,7 @@
     "message": "Kväll, Elias. Ett bud till, sedan är du klar.",
     "lead": "Du är Elias, cykelbud i Göteborg. Kvällens sista paket ska till Domkyrkan. Buden före dig kom aldrig hem, och nu är de efter dig.",
     "start": "Ta budet",
-    "warning": "Från 15 år. Innehåller blod, skjutvapen, avhuggna kroppsdelar och påkörningar. Blod och avhuggna delar går att stänga av innan du börjar. Bäst med hörlurar. Rösterna är gjorda med AI.",
+    "warning": "Från 15 år. Innehåller blod, skjutvapen, avhuggna kroppsdelar och påkörningar. Blod och avhuggna delar går att stänga av innan du börjar. Bäst med hörlurar. Bilden och rösterna är gjorda med AI.",
     "alt": "Elias går genom regnet framför Domkyrkan med en kofot i handen. Bakom honom kommer de försvunna buden, bleka och med lysande telefoner på bröstet.",
     "todo": "Det här ska du göra",
     "steps": [

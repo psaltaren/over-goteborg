@@ -20,7 +20,9 @@ import { Actor, type Around } from './actor';
 import { Body, type Blow } from './body';
 import { CarModels } from './cars';
 import { blowOf, Crowd } from './crowd';
+import { apart, BLOW, BUMP, Fighter, GRIT, Grip, TACKLE, type Bodied } from './fight';
 import { Hunter, noiseOf } from './hunter';
+import { reach } from './limb';
 import { Marks, type Follower } from './marks';
 import { Ground, OPEN, SHUT, type WalkFile } from './nav';
 import { Panel } from './panel';
@@ -90,6 +92,17 @@ export class Hunt implements Stand {
   private sight1 = false;
   private shout = 5;
   private struck = false;
+  /** Held fast by the one in the raincoat. */
+  grip: Grip | null = null;
+  /** The arms up before the face: as long as the key is down, or this many seconds after a tap on the phone. */
+  private guardKey = false;
+  private guardFor = 0;
+  /** Seconds one is slowed after running into someone. */
+  private bumped = 0;
+  /** Whom one has already answered for having hit. */
+  private readonly beaten = new WeakSet<Actor>();
+  /** Who touched last frame, so that a push counts once. */
+  private touching = new Set<Actor>();
   private readonly box: Mesh = parcel();
   private readonly was = new Vector3();
   private readonly shade: Follower;
@@ -136,8 +149,10 @@ export class Hunt implements Stand {
     // The others come as they are loaded: nobody waits for them.
     void people(['man1', 'kvinna1', 'man2', 'kvinna2', 'polis']).then((makers) => {
       const around: Around = { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() };
-      this.crowd = new Crowd({ group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => stage.lights.levelAt(x, z) }, makers.slice(0, 4), () => uniform(makers[4]()), stage.touchMode ? 3 : 9);
+      this.crowd = new Crowd({ group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => stage.lights.levelAt(x, z), blow: (by) => this.hurtBy(by) }, makers.slice(0, 4), () => uniform(makers[4]()), stage.touchMode ? 3 : 9);
     });
+    this.mira.fighter = new Fighter(GRIT.mira);
+    this.me.pose = () => this.guardPose();
     // Hurt before it all began.
     this.mira.wounded = true;
     this.mira.person.blood.value = this.marks.bloody ? 0.26 : 0;
@@ -145,9 +160,12 @@ export class Hunt implements Stand {
     window.addEventListener('keydown', (e) => {
       if (e.repeat || !stage.player.enabled || (e.target instanceof HTMLElement && e.target.closest('button, input, select, textarea, a'))) return;
       if (e.code === 'KeyC') this.sneaking = !this.sneaking;
+      if (e.code === 'KeyF') this.guardKey = true;
       if (settings.action(e.code) === 'punch') this.punch();
     });
-    if (stage.touchMode) this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => this.punch() }]);
+    window.addEventListener('keyup', (e) => { if (e.code === 'KeyF') this.guardKey = false; });
+    window.addEventListener('blur', () => { this.guardKey = false; });
+    if (stage.touchMode) this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => this.punch() }, { label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }]);
     if (!stage.debug) this.panel.warn((blood) => { this.marks.bloody = blood; stage.hud.resumeButton.click(); });
     this.marks.bloody = this.panel.blood || stage.debug;
     return this;
@@ -193,7 +211,99 @@ export class Hunt implements Stand {
     this.body.strike(blow, player.camera);
   }
 
+  /** Whether the arms are up. */
+  get guarding(): boolean {
+    return (this.guardKey || this.guardFor > 0) && !this.body.down && !this.body.rising && !this.driving && !this.stage.rider.scooter && !this.grip && !this.me.busy;
+  }
+
+  private raised = 0;
+  /** Both forearms before the face, over whatever the legs do. */
+  private guardPose(): void {
+    this.raised += ((this.guarding ? 1 : 0) - this.raised) * 0.3;
+    if (this.raised < 0.05) return;
+    const { me } = this;
+    me.root.updateWorldMatrix(true, true);
+    for (const [side, x] of [['l', 0.1], ['r', -0.1]] as const) {
+      const hand = me.bones.get(`hand_${side}`)!, now = me.root.worldToLocal(hand.getWorldPosition(new Vector3()));
+      reach(me.bones.get(`upperarm_${side}`)!, me.bones.get(`lowerarm_${side}`)!, hand, me.root.localToWorld(now.lerp(new Vector3(x, 1.52, 0.3), this.raised)));
+    }
+  }
+
+  /** Someone the player struck strikes back. */
+  private hurtBy(by: Actor): void {
+    const { body, me, marks, stage } = this, { feet } = stage.player;
+    if (body.down || body.rising || this.waking || this.driving) return;
+    const way = { x: Math.sin(by.walker.yaw), z: Math.cos(by.walker.yaw) };
+    // Arms up help only against what comes from the front.
+    const yaw = me.root.rotation.y, held = this.guarding && way.x * Math.sin(yaw) + way.z * Math.cos(yaw) < -0.2;
+    this.sounds.play('punch', undefined, held ? 0.5 : 1);
+    body.health = Math.max(8, body.health - (held ? BLOW.guarded : BLOW.damage));
+    if (held) return;
+    stage.rider.stepOff();
+    if (body.health < 20) { by.fighter.calm(); this.strike({ x: way.x * 2.4, y: 1.3, z: way.z * 2.4, damage: 1, low: false }); return; }
+    me.play('hit', false, 1.3);
+    this.bumped = 0.3;
+    marks.spray(feet.x, feet.y + 1.5, feet.z, way, 16, 1.8);
+    if (marks.bloody) me.blood.value = Math.min(0.6, me.blood.value + 0.05);
+  }
+
+  /** Nobody stands in anybody: pushed apart, and knocked about if it went fast. */
+  private bodies(dt: number, away: boolean): void {
+    const { player, rider } = this.stage, { feet } = player, { body, mira } = this;
+    this.bumped = Math.max(0, this.bumped - dt);
+    this.guardFor = Math.max(0, this.guardFor - dt);
+    const others = [...(this.crowd?.everyone() ?? []), ...(this.about ? [mira] : [])].filter((a) => !a.doll);
+    const spots = new Map<Bodied, Actor>();
+    for (const a of others) spots.set({ x: a.walker.x, z: a.walker.z, firm: a === mira || this.crowd!.police.includes(a) ? 0.3 : 0 }, a);
+    const me: Bodied = { x: feet.x, z: feet.z, firm: 0.5 };
+    const here = !away && !body.down && !this.waking && !this.driving && Math.abs(feet.y - STREET_Y) < 2.5;
+    const met = apart([...spots.keys(), ...(here ? [me] : [])], (x, z) => this.ground.open(x, z));
+    for (const [s, a] of spots) { a.walker.x = s.x; a.walker.z = s.z; }
+    if (here && (me.x !== feet.x || me.z !== feet.z)) player.carry(CHEST.set(me.x - feet.x, 0, me.z - feet.z));
+    const now = new Set<Actor>();
+    for (const [p, q] of met) {
+      const a = q === me ? spots.get(p) : undefined;
+      if (!a) continue;
+      now.add(a);
+      if (this.touching.has(a) || this.grip || a.helpless) continue;
+      const dx = a.walker.x - feet.x, dz = a.walker.z - feet.z, d = Math.hypot(dx, dz) || 1, way = { x: dx / d, z: dz / d };
+      const yaw = this.me.root.rotation.y, fast = (rider.scooter ? Math.abs(rider.scooter.speed) : dt > 0 ? player.stepped / dt : 0) * Math.max(0, way.x * Math.sin(yaw) + way.z * Math.cos(yaw));
+      if (fast > TACKLE) {
+        // The one in the raincoat keeps their feet: they came for you.
+        if (a === mira) a.stagger(way, 1.1, false);
+        else a.strike({ x: way.x * fast * 0.5, y: 0.9, z: way.z * fast * 0.5, damage: 0, low: false }, 2.5);
+        this.sounds.play('hit', undefined, 0.8);
+        this.me.play('hit', false, 1.4);
+        this.bumped = 0.75;
+        rider.stepOff();
+      } else if (fast > BUMP) {
+        a.stagger(way, 0.45, false);
+        this.sounds.play('hit', undefined, 0.35);
+        this.bumped = 0.35;
+      }
+    }
+    this.touching = now;
+  }
+
+  /** Held by the arm: jerk loose, or lose what it costs. */
+  private hold(dt: number, off: boolean): void {
+    const { grip, mira, body, stage } = this, { feet } = stage.player;
+    if (!grip) return;
+    if (off || body.down || body.rising || this.waking || mira.helpless) { this.grip = null; return; }
+    mira.walker.stand(dt, [feet.x, feet.z]);
+    const end = grip.update(dt);
+    if (!end) return;
+    this.grip = null;
+    if (end === 'lost') { this.grab(); return; }
+    this.sounds.play('whoosh');
+    mira.stagger({ x: Math.sin(this.me.root.rotation.y), z: Math.cos(this.me.root.rotation.y) }, 0.8, false);
+    this.hunter.reel(3.4);
+    this.breath = Math.max(this.breath, 0.7);
+    stage.hud.say(text.jakt.loose, 3);
+  }
+
   punch(): void {
+    if (this.grip) { this.grip.jerk(); this.me.play('hit', false, 2.2); this.sounds.play('whoosh', undefined, 0.6); return; }
     if (this.body.down || this.body.rising || this.stage.rider.scooter || this.driving || this.me.busy) return;
     this.me.play('punch', false, 1.35);
     this.sounds.play('whoosh');
@@ -206,19 +316,21 @@ export class Hunt implements Stand {
     const { mira, hunter } = this, other = this.crowd?.before(feet.x, feet.z, yaw);
     if (other) {
       this.sounds.play('punch');
-      other.strike({ x: Math.sin(yaw) * 2.6, y: 1.4, z: Math.cos(yaw) * 2.6, damage: 25, low: false }, 5);
+      const police = this.crowd!.police.includes(other), way = { x: Math.sin(yaw), z: Math.cos(yaw) };
+      if (other.fighter.struck(police ? 0 : 0.6)) other.strike({ x: way.x * 2.6, y: 1.4, z: way.z * 2.6, damage: 25, low: false }, 9);
+      else other.stagger(way, police ? 0.9 : 0.5, true);
       this.crowd!.alarm(feet.x, feet.z, 16);
-      this.crime(this.crowd!.police.includes(other) ? 'police' : 'hit');
+      // One fight is one crime, however many blows it takes.
+      if (!this.beaten.has(other)) { this.beaten.add(other); this.crime(police ? 'police' : 'hit'); }
       return;
     }
     if (this.about && !mira.helpless && mira.distance(feet) < 1.9) {
       const ahead = ((mira.walker.x - feet.x) * Math.sin(yaw) + (mira.walker.z - feet.z) * Math.cos(yaw)) / Math.max(0.1, mira.distance(feet));
       if (ahead > 0.3) {
         this.sounds.play('punch');
-        mira.person.play('hit');
-        this.marks.spray(mira.walker.x, feet.y + 1.5, mira.walker.z, { x: Math.sin(yaw), z: Math.cos(yaw) }, 22, 2);
-        if (this.marks.bloody) mira.person.blood.value = Math.min(0.7, mira.person.blood.value + 0.08);
-        hunter.reel(3.2);
+        const way = { x: Math.sin(yaw), z: Math.cos(yaw) };
+        if (mira.fighter.struck(0)) mira.strike({ x: way.x * 2.6, y: 1.4, z: way.z * 2.6, damage: 25, low: false }, 5);
+        else { mira.stagger(way, 0.9, true); hunter.reel(3.2); }
         if (!this.struck) { this.struck = true; this.stage.hud.say(text.jakt.struck, 4); }
       }
     }
@@ -401,7 +513,7 @@ export class Hunt implements Stand {
     this.breath = Math.max(0, Math.min(1, this.breath + (running ? -dt / BREATH.out : dt / BREATH.back)));
     if (this.breath === 0) this.winded = true;
     else if (this.breath > 0.35) this.winded = false;
-    player.pace = this.sneaking || body.rising ? SNEAK : PACE * (body.health < 40 ? 0.88 : 1) * (this.winded && running ? BREATH.winded : 1);
+    player.pace = this.grip ? 0 : (this.bumped > 0 || this.guarding ? 0.45 : 1) * (this.sneaking || body.rising ? SNEAK : PACE * (body.health < 40 ? 0.88 : 1) * (this.winded && running ? BREATH.winded : 1));
     if (body.down && body.still && !this.waking) {
       if (body.dead) this.killed();
       else this.stand();
@@ -409,6 +521,7 @@ export class Hunt implements Stand {
     if (!this.panel.asking) {
       this.street(dt, now);
       this.chase(dt, now);
+      this.bodies(dt, now.under || now.aboard);
       const { feet } = player;
       for (const beat of story.update(dt, { player: [feet.x, feet.z], mood: this.about ? this.hunter.mood : null, up: !body.down && !this.waking && !now.under })) this.happen(beat);
     }
@@ -427,7 +540,10 @@ export class Hunt implements Stand {
     const far = mira.distance(feet), out = now.aboard || now.under;
     // Left far behind (a tram, a car, a night on a bench): there again, a street away and out of sight.
     if (far > 150 && !mira.doll) this.behind(55, 95);
+    this.hold(dt, out);
     if (mira.doll) hunter.reel(2.5);
+    else if (this.grip) this.seen = true;
+    else if (mira.reels > 0) w.stand(dt, [feet.x, feet.z]);
     else if (!mira.helpless) {
       this.look -= dt;
       if (this.look <= 0) {
@@ -449,7 +565,7 @@ export class Hunt implements Stand {
       if (hunter.mood === 'chase') {
         this.shout -= dt;
         if (this.shout <= 0 && far < 40) { this.shout = 9 + Math.random() * 6; stage.hud.say(`”${text.jakt.shout[Math.floor(Math.random() * text.jakt.shout.length)]}”`, 3); }
-        if (far < REACH && !(this.driving && Math.abs(this.driving.speed) > 2) && !body.down && !body.rising && !out) this.grab();
+        if (far < REACH && !(this.driving && Math.abs(this.driving.speed) > 2) && !body.down && !body.rising && !out && !this.waking) this.seize();
       }
     }
     // The trams do not stop for anyone.
@@ -485,6 +601,18 @@ export class Hunt implements Stand {
       if (back + hidden * 1.5 > most) { most = back + hidden * 1.5; best = at; }
     }
     if (best) this.mira.place(...best);
+  }
+
+  /** A hand round the arm: a few seconds to jerk loose. */
+  private seize(): void {
+    const { player, rider, hud } = this.stage;
+    rider.stepOff();
+    this.getOut();
+    this.grip = new Grip();
+    player.resetInput();
+    this.sounds.play('gasp');
+    this.me.play('hit', false, 1.5);
+    hud.say(this.stage.touchMode ? text.jakt.heldTouch : text.jakt.held, 3);
   }
 
   /** Got hold of: torn loose, and it costs. The third time there is a bench. */

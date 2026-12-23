@@ -1,0 +1,84 @@
+// Runs into people, fights and is held in the hunt (`?jakt`), with `bun run dev` running: `bun scripts/hunt-fight.ts`.
+// The police are kept out of it, since they would end each fight. Fails if two people ever stand in each other, if blows do not count, or if the page logs an error. Pictures of it in
+// shots/hunt/fight/.
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import puppeteer from 'puppeteer-core';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const OUT = 'shots/hunt/fight';
+mkdirSync(OUT, { recursive: true });
+
+/** In the page: someone put before the player, and what is measured while things go on. */
+const TOOLS = `(() => {
+  const { hunt, player } = __us, f = player.feet;
+  const T = window.__fight = { least: 9, law: false };
+  T.face = (a) => { player.yaw = Math.atan2(-(a.walker.x - f.x), -(a.walker.z - f.z)); };
+  T.gap = () => { const all = [...hunt.crowd.everyone(), ...(hunt.about ? [hunt.mira] : [])].filter((a) => !a.doll); let m = 9;
+    all.forEach((a, i) => { m = Math.min(m, Math.hypot(a.walker.x - f.x, a.walker.z - f.z)); all.slice(i + 1).forEach((b) => { m = Math.min(m, Math.hypot(a.walker.x - b.walker.x, a.walker.z - b.walker.z)); }); }); return m; };
+  T.put = (a, d) => { const x = f.x - Math.sin(player.yaw) * d, z = f.z - Math.cos(player.yaw) * d; a.walker.x = x; a.walker.z = z; a.walker.speed = 0; };
+  T.step = (s, each) => { for (let i = 0; i < s * 30; i++) { each?.(i); __us.step(1 / 30, 30); T.least = Math.min(T.least, T.gap()); if (!T.law) hunt.crowd.clear(); } };
+  T.stop = () => { player.setTouchMovement(0, 0); player.setTouchRunning(false); };
+  T.home = () => { T.stop(); player.teleport(f.clone().set(66, 18.35, -306), 0.6); hunt.body.health = 100; hunt.wanted.clear(); T.step(0.5); };
+  // Seen from the side, both of them in the picture.
+  T.side = () => { const c = player.camera, y = player.yaw; hunt.debugCam = () => { c.position.set(f.x - Math.sin(y) * 0.5 + Math.cos(y) * 2.6, f.y + 1.45, f.z - Math.cos(y) * 0.5 - Math.sin(y) * 2.6); c.lookAt(f.x - Math.sin(y) * 0.5, f.y + 1, f.z - Math.cos(y) * 0.5); }; };
+  T.someone = () => hunt.crowd.minds.find((m) => !m.actor.helpless);
+})()`;
+
+const bad: string[] = [];
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+try {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => bad.push(String((e as Error).stack ?? e).slice(0, 500)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) bad.push(m.text().slice(0, 400)); });
+  await page.setViewport({ width: 1280, height: 720 });
+  await page.goto('http://localhost:5180/?debug&jakt&clock=2026-12-22T17:10&weather=rain', { waitUntil: 'load' });
+  await new Promise((r) => setTimeout(r, 1000));
+  await page.click('#start');
+  await page.waitForFunction('window.__us?.hunt?.crowd', { timeout: 30_000 });
+  await page.evaluate(TOOLS);
+  await page.evaluate('__fight.home(); __fight.step(6)');
+  const shot = async (name: string) => { await page.evaluate('__fight.side(); __us.step(1 / 60, 60)'); writeFileSync(`${OUT}/${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 80 })); await page.evaluate('__us.hunt.debugCam = null'); };
+  const run = async <T>(js: string) => (await page.evaluate(`(() => { const { hunt, player } = __us, T = __fight; ${js} })()`)) as T;
+  const want = (name: string, ok: boolean, got: unknown) => { console.log(`${ok ? 'ok ' : 'BAD'} ${name}: ${JSON.stringify(got)}`); if (!ok) bad.push(name); };
+
+  // Walks straight at someone who stands there.
+  const walked = await run<{ least: number; at: number }>(`T.home(); const m = T.someone(); m.rest = 9; m.to = null; T.put(m.actor, 2.4); T.least = 9; player.setTouchMovement(1, 0); T.step(1.1, () => { m.rest = 9; T.face(m.actor); }); const r = { least: T.least, at: T.gap() }; window.__m = m; return r;`);
+  await shot('1-walk');
+  want('walking into someone', walked.least > 0.6, walked);
+
+  const ran = await run<{ least: number; fell: boolean }>(`T.home(); const m = T.someone(); T.put(m.actor, 5); T.least = 9; player.setTouchMovement(1, 0); player.setTouchRunning(true); let fell = false; T.step(1.1, () => { m.rest = 9; if (!fell) T.face(m.actor); fell ||= !!m.actor.doll; if (fell) T.stop(); }); return { least: T.least, fell };`);
+  await shot('2-run');
+  want('running into someone knocks them down', ran.fell && ran.least > 0.6, ran);
+
+  // Blow for blow with someone who does not take it.
+  const fought = await run<{ wound: boolean }>(`T.home(); const m = T.someone(); T.put(m.actor, 1); m.actor.fighter.grit = 3; m.actor.fighter.left = 3; T.face(m.actor); T.step(0.2, () => { m.rest = 9; }); hunt.punch(); window.__m = m; return { wound: true };`);
+  await new Promise((r) => setTimeout(r, 260));
+  await run('T.step(0.1)');
+  await shot('3-punch');
+  const back = await run<{ left: number; health: number; least: number }>(`const m = window.__m; m.actor.fighter.angry = 14; T.least = 9; let low = 100; T.step(5, () => { T.face(m.actor); low = Math.min(low, hunt.body.health); }); return { left: m.actor.fighter.left, health: low, least: T.least };`);
+  want('a blow counts, and is answered', fought.wound && back.left === 2 && back.health < 95 && back.least > 0.6, back);
+  await run(`const m = window.__m; m.actor.fighter.angry = 14; let n = 0; T.step(3, () => { T.face(m.actor); if (!n && m.actor.person.busy) n = 1; });`);
+  const kept = await run<{ health: number }>(`const m = window.__m; m.actor.fighter.angry = 14; hunt.body.health = 100; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); let low = 100; T.step(5, () => { T.face(m.actor); m.actor.fighter.angry = 14; low = Math.min(low, hunt.body.health); }); return { health: low };`);
+  await shot('4-guard');
+  await page.evaluate(`dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))`);
+  want('arms up take the worst of it', kept.health > 85 && kept.health < 100, kept);
+  for (let i = 0; i < 2; i++) { await run(`const m = window.__m; T.stop(); m.actor.reels = 0; T.put(m.actor, 1); T.face(m.actor); T.step(1.2, () => { m.actor.fighter.calm(); T.face(m.actor); }); hunt.punch();`); await new Promise((r) => setTimeout(r, 260)); }
+  const down = await run<{ down: boolean; stars: number }>(`T.step(0.4); return { down: !!window.__m.actor.doll, stars: hunt.wanted.stars };`);
+  await shot('5-down');
+  want('three blows and down, one crime', down.down && down.stars === 1, down);
+
+  // The one in the raincoat: held, torn loose; held, and not.
+  const seize = `T.home(); hunt.wanted.clear(); hunt.crowd.clear(); hunt.about = true; hunt.hunter.let = true; hunt.story.chapter = 'hunted'; T.put(hunt.mira, 2.2); hunt.hunter.chase([player.feet.x, player.feet.z]); T.least = 9; T.step(2.5, () => { if (!hunt.grip) hunt.hunter.chase([player.feet.x, player.feet.z]); });`;
+  const held = await run<{ grip: boolean; least: number }>(`${seize} return { grip: !!hunt.grip || hunt.caught > 0, least: T.least };`);
+  await shot('6-held');
+  want('held', held.grip && held.least > 0.6, held);
+  const loose = await run<{ caught: number; grip: boolean; mood: string }>(`hunt.caught = 0; hunt.grip = null; hunt.hunter.reeling = 0; ${seize.replace('2.5,', '0.8,')} for (let i = 0; i < 200 && !hunt.grip; i++) { hunt.hunter.chase([player.feet.x, player.feet.z]); T.step(1 / 30); } for (let i = 0; i < 8 && hunt.grip; i++) { hunt.punch(); T.step(0.15); } return { caught: hunt.caught, grip: !!hunt.grip, mood: hunt.hunter.mood };`);
+  await shot('7-loose');
+  want('jerked loose', loose.caught === 0 && !loose.grip, loose);
+} finally {
+  // Under Bun the closing can wait for ever when several browsers were opened at once.
+    await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
+}
+for (const b of bad) console.log('!!', b);
+process.exit(bad.length ? 1 : 0);

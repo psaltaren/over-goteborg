@@ -92,7 +92,7 @@
       "Sneaking, you are seen from half as far. Running is heard a long way off, and your breath runs out.",
       "Bleeding leaves a trail. Injuries heal slowly on their own.",
       "Mind the tracks and the street. Trams and cars can run you over.",
-      "Punch someone or take a car in traffic and the police look for you. Stay out of sight until they give up.",
+      "Punch someone and they may punch back. When an arm goes up there is time to guard or step back.", "If someone gets hold of you, press punch again and again to tear loose.", "Run into people and they fall. Punch someone or take a car in traffic and the police look for you. Stay out of sight until they give up.",
       "The third time you die the delivery is lost, but you can try again."
     ],
     "keys": [
@@ -115,6 +115,9 @@
       [
         "Q",
         "Punch"
+      ], [
+        "F",
+        "Guard, while held"
       ],
       [
         "E",
@@ -134,7 +137,7 @@
       ]
     ],
     "mouse": "Mouse",
-    "touch": "Walk with the left stick. Drag across the view to look around. The buttons on screen let you run, sneak, punch and take vehicles. Landscape gives a wider view.",
+    "touch": "Walk with the left stick. Drag across the view to look around. The buttons on screen let you run, sneak, punch, guard and take vehicles. Landscape gives a wider view.",
     "about": "About the story",
     "story": "The streets, houses and trams are Gothenburg's own. Elias, the parcel and everything that happens are made up."
   }

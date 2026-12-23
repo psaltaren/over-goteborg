@@ -5,6 +5,7 @@ import type { Group, Vector3 } from 'three';
 import type { Pt } from '../geo';
 import { Actor, type Around } from './actor';
 import type { Blow } from './body';
+import { Fighter, GRIT } from './fight';
 import type { Marks } from './marks';
 import type { Ground } from './nav';
 import type { Walker } from './walker';
@@ -20,6 +21,8 @@ export interface Setting {
   /** Whether a place is seen by the player. */
   visible(x: number, z: number): boolean;
   light(x: number, z: number): number;
+  /** Someone's fist reaches the player. */
+  blow(by: Actor): void;
 }
 
 /** How a tram or a car throws whoever it meets. */
@@ -86,7 +89,7 @@ export class Crowd {
 
   /** Something dreadful at a place: whoever is near runs from it. */
   alarm(x: number, z: number, far = 24): void {
-    for (const m of this.minds) if (Math.hypot(m.actor.walker.x - x, m.actor.walker.z - z) < far) { m.scared = 7 + this.random() * 5; m.from = [x, z]; m.to = null; }
+    for (const m of this.minds) if (!m.actor.fighter.angry && Math.hypot(m.actor.walker.x - x, m.actor.walker.z - z) < far) { m.scared = 7 + this.random() * 5; m.from = [x, z]; m.to = null; }
   }
 
   /** Whoever stands within an arm's length before the fist, police too. */
@@ -115,12 +118,25 @@ export class Crowd {
     for (const m of [...this.minds]) {
       const { actor: a } = m, w = a.walker, far = a.distance(feet);
       if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
-      if (!a.helpless && !minding(dt, w, trams, (x, z) => ground.open(x, z))) this.walk(dt, m, cars);
+      if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
+      else if (!a.helpless && a.fighter.angry > 0 && !hidden) this.brawl(dt, a, feet);
+      else if (!a.helpless && !minding(dt, w, trams, (x, z) => ground.open(x, z))) this.walk(dt, m, cars);
       this.meet(a, cars, mine, trams, struck);
       a.update(dt, !hidden && far < 130);
     }
     for (const a of this.police) this.meet(a, cars, mine, trams, struck);
     return struck;
+  }
+
+  /** Comes for the player with fists up, the arm back before each blow. */
+  private brawl(dt: number, a: Actor, feet: Vector3): void {
+    const far = a.distance(feet), to: Pt = [feet.x, feet.z];
+    if (far > 1.05 && !a.person.busy) a.walker.go(dt, to, far > 3 ? 4.4 : 2.4, 0.95);
+    else a.walker.stand(dt, to);
+    if (far > 22) a.fighter.calm();
+    const does = a.fighter.update(dt, far, true);
+    if (does === 'wind') a.person.play('punch', false, 0.62);
+    else if (does === 'land') this.set.blow(a);
   }
 
   private walk(dt: number, m: Mind, cars: Car[]): void {
@@ -173,13 +189,14 @@ export class Crowd {
     let seen = false, caught = false;
     if (this.police.length < stars && this.wait <= 0.2) {
       const at = ground.somewhere(feet.x, feet.z, 32, 65, this.random);
-      if (at && !visible(...at)) { this.police.push(this.actor(this.officer, at)); this.last = [feet.x, feet.z]; }
+      if (at && !visible(...at)) { const a = this.actor(this.officer, at); a.fighter = new Fighter(GRIT.police, this.random); this.police.push(a); this.last = [feet.x, feet.z]; }
     }
     this.lookout -= dt;
     for (const a of [...this.police]) {
       const w = a.walker, far = a.distance(feet);
       if ((far > 110 || (!stars && far > 25)) && !visible(w.x, w.z)) { a.remove(); this.police.splice(this.police.indexOf(a), 1); continue; }
-      if (!a.helpless) {
+      if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
+      else if (!a.helpless) {
         if (!stars) { if (w.go(dt, this.last, 1.4)) this.last = ground.somewhere(w.x, w.z, 30, 80, this.random) ?? this.last; }
         else {
           if (far < 60 && sees(a)) { seen = true; this.last = [feet.x, feet.z]; }

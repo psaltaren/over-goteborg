@@ -7,6 +7,7 @@ import type { Ground } from './nav';
 import type { Person } from './person';
 import { Ragdoll, type Surroundings } from './ragdoll';
 import type { Blow } from './body';
+import { Fighter, GRIT } from './fight';
 import type { HuntSounds } from './sounds';
 import { Walker } from './walker';
 
@@ -18,6 +19,10 @@ export class Actor {
   /** Seconds left on the ground once lying still; Infinity stays there. */
   lies = 6;
   wounded = false;
+  /** What they take, and whether they strike back. */
+  fighter = new Fighter(GRIT.passer);
+  /** Seconds they stagger, and go nowhere. */
+  reels = 0;
   y: number;
   private readonly shade: Follower;
   private drip = 0;
@@ -45,14 +50,32 @@ export class Actor {
     if (this.doll) return;
     this.lies = lies;
     this.pooled = false;
-    this.wounded = true;
+    this.fighter.calm();
+    if (b.damage > 0) this.wounded = true;
     person.root.updateWorldMatrix(true, true);
     this.doll = new Ragdoll(person, b, b.low);
     const fast = Math.hypot(b.x, b.z) || 1, way = { x: b.x / fast, z: b.z / fast }, much = Math.min(1, b.damage / 90);
+    this.sounds.play('hit', { x: walker.x, y: this.y + 1, z: walker.z });
+    // Only knocked over: nothing bleeds.
+    if (b.damage <= 0) { this.pooled = true; return; }
     marks.spray(walker.x, this.y + 1.1, walker.z, way, Math.round(20 + 70 * much), 1.5 + fast * 0.3);
     marks.lay('splash', walker.x + way.x * 0.4, this.y + 0.4, walker.z + way.z * 0.4, 0.25 + 0.3 * much);
     if (marks.bloody) person.blood.value = Math.min(0.72, person.blood.value + 0.2 + 0.3 * much);
-    this.sounds.play('hit', { x: walker.x, y: this.y + 1, z: walker.z });
+  }
+
+  /** Knocked back a step, `hard` enough to bleed or not. */
+  stagger(way: { x: number; z: number }, seconds: number, hard: boolean): void {
+    const { marks, person, walker } = this;
+    if (this.doll) return;
+    this.reels = Math.max(this.reels, seconds);
+    walker.speed = 0;
+    const x = walker.x + way.x * 0.16, z = walker.z + way.z * 0.16;
+    if (this.ground.open(x, z)) { walker.x = x; walker.z = z; }
+    person.play('hit', false, hard ? 1 : 1.5);
+    if (!hard) return;
+    this.wounded = true;
+    marks.spray(walker.x, this.y + 1.5, walker.z, way, 18, 2);
+    if (marks.bloody) person.blood.value = Math.min(0.6, person.blood.value + 0.09);
   }
 
   /** After the walker has moved (or while it lies there). `far` ones are not posed. */
@@ -64,7 +87,7 @@ export class Actor {
       d.update(dt, { ground, open: (x, z) => this.ground.open(x, z), boxes: this.around.boxes() });
       const h = d.middleOfHips, slid = Math.hypot(h.x - hips.x, h.z - hips.z);
       this.drip += slid;
-      if (h.y < ground + 0.3 && this.drip > 0.5) { this.drip = 0; marks.lay('smear', h.x, ground + 0.3, h.z, 0.2 + Math.random() * 0.1, Math.atan2(h.x - hips.x, h.z - hips.z), 0.4); }
+      if (this.wounded && h.y < ground + 0.3 && this.drip > 0.5) { this.drip = 0; marks.lay('smear', h.x, ground + 0.3, h.z, 0.2 + Math.random() * 0.1, Math.atan2(h.x - hips.x, h.z - hips.z), 0.4); }
       if (d.age > 1 && d.speed < 1.2) {
         if (!this.pooled) { this.pooled = true; marks.lay('pool', d.points[4].x, ground + 0.3, d.points[4].z, this.lies === Infinity ? 0.7 : 0.35); this.sounds.play('fall', h); }
         this.lies -= dt;
@@ -83,6 +106,7 @@ export class Actor {
       return;
     }
     this.getting = Math.max(0, this.getting - dt);
+    this.reels = Math.max(0, this.reels - dt);
     const y = this.around.height(walker.x, walker.z);
     this.y += (y - this.y) * (1 - Math.exp(-dt * 14));
     person.root.position.set(walker.x, this.y, walker.z);

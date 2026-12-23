@@ -34,7 +34,8 @@ async function watch(name: string, x: number, z: number): Promise<string[]> {
     if (n.tram > 0) bad.push(`${name}: a car in a tram ${n.tram} times (${n.where})`);
     if (n.still > 25) bad.push(`${name}: cars stood fast`);
     return bad;
-  } catch (err) { return [...bad, `${name}: ${String(err).slice(0, 300)}`]; } finally { await browser.close(); }
+  } catch (err) { return [...bad, `${name}: ${String(err).slice(0, 300)}`]; } finally { // Under Bun the closing can wait for ever when several browsers were opened at once.
+    await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]); }
 }
 
 const only = process.argv[2];
@@ -44,3 +45,4 @@ const bad = (await Promise.all(places.map(([n, x, z]) => watch(n, x, z)))).flat(
 for (const b of bad) console.log('FAIL', b);
 if (bad.length) process.exit(1);
 console.log('The streets keep moving.');
+process.exit(0);

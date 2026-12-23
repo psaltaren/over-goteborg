@@ -27,6 +27,8 @@ window.__play = (seconds) => {
       if (!st || Math.abs(st.speed) < 0.1) { const c = hunt.ground.nearest(f.x, f.z, 9, 1); if (c >= 0) { const [x, z] = hunt.ground.at(c); player.teleport(f.clone().set(x, 18.3, z)); b.log.push('(tram)'); } }
       b.was = null; continue;
     }
+    // Held by the arm: every other time torn loose, every other time not.
+    if (hunt.grip) { player.setTouchMovement(0, 0); if ((b.tries = (b.tries ?? 0) + 1) % 40 < 20) hunt.punch(); __us.step(0.2, 30); b.was = null; continue; }
     if (!t || hunt.panel.asking || !player.enabled || hunt.body.down) { player.setTouchMovement(0, 0); __us.step(0.2, 30); b.was = null; if (hunt.panel.asking) break; continue; }
     if (b.goal !== t || !b.way.length || (b.was && Math.hypot(f.x - b.was[0], f.z - b.was[1]) < 0.12)) {
       if (b.was && Math.hypot(f.x - b.was[0], f.z - b.was[1]) < 0.12) { b.stuck++; (b.where ??= {})[Math.round(f.x) + ',' + Math.round(f.z)] = 1; b.held = (b.held ?? 0) + 1; if (b.held > 6) player.yaw += 1.3; } else b.held = 0;
@@ -103,7 +105,8 @@ async function play(name: string): Promise<string[]> {
   } catch (err) {
     return [...bad, `${name}: ${String(err).slice(0, 400)}`];
   } finally {
-    await browser.close();
+    // Under Bun the closing can wait for ever when several browsers were opened at once.
+    await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
   }
 }
 
@@ -111,3 +114,4 @@ const failures = (await Promise.all((only ? [only] : ['0', '1', '2', 'lose']).ma
 for (const f of new Set(failures)) console.log('FAIL', f);
 if (failures.length) process.exit(1);
 console.log('The hunt comes to every one of its ends.');
+process.exit(0);

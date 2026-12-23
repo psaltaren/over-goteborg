@@ -7,6 +7,16 @@ document.documentElement.classList.toggle('touch-device', usesTouchControls());
 const langLink = document.querySelector<HTMLAnchorElement>('.menu-lang');
 langLink?.addEventListener('click', () => saveLang(langLink.dataset.lang as Lang));
 
+// `?jakt` has a start page of its own over the same sign (`landing/hunt.ts`): held back until it is there, so the
+// ordinary one never shows first. Going over to the other language stays in the hunt.
+const hunt = __GAME__ && new URLSearchParams(location.search).has('jakt');
+const page = document.getElementById('menu') as HTMLElement;
+if (hunt) {
+  page.style.visibility = 'hidden';
+  if (langLink) langLink.search = location.search;
+  void import('./landing/hunt').then(({ dressForHunt }) => dressForHunt()).catch((err) => console.error(err)).finally(() => { page.style.visibility = ''; });
+}
+
 // The departures from Drottningtorget on the board under the title, live from the game's own timetable: a small
 // separate chunk (the timetable, no three.js), loaded once the page has settled so it never competes with first paint.
 const board = document.getElementById('departures')!;
@@ -16,7 +26,8 @@ const mountBoard = () =>
     console.error(err);
     board.classList.remove('is-pending');
   });
-if ('requestIdleCallback' in window) requestIdleCallback(mountBoard, { timeout: 1500 });
+if (hunt) { /* The errand is on the board instead. */ }
+else if ('requestIdleCallback' in window) requestIdleCallback(mountBoard, { timeout: 1500 });
 else setTimeout(mountBoard, 300);
 
 /**
@@ -26,8 +37,8 @@ else setTimeout(mountBoard, 300);
 function game(): void {
   const start = document.getElementById('start') as HTMLButtonElement;
   const resume = document.getElementById('continue') as HTMLButtonElement;
-  // Back where the player last stood, if they have been out before.
-  const place = savedPlace();
+  // Back where the player last stood, if they have been out before. The hunt always begins at its beginning.
+  const place = hunt ? null : savedPlace();
   if (place) {
     resume.hidden = false;
     resume.querySelector('small')!.textContent = place.station;

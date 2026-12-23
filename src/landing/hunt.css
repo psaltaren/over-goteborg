@@ -1,0 +1,102 @@
+/* The start page of `?jakt` (`landing/hunt.ts`): the ordinary one after dark, in the hunt's own colours. */
+.is-hunt .menu {
+  background:
+    radial-gradient(ellipse 50% 34% at 50% 12%, rgba(120, 22, 22, 0.42), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(255, 212, 94, 0.06), transparent 70%),
+    var(--bg);
+}
+
+/* Rain, thin and slanting, behind everything. */
+.is-hunt .menu::before {
+  content: '';
+  position: absolute;
+  inset: -240px 0 0;
+  background:
+    repeating-linear-gradient(100deg, transparent 0 46px, rgba(190, 210, 240, 0.07) 46px 47px),
+    repeating-linear-gradient(98deg, transparent 0 83px, rgba(190, 210, 240, 0.05) 83px 84px);
+  mask-image: repeating-linear-gradient(180deg, #000 0 26px, transparent 60px 120px);
+  animation: hunt-rain 0.9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes hunt-rain { to { transform: translateY(120px); } }
+
+/* The stop's sign, its tube nearly gone. */
+.is-hunt .menu-roundel {
+  background: radial-gradient(circle at 38% 32%, #fff6da, #e9dcb4 60%, #c9b988);
+  box-shadow: 0 0 44px rgba(255, 212, 94, 0.3), 0 0 150px rgba(165, 29, 29, 0.55), inset 0 0 22px rgba(90, 40, 0, 0.3);
+  animation: sign-warmup 1.6s ease-out both, hunt-flicker 7s linear 1.6s infinite;
+}
+
+.is-hunt .menu-roundel span { color: #3a4654; text-shadow: none; }
+
+@keyframes hunt-flicker {
+  0%, 38%, 41%, 80%, 86%, 100% { opacity: 1; }
+  39.5% { opacity: 0.72; }
+  82% { opacity: 0.45; }
+  83% { opacity: 0.9; }
+  84.5% { opacity: 0.55; }
+}
+
+.is-hunt .menu-sign {
+  background: linear-gradient(180deg, #1d5479, #174766 55%, #123a54);
+  border-bottom-color: #a51d1d;
+  box-shadow: 0 0 60px rgba(165, 29, 29, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.hunt-place { margin: 14px 0 0; font-size: 0.95rem; color: var(--muted); }
+
+/* The message, as the phone shows it in the game (`.hunt-phone`). */
+.hunt-text {
+  width: min(360px, 100%);
+  margin: 26px auto 0;
+  padding: 12px 14px 13px;
+  border: 1px solid #ffffff1c;
+  border-radius: 16px;
+  background: #14161f;
+  box-shadow: 0 10px 34px #0008;
+  text-align: left;
+  line-height: 1.45;
+}
+
+.hunt-text b { display: block; margin-bottom: 3px; font-size: 0.85rem; color: #8fd3ff; }
+
+.is-hunt .menu-lead { margin-top: 22px; }
+
+.is-hunt .menu-start { background: #a51d1d; box-shadow: 0 0 24px rgba(165, 29, 29, 0.55); }
+.is-hunt .menu-start:hover { box-shadow: 0 0 34px rgba(200, 40, 40, 0.7); }
+
+.hunt-warning { margin: 18px auto 0; max-width: 32em; font-size: 0.95rem; line-height: 1.5; color: var(--muted); text-wrap: balance; }
+.is-hunt .menu-status { min-height: 0; }
+
+.hunt-steps,
+.hunt-tips { display: grid; gap: 12px; margin: 0; padding: 0; line-height: 1.55; list-style: none; }
+
+.hunt-steps { counter-reset: step; }
+
+/* The steps are numbered as the lines on the board. */
+.hunt-steps li { position: relative; padding-left: 44px; min-height: 30px; counter-increment: step; }
+
+.hunt-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 176, 0, 0.35);
+  border-radius: 6px;
+  background: rgba(2, 4, 8, 0.85);
+  font: 700 0.95rem/26px ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  text-align: center;
+  color: var(--amber);
+}
+
+.hunt-tips li { padding-left: 14px; border-left: 3px solid #ffd45e; }
+
+@media (max-width: 600px) { .hunt-text { margin-top: 20px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .is-hunt .menu::before,
+  .is-hunt .menu-roundel { animation: none; }
+}

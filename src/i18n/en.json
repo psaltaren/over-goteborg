@@ -57,5 +57,85 @@
     "heights": "Heights: Copernicus DEM © DLR e.V., Airbus DS",
     "buildings": "Buildings © OpenStreetMap",
     "link": "Connecting track"
+  },
+  "hunt": {
+    "name": "The last delivery",
+    "place": "Över Göteborg after dark",
+    "board": [
+      [
+        "1",
+        "Fetch the parcel",
+        "Centralen"
+      ],
+      [
+        "2",
+        "Deliver it",
+        "Domkyrkan"
+      ]
+    ],
+    "from": "Dispatch",
+    "message": "Evening, Elias. One more delivery and you're done.",
+    "lead": "You are Elias, on the last delivery of the night through a rainy Gothenburg. Someone in a yellow raincoat is walking behind you.",
+    "start": "Take the job",
+    "warning": "Contains blood, people being run over and someone hunting you. The blood can be turned off before you begin. Best with headphones.",
+    "alt": "Elias runs through the rain in the dark. Someone in a yellow raincoat runs after him.",
+    "todo": "What to do",
+    "steps": [
+      "Fetch the parcel by the entrance of Centralstationen, a few steps from where you begin.",
+      "Carry it through the city to the great door of Domkyrkan, the cathedral. The top left corner says where to go and how far is left.",
+      "Hide when the phone tells you to. Break the line of sight, keep to the dark and wait until the raincoat has lost you.",
+      "Read the label at the door and decide what to do with the parcel. There are three endings."
+    ],
+    "tips": "How to get through",
+    "advice": [
+      "Lamps give you away and the dark hides you. The bottom of the picture says whether you are hidden or seen.",
+      "Sneaking, you are seen from half as far. Running is heard a long way off, and your breath runs out.",
+      "Bleeding leaves a trail. Injuries heal slowly on their own.",
+      "Mind the tracks and the street. Trams and cars can run you over.",
+      "Punch someone or take a car in traffic and the police look for you. Stay out of sight until they give up.",
+      "The third time you die the delivery is lost, but you can try again."
+    ],
+    "keys": [
+      [
+        "WASD",
+        "Walk, and drive what you ride or sit in"
+      ],
+      [
+        "",
+        "Look around"
+      ],
+      [
+        "Shift",
+        "Run"
+      ],
+      [
+        "C",
+        "Sneak, on and off"
+      ],
+      [
+        "Q",
+        "Punch"
+      ],
+      [
+        "E",
+        "Take or leave an e-scooter or a car"
+      ],
+      [
+        "Space",
+        "Jump"
+      ],
+      [
+        "M",
+        "Sound on and off"
+      ],
+      [
+        "Esc",
+        "Pause"
+      ]
+    ],
+    "mouse": "Mouse",
+    "touch": "Walk with the left stick. Drag across the view to look around. The buttons on screen let you run, sneak, punch and take vehicles. Landscape gives a wider view.",
+    "about": "About the story",
+    "story": "The streets, houses and trams are Gothenburg's own. Elias, the parcel and everything that happens are made up."
   }
 }

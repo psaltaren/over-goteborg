@@ -241,6 +241,7 @@ scripts/
   load.ts              Time from the click to playing, desktop and slow 4G phone
   serve.ts             Compressed static server for the production build, with the Bun relay behind it
   og-image.ts          Renders the landing picture (public/og.jpg) and link preview cards from the game
+  hunt-image.ts        Renders the picture on the start page of ?jakt (public/jakt.jpg) from the game
   readme-clip.ts       Records the README's opening clip (docs/under-stockholm.webp) from the game
   launch-video.ts      The launch video (video/, not committed), cut to its own music
   capture.ts           Films scenes frame by frame for the clip and the videos, with captions

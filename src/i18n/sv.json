@@ -57,5 +57,85 @@
     "heights": "Höjder: Copernicus DEM © DLR e.V., Airbus DS",
     "buildings": "Hus © OpenStreetMap",
     "link": "Förbindelsespår"
+  },
+  "hunt": {
+    "name": "Sista leveransen",
+    "place": "Över Göteborg efter mörkrets inbrott",
+    "board": [
+      [
+        "1",
+        "Hämta paketet",
+        "Centralen"
+      ],
+      [
+        "2",
+        "Lämna det",
+        "Domkyrkan"
+      ]
+    ],
+    "from": "Växeln",
+    "message": "Kväll, Elias. Ett bud till, sedan är du klar.",
+    "lead": "Du är Elias och kör kvällens sista bud genom ett regnigt Göteborg. Någon i gul regnjacka går efter dig.",
+    "start": "Ta budet",
+    "warning": "Innehåller blod, påkörningar och någon som jagar dig. Blodet går att stänga av innan du börjar. Bäst med hörlurar.",
+    "alt": "Elias springer genom regnet i kvällsmörkret. En person i gul regnjacka springer efter.",
+    "todo": "Det här ska du göra",
+    "steps": [
+      "Hämta paketet vid Centralstationens entré, några steg från där du börjar.",
+      "Bär det genom stan till Domkyrkans stora port. Uppe till vänster står vart du ska och hur långt det är kvar.",
+      "Göm dig när telefonen säger till. Bryt siktlinjen, håll dig i mörkret och vänta tills regnjackan har tappat bort dig.",
+      "Läs etiketten vid porten och bestäm vad du gör med paketet. Det finns tre slut."
+    ],
+    "tips": "Så klarar du dig",
+    "advice": [
+      "Lamporna avslöjar dig och mörkret döljer dig. Längst ner i bilden står det om du är dold eller syns.",
+      "Smyger du syns du på halva avståndet. Springer du hörs du långt, och orken tar slut.",
+      "Den som blöder lämnar spår. Skador läker långsamt av sig själva.",
+      "Se upp vid spåren och på gatan. Spårvagnar och bilar kan köra på dig.",
+      "Slår du någon eller tar en bil i trafiken letar polisen efter dig. Håll dig undan tills de ger upp.",
+      "Tredje gången du dör går budet förlorat, men du kan försöka igen."
+    ],
+    "keys": [
+      [
+        "WASD",
+        "Gå, och köra det du sitter på eller i"
+      ],
+      [
+        "",
+        "Se dig omkring"
+      ],
+      [
+        "Shift",
+        "Spring"
+      ],
+      [
+        "C",
+        "Smyg, av och på"
+      ],
+      [
+        "Q",
+        "Slå"
+      ],
+      [
+        "E",
+        "Ta eller lämna elsparkcykel och bil"
+      ],
+      [
+        "Mellanslag",
+        "Hoppa"
+      ],
+      [
+        "M",
+        "Ljud av och på"
+      ],
+      [
+        "Esc",
+        "Pausa"
+      ]
+    ],
+    "mouse": "Musen",
+    "touch": "Gå med vänster styrspak. Dra i bilden för att se dig omkring. Knapparna på skärmen låter dig springa, smyga, slå och ta fordon. Liggande läge ger en bredare vy.",
+    "about": "Om berättelsen",
+    "story": "Gatorna, husen och spårvagnarna är Göteborgs egna. Elias, paketet och allt som händer är påhittat."
   }
 }

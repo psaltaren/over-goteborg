@@ -11,6 +11,14 @@ export const SHUT = 0, OPEN = 1, TRACK = 2, ROAD = 3;
 
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
+/** Runs along z, two characters each: how many, and of what. */
+function unroll(runs: string, out: Uint8Array): void {
+  for (let i = 0, c = 0; i < runs.length; i += 2) {
+    const v = ABC.indexOf(runs[i]) * 64 + ABC.indexOf(runs[i + 1]);
+    out.fill(v & 3, c, (c += v >> 2));
+  }
+}
+
 /** A heap of cells by how far they are thought to lie from the goal. */
 class Heap {
   private readonly cells: number[] = [];
@@ -57,15 +65,14 @@ export class Ground {
   private readonly room: Uint8Array;
   private round = 0;
 
+  /** Where there is water beside it, if any was read (`water.json`). */
+  private water: Uint8Array | null = null;
+
   /** `kinds` for ground made here and now, not read from the file. */
   constructor(readonly file: WalkFile, kinds?: Uint8Array) {
     const { w, h, runs } = file, n = w * h;
     this.kinds = kinds ?? new Uint8Array(n);
-    let c = 0;
-    if (!kinds) for (let i = 0; i < runs.length; i += 2) {
-      const v = ABC.indexOf(runs[i]) * 64 + ABC.indexOf(runs[i + 1]);
-      this.kinds.fill(v & 3, c, (c += v >> 2));
-    }
+    if (!kinds) unroll(runs, this.kinds);
     this.room = new Uint8Array(n);
     for (let i = 2; i < w - 2; i++) for (let j = 2; j < h - 2; j++) {
       const k = i * h + j;
@@ -82,6 +89,9 @@ export class Ground {
     this.from = new Int32Array(n);
     this.seen = new Uint16Array(n);
   }
+
+  flood(runs: string): void { unroll(runs, (this.water = new Uint8Array(this.kinds.length))); }
+  wet(x: number, z: number): boolean { return this.water !== null && this.water[this.cell(x, z)] === 1; }
 
   cell(x: number, z: number): number {
     const i = Math.floor(x - this.file.x0), j = Math.floor(z - this.file.z0);

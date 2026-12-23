@@ -41,6 +41,8 @@ import { Marks, type Follower } from './marks';
 import { Ground, OPEN, SHUT, type WalkFile } from './nav';
 import { Panel } from './panel';
 import { dressed, people, type Person } from './person';
+import { mixOf, type Kind } from './kinds';
+import { better, Score, type Grade, type Leg } from './score';
 import { HuntSounds } from './sounds';
 import { THIRD, WORTH, type Blow as Stroke } from './swing';
 import { DOOR, Story, type Beat, type Message } from './story';
@@ -48,7 +50,9 @@ import { bag, kit, parcel, uniform } from './things';
 import { Car, CAR, Driving, Streets, Traffic, type Soul, type World } from './traffic';
 import { Wanted } from './wanted';
 import { TRACKS } from './wear';
+import { Tasks, TASKS } from './tasks';
 import walkUrl from './walk.json?url';
+import waterUrl from './water.json?url';
 
 export interface Stage {
   root: HTMLElement; scene: Scene; physics: Physics; player: Player; hud: Hud; rider: Rider;
@@ -70,7 +74,9 @@ const CHEER = 5;
 /** A tram slower than this only makes one step aside, as in the city without the hunt. */
 const DEADLY = 2.2;
 
-const SAVED = 'over-goteborg:jakt-etapp', BEST = 'over-goteborg:jakt-rekord', BURSTS = 'over-goteborg:jakt-turbo';
+const SAVED = 'over-goteborg:jakt-etapp', BEST = 'over-goteborg:jakt-rekord', BURSTS = 'over-goteborg:jakt-turbo', GRADES = 'over-goteborg:jakt-betyg';
+/** So many phones fit in the pockets; thrown so fast, along and up. */
+const POCKETS = 3, THROW = { fast: 12.5, up: 3.4 };
 /** The burst has been used so often: how need not be said again. */
 const LEARNT = 2;
 const SPOT = new Matrix4();
@@ -131,6 +137,12 @@ export class Hunt implements Stand {
   private cheer = 0;
   readonly habits = new Habits();
   private taught = new Set<string>();
+  /** How well each stretch goes, and the small things there are to do afterwards. */
+  readonly score = new Score();
+  readonly tasks = new Tasks();
+  private whole = 100;
+  /** Phones taken from those who no longer need them. */
+  phones = 0;
   /** Which way the player goes against where they look: ahead and to the right, m/s. */
   private readonly going = { f: 0, s: 0 };
   /** Seconds one is slowed after running into someone. */
@@ -211,8 +223,9 @@ export class Hunt implements Stand {
 
   async ready(): Promise<this> {
     const { stage } = this;
-    const [[me, mira], file] = await Promise.all([people(['du', 'mira']), fetch(walkUrl).then((r) => r.json() as Promise<WalkFile>)]);
+    const [[me, mira], file, water] = await Promise.all([people(['du', 'mira']), fetch(walkUrl).then((r) => r.json() as Promise<WalkFile>), fetch(waterUrl).then((r) => r.json() as Promise<{ runs: string }>)]);
     this.ground = new Ground(file);
+    this.ground.flood(water.runs);
     this.me = me();
     this.group.add(this.me.root);
     this.body = new Body(this.me, this.marks, this.sounds, {
@@ -241,7 +254,7 @@ export class Hunt implements Stand {
     });
     void people(stage.touchMode ? ['man1', 'kvinna1', 'man2'] : ['man1', 'kvinna1', 'man2', 'kvinna2']).then((makers) => {
       const around: Around = { height: (x, z) => (this.inside ? this.deep(x, z) : stage.rider.groundAt(x, z)), boxes: () => this.boxes() };
-      this.horde = new Horde({ ran: (car, speed) => { this.sounds.play('hit', undefined, Math.min(1, Math.abs(speed) / 9)); car.wear.ran(speed); if (car === this.car && this.driving) { this.driving.speed *= 0.88; stage.player.lurch(0.35); } }, over: (car, at) => this.rolled(car, at), died: (d) => { const at = d.doll?.middleOfHips ?? d.person.root.position; (this.inside ? this.below : this.aid).killed(at.x, at.z, this.body.health); }, group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => (this.inside ? 1 : stage.lights.levelAt(x, z)), sees: (a) => this.sight(EYE.set(a.walker.x, a.y + (a.crawling ? 0.5 : 1.55), a.walker.z), CHEST.set(stage.player.feet.x, stage.player.feet.y + (this.sneaking ? 0.75 : 1.35), stage.player.feet.z)) > 0.98 }, makers, stage.touchMode ? 6 : 14);
+      this.horde = new Horde({ ran: (car, speed) => { this.sounds.play('hit', undefined, Math.min(1, Math.abs(speed) / 9)); car.wear.ran(speed); if (car === this.car && this.driving) { this.driving.speed *= 0.88; stage.player.lurch(0.35); } }, over: (car, at) => this.rolled(car, at), cried: () => this.stage.player.lurch(0.18), died: (d, how) => { if (this.tasks.died(how)) this.rewarded(); const at = d.doll?.middleOfHips ?? d.person.root.position; if (how !== 'canal') (this.inside ? this.below : this.aid).killed(at.x, at.z, this.body.health); }, group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => (this.inside ? 1 : stage.lights.levelAt(x, z)), sees: (a) => this.sight(EYE.set(a.walker.x, a.y + (a.crawling ? 0.5 : 1.55), a.walker.z), CHEST.set(stage.player.feet.x, stage.player.feet.y + (this.sneaking ? 0.75 : 1.35), stage.player.feet.z)) > 0.98 }, makers, stage.touchMode ? 6 : 14);
       if (this.lab) this.practise();
     });
     this.arms = new Arms(this.group, { me: this.me, wall: (from, way, far) => this.wall(from, way, far) });
@@ -258,6 +271,7 @@ export class Hunt implements Stand {
       if (e.code === 'KeyC') this.sneaking = !this.sneaking;
       if (e.code === 'KeyF') this.guardKey = true;
       if (e.code === 'KeyR') this.reload();
+      if (e.code === 'KeyT') this.toss();
       if (settings.action(e.code) === 'punch') this.attack();
     });
     window.addEventListener('keyup', (e) => { if (e.code === 'KeyF') this.guardKey = false; if (settings.action(e.code) === 'punch') this.arms.release(); });
@@ -269,13 +283,75 @@ export class Hunt implements Stand {
     });
     document.addEventListener('mouseup', (e) => { if (e.button === 2) this.aimKey = false; if (e.button === 0) this.arms.release(); });
     document.addEventListener('contextmenu', (e) => { if (document.pointerLockElement) e.preventDefault(); });
-    if (stage.touchMode) this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => { if (this.arms.aiming) this.shoot(); else this.attack(); }, release: () => this.arms.release() }, { label: text.jakt.aim, press: () => (this.aimKey = !this.aimKey) }, { label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }]);
+    if (stage.touchMode) this.panel.thrower = this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => { if (this.arms.aiming) this.shoot(); else this.attack(); }, release: () => this.arms.release() }, { label: text.jakt.aim, press: () => (this.aimKey = !this.aimKey) }, { label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }, { label: text.jakt.toss, press: () => this.toss() }]).at(-1)!;
     let saved: number | null = null;
     try { const s = localStorage.getItem(SAVED); saved = s === null ? null : Number(s[0]); this.ally = s?.[1] === 'm'; this.record = Number(localStorage.getItem(BEST)) || 0; } catch { /* From the start. */ }
     const place = saved === null ? null : text.jakt.places[saved] ?? null;
     if (!stage.debug) this.panel.warn(place, (blood, on) => { this.marks.bloody = blood; stage.hud.resumeButton.click(); if (on && saved !== null) this.resume(saved, this.ally); else this.ally = false; });
     this.marks.bloody = this.panel.blood || stage.debug;
     return this;
+  }
+
+  /** A phone out of the pocket, and away: they go where it rings. */
+  toss(): void {
+    const { player } = this.stage, { feet, pitch, yaw } = player;
+    if (!this.phones || !this.horde || this.body.down || this.body.rising || this.waking || this.driving || this.hands.size) return;
+    this.phones--;
+    const up = Math.max(-0.2, Math.min(0.9, pitch)), k = Math.cos(up) * THROW.fast, x = -Math.sin(yaw), z = -Math.cos(yaw);
+    this.me.play('punch', false, 1.5);
+    this.square = yaw + Math.PI;
+    this.squared = 0.5;
+    this.sounds.play('whoosh');
+    this.horde.toss(EYE.set(feet.x + x * 0.4, feet.y + 1.7, feet.z + z * 0.4), CHEST.set(x * k, THROW.up + Math.sin(up) * THROW.fast, z * k));
+  }
+
+  /** What is told the first time: how to use the phones, and what each kind of them is. */
+  private tell(what: 'phones' | Kind, line: string): void { const key = `told-${what}`; if (this.taught.has(key)) return; this.taught.add(key); this.stage.hud.say(line, 6); }
+
+  /** The phones on the ground, the kinds one has not met, and the small things to do. */
+  private round(dt: number): void {
+    const { horde, stage, score, tasks, night, body } = this, { feet } = stage.player, t = text.jakt;
+    if (!horde) return;
+    const lost = this.whole - body.health;
+    if (lost > 0.01) { score.hurt(lost); tasks.hurt(); }
+    this.whole = body.health;
+    score.update(dt);
+    const free = !body.down && !this.waking && !this.driving;
+    for (const d of horde.all) {
+      if (d.loot && free && this.phones < POCKETS && d.doll && Math.hypot(d.doll.middleOfHips.x - feet.x, d.doll.middleOfHips.z - feet.z) < 1.05) {
+        d.loot = false;
+        this.phones++;
+        this.sounds.play('send');
+        this.tell('phones', stage.touchMode ? t.phonesTouch : t.phones);
+      }
+      if (d.kind !== 'plain' && d.able && free && !this.taught.has(`told-${d.kind}`) && d.distance(feet) < 20 && this.visible(d.walker.x, d.walker.z)) this.tell(d.kind, t.kinds[d.kind]);
+    }
+    this.panel.setLures(this.phones ? (stage.touchMode ? t.pocketTouch : t.pocket).replace('{n}', String(this.phones)) : '');
+    const plays = night?.act === 'free' || night?.act === 'rest';
+    if (plays) tasks.offer(this.inside, this.arms.gun.owned && this.arms.gun.loaded + this.arms.gun.spare > 0);
+    this.panel.setTask(plays && tasks.now ? `${t.task}: ${t.tasks[tasks.now].replace('{n}', String(TASKS[tasks.now].n))} · ${tasks.count}/${TASKS[tasks.now].n}` : '');
+  }
+
+  /** One of the small things is done: shots, and something for the wounds. */
+  private rewarded(): void {
+    if (this.arms.gun.owned) this.arms.gun.give(6);
+    this.body.health = Math.min(100, this.body.health + 25);
+    this.whole = this.body.health;
+    this.sounds.play('dressing');
+    this.stage.hud.say(text.jakt.taskDone, 5);
+  }
+
+  /** From one stretch of the night to the next: what the last was worth. */
+  private stretch(night: Night): void {
+    const { act } = night, leg: Leg | null = act === 'brunn' || act === 'station' ? act : act === 'wave' ? (`wave${night.wave}` as Leg) : null;
+    const r = act === 'call' || act === 'first' ? null : this.score.to(leg);
+    if (!r) return;
+    const t = text.jakt, s = Math.round(r.seconds);
+    let best: Partial<Record<Leg, Grade>> = {};
+    try { best = JSON.parse(localStorage.getItem(GRADES) ?? '{}') as typeof best; } catch { /* None kept. */ }
+    const was = best[r.leg];
+    if (better(r.grade, was)) try { localStorage.setItem(GRADES, JSON.stringify({ ...best, [r.leg]: r.grade })); } catch { /* This time only. */ }
+    this.panel.grade(r.grade, [`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, t.gradeHarm.replace('{n}', String(Math.round(r.harm))), r.aim === null ? '' : t.gradeAim.replace('{n}', String(Math.round(r.aim * 100))), was ? t.gradeBest.replace('{b}', better(was, r.grade) ? was : r.grade) : ''].filter(Boolean).join(' · '));
   }
 
   /** What drives near the player, as boxes. */
@@ -481,6 +557,8 @@ export class Hunt implements Stand {
     else if (blow === 'stab') height = 1.25;
     arms.spent = this.breath < WORTH.over.breath;
     if (!arms.start(height, blow, turned)) return;
+    this.score.struck();
+    this.met = false;
     this.lunge = foe ?? (board ? { at: board } : null);
     this.lunged = 0;
     this.counter = 0;
@@ -535,7 +613,7 @@ export class Hunt implements Stand {
       if (!d.able) continue;
       const dx = d.walker.x - feet.x, dz = d.walker.z - feet.z, off = Math.hypot(dx, dz) || 0.1, way: V3 = [dx / off, 0.05, dz / off];
       if (off > 1.5 || way[0] * Math.sin(this.square!) + way[2] * Math.cos(this.square!) < 0.4) continue;
-      d.hit('chest', [d.walker.x - way[0] * 0.17, d.y + 1.28, d.walker.z - way[2] * 0.17], way, 0, 46, 'light', false);
+      d.hit('chest', [d.walker.x - way[0] * 0.17, d.y + 1.28, d.walker.z - way[2] * 0.17], way, 0, 46 * Math.min(1.7, d.heft), 'light', false);
       this.sounds.play('hit', undefined, 0.6);
     }
   }
@@ -551,6 +629,7 @@ export class Hunt implements Stand {
     way.x += (Math.random() - 0.5) * 2 * s; way.y += (Math.random() - 0.5) * 2 * s; way.z += (Math.random() - 0.5) * 2 * s;
     way.normalize();
     sounds.play('shot');
+    this.score.struck();
     horde?.fx.fire(from);
     horde?.fx.shell(from.clone().addScaledVector(way, -0.12), new Vector3(-way.z * 1.7 + (Math.random() - 0.5), 1.9 + Math.random() * 0.6, way.x * 1.7 + (Math.random() - 0.5)), feet.y);
     // The hand is thrown up, and comes down almost where it was.
@@ -561,9 +640,11 @@ export class Hunt implements Stand {
     const other = this.bystander(from, way, hit?.d ?? far);
     if (other) {
       const flat = { x: way.x, z: way.z };
-      other.strike({ x: flat.x * 1.5, y: 0.4, z: flat.z * 1.5, damage: 80, low: false }, Infinity);
-      this.crime('police');
+      other.strike({ x: flat.x * 1.5, y: 0.4, z: flat.z * 1.5, damage: 80, low: false }, other === this.mira ? 7 : Infinity);
+      // Mira takes it, and gets up again: the night cannot be done alone.
+      if (other !== this.mira) this.crime('police');
     } else if (hit) {
+      this.score.hit();
       const r = horde!.strike(hit.dead, hit.part, hit.at, w, hit.part === 'head' ? 118 : 72, hit.part.startsWith('calf') || hit.part.startsWith('thigh') ? 34 : 19, 'shot');
       sounds.play(hit.part === 'head' ? 'crack' : 'splat', { x: hit.at[0], y: hit.at[1], z: hit.at[2] });
       this.landed(r.dead ? 0.05 : 0.02);
@@ -621,6 +702,7 @@ export class Hunt implements Stand {
         this.counter = PARRY.open;
         this.cheer = CHEER;
         this.parries++;
+        if (this.tasks.parried()) this.rewarded();
         this.guardFor = 0;
         this.sounds.play('parry');
         this.horde?.fx.spark({ x: feet.x + (dx / off) * 0.45, y: feet.y + 1.4, z: feet.z + (dz / off) * 0.45 }, { x: dx / off, y: 0.5, z: dz / off }, 8, 2);
@@ -670,7 +752,9 @@ export class Hunt implements Stand {
     for (const d of hands) {
       const dx = d.walker.x - feet.x, dz = d.walker.z - feet.z, off = Math.hypot(dx, dz) || 1;
       d.holding = false;
-      d.hit('chest', [d.walker.x, d.y + 1.3, d.walker.z], [dx / off, 0.05, dz / off], 0, 36, 'light', false);
+      d.hit('chest', [d.walker.x, d.y + 1.3, d.walker.z], [dx / off, 0.05, dz / off], 0, 36 * d.heft, 'light', false);
+      // However heavy it is, it has to come again.
+      d.reels = Math.max(d.reels, 0.8);
     }
     hands.clear();
     this.sounds.play('whoosh');
@@ -722,6 +806,7 @@ export class Hunt implements Stand {
     const did = arms.update(dt, horde, this.winded);
     if (did.began) { sounds.play('whoosh', undefined, arms.heavy ? 1.5 : 1); if (arms.swinging === 'over') this.breath = Math.max(0, this.breath - WORTH.over.breath); }
     this.learn(dt);
+    if (did.struck.length && !this.met) { this.met = true; this.score.hit(); }
     for (const h of did.struck) {
       const at = { x: h.touch.at[0], y: h.touch.at[1], z: h.touch.at[2] };
       sounds.play(h.touch.part === 'head' || h.off ? 'crack' : 'punch', at);
@@ -732,6 +817,7 @@ export class Hunt implements Stand {
       if (h.third) sounds.play('third', at);
       if (h.killed || h.touch.square > 0.6) this.cheer = CHEER;
     }
+    if (did.wall && this.inside && this.board?.at(did.wall)) { if (!this.met) { this.met = true; this.score.hit(); } }
     if (did.wall && this.inside && this.board?.at(did.wall)) this.hitBoard(arms.heavy ? 62 : 34, did.wall);
     if (did.wall) { sounds.play('clang', did.wall); horde?.fx.spark(did.wall, { x: feet.x - did.wall.x, y: 0.4, z: feet.z - did.wall.z }, 10, 2.6); this.landed(0.04); this.me.flex.knock('lowerarm_r', did.wall, { x: feet.x - did.wall.x, y: 0.2, z: feet.z - did.wall.z }, 16); }
     if (!horde) return;
@@ -741,9 +827,12 @@ export class Hunt implements Stand {
     const { grabbed } = horde.update(dt, real, { feet, up: !away && !body.down && !body.rising && !this.waking, safe: this.driving !== null, sneaking: this.sneaking, held: this.hands.size > 0, yaw: this.me.root.rotation.y }, this.traffic.cars, this.out.trams, now.under, camera);
     for (const d of grabbed) this.grabbed(d);
     this.struggle(dt, away || body.down !== null);
+    this.round(dt);
     if (this.lab) this.practise();
   }
   private heard = 0;
+  /** The blow that is under way has met someone. */
+  private met = false;
 
   /** The practice ground: always one of them, and someone who only stands there. */
   practise(): void {
@@ -1398,12 +1487,18 @@ export class Hunt implements Stand {
     if (this.patrolCar && !this.traffic.cars.includes(this.patrolCar)) { this.marked.delete(this.patrolCar); this.patrolCar = null; }
     for (const b of night.update(dt, { player: [feet.x, feet.z], inside: this.inside, killed: horde.killed, smashed: board?.smashed ?? 0, up: !this.body.down && !this.waking })) this.happens(b);
     if (!this.night) return;
+    this.stretch(night);
+    horde.mix = mixOf(night.act, night.wave);
+    if (this.night.act === 'free' && this.fought !== night.wave) { this.fought = night.wave; this.tasks.begin(); }
     horde.want = night.want;
     horde.called = night.called;
     horde.ahead = this.target;
     if (night.called) horde.from = [13, 28]; else horde.from = [20, 55];
     board?.update(dt);
   }
+
+  /** The round last begun. */
+  private fought = 0;
 
   private happens(beat: NightBeat): void {
     const { stage, sounds, horde, arms, crowd } = this, { player, hud, touchMode } = stage, { feet } = player, t = text.jakt;
@@ -1425,6 +1520,7 @@ export class Hunt implements Stand {
       case 'round': {
         const best = beat.n > this.record;
         if (best) { this.record = beat.n; try { localStorage.setItem(BEST, String(beat.n)); } catch { /* This time only. */ } }
+        if (this.tasks.round()) this.rewarded();
         this.body.health = 100;
         hud.say((best ? t.record : t.round).replace('{n}', String(beat.n)), 6);
         break;
@@ -1442,9 +1538,9 @@ export class Hunt implements Stand {
     const t = text.jakt;
     for (let i = 0; i < 3; i++) window.setTimeout(() => this.sounds.play('ring'), i * 900);
     this.finale = await this.ask(t.ringTitle, t.ringText, [t.answer, t.ignore]);
-    const { title, text: body } = t.ends[this.finale], n = await this.ask(title, body, [t.again, t.freePlay, t.walkOn]);
+    const { title, text: body } = t.ends[this.finale], n = await this.ask(title, this.score.results.length ? `${body}\n${t.graded.replace('{g}', this.score.results.map((r) => r.grade).join(' '))}` : body, [t.again, t.freePlay, t.walkOn]);
     if (n === 0) this.restart();
-    else if (n === 1) { this.night!.free(); this.stage.hud.say(t.freeOn, 6); }
+    else if (n === 1) { this.score.clear(); this.night!.free(); this.stage.hud.say(t.freeOn, 6); }
     else this.dawn();
   }
 
@@ -1482,6 +1578,9 @@ export class Hunt implements Stand {
     this.horde?.clear();
     this.habits.clear();
     this.taught.clear();
+    this.score.clear();
+    this.tasks.clear();
+    this.phones = this.fought = 0;
     this.aid = new Aid();
     this.below = new Aid(HALL);
     this.arms.hasBar = false;
@@ -1567,6 +1666,8 @@ export class Hunt implements Stand {
         this.me.blood.value = this.marks.bloody ? 0.12 : 0;
         this.horde?.clear();
         this.night.died();
+        this.score.died();
+        this.whole = 100;
         this.habits.clear();
         // Never quite without.
         const { gun } = this.arms;

@@ -95,6 +95,9 @@
       "Slår du någon kan du få slag tillbaka. Lyfter en person armen hinner du skydda dig eller ta ett steg bakåt.", "Får någon tag i dig, tryck slå flera gånger för att slita dig loss.", "Springer du in i folk ramlar de. Slår du någon eller tar en bil i trafiken letar polisen efter dig. Håll dig undan tills de ger upp.",
       "De döda buden: ett tungt slag uppifrån eller ett skott i huvudet fäller dem direkt. Utan ben kryper de, utan armar kan de inte hålla fast dig.",
       "Skott hörs långt och lockar fler. Slå när du kan och spara skotten.",
+      "Rör dig när du slår. Bakåt stöter du bort dem, åt sidan fäller du dem och i språng hoppar du in. Skydda dig just när de griper, så blir nästa slag tungt.",
+      "Telefonens färg säger vem du möter: gul springer, röd tål mycket och vit ropar på de andra.",
+      "Ta de dödas telefoner och kasta dem. De går dit det ringer, gärna framför en spårvagn. Vid kajen räcker en knuff.",
       "Dör du tre gånger före Domkyrkan går budet förlorat. Efter det börjar du om vid den senaste etappen, hur många gånger som helst."
     ],
     "keys": [
@@ -123,6 +126,9 @@
       ], [
         "R",
         "Ladda pistolen"
+      ], [
+        "T",
+        "Kasta en telefon som lockar dem"
       ],
       [
         "E",

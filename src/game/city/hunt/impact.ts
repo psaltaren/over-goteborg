@@ -111,6 +111,9 @@ export class Wounds {
   readonly lame = new Set<Part>();
   dead = false;
 
+  /** `tough` takes so much more, or less, everywhere. */
+  constructor(tough = 1) { if (tough !== 1) for (const [part, much] of this.left) this.left.set(part, much * tough); }
+
   /** Whether the part is still there: a forearm goes with its arm. */
   has(part: Part): boolean { return !this.gone.has(part) && !(part.startsWith('lowerarm') && this.gone.has(part.replace('lower', 'upper') as Part)); }
 

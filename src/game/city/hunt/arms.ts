@@ -60,6 +60,8 @@ export class Arms {
   private since = 9;
   /** This one is the third. */
   third = false;
+  /** This one is at someone thrown off their guard: nothing takes the edge off it. */
+  private sure = false;
   private readonly met = new Set<Dead>();
   private stuck = 0;
   private walled = false;
@@ -88,6 +90,7 @@ export class Arms {
     // Out of the end of one from the side the next comes back the other way.
     if (this.t !== null) this.next = this.after;
     this.blow = blow ?? this.next;
+    this.sure = atOnce;
     this.t = atOnce ? TIMES[this.blow].wind * 0.6 : 0;
     this.row = blow ? 0 : this.since < 0.75 ? this.row + 1 : 1;
     this.third = this.row === 3;
@@ -168,7 +171,7 @@ export class Arms {
       if (first) {
         const { dead } = first, worth = WORTH[this.blow], third = this.third, tool = this.heavy ? 'heavy' : 'light', touch = this.aimed(first.touch, dead), v = Math.hypot(...touch.v) || 1, way = touch.v.map((c) => c / v) as V3;
         this.met.add(dead);
-        const r = horde!.strike(dead, touch.part, touch.at, way, forceOf(tool, touch) * worth.harm * (third ? THIRD.harm : 1), pushOf(tool, touch) * worth.push * (third ? THIRD.push : 1), tool, this.blow === 'finish' ? 'finish' : 'bar');
+        const r = horde!.strike(dead, touch.part, touch.at, way, forceOf(tool, touch) * worth.harm * (third ? THIRD.harm : 1) * (this.sure ? 1.5 : 1), pushOf(tool, touch) * worth.push * (third ? THIRD.push : 1), tool, this.blow === 'finish' ? 'finish' : 'bar');
         out.struck.push({ dead, touch, tool, phone: r.phone, killed: r.dead, off: r.off !== null, blow: this.blow, third });
         // Through what gives, stopped by what does not.
         if (!r.off && this.blow !== 'sweep') { this.stuck = tool === 'heavy' ? 0.11 : 0.075; this.t = Math.max(this.t, wind + cut * 0.72); if (!r.dead) this.walled = true; }

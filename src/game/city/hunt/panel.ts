@@ -24,7 +24,7 @@ export class Panel {
   constructor(parent: HTMLElement) {
     try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
     this.root.className = 'hunt';
-    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div><div class="hunt-task" hidden></div><div class="hunt-lures" hidden></div><div class="hunt-grade" role="status" hidden><b></b><span></span></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
     parent.append(this.root);
     const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
     [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card, this.life, this.dead] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card', 'life', 'dead'].map(at);
@@ -117,6 +117,28 @@ export class Panel {
     if (this.goal.textContent !== goal) this.goal.textContent = goal;
   }
 
+  private line(name: 'task' | 'lures', label: string): void {
+    const e = this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
+    e.hidden = !label;
+    if (e.textContent !== label) e.textContent = label;
+  }
+  /** Something small to do besides; and the phones there are to throw. */
+  setTask(label: string): void { this.line('task', label); }
+  setLures(label: string): void { this.line('lures', label); this.thrower?.toggleAttribute('hidden', !label); }
+  /** The button that throws, on a phone. */
+  thrower: HTMLElement | null = null;
+
+  private gradeTimer = 0;
+  /** What the stretch just done was worth. */
+  grade(letter: string, line: string): void {
+    const e = this.root.querySelector<HTMLElement>('.hunt-grade')!;
+    e.firstElementChild!.textContent = letter;
+    e.lastElementChild!.textContent = line;
+    e.hidden = false;
+    window.clearTimeout(this.gradeTimer);
+    this.gradeTimer = window.setTimeout(() => { e.hidden = true; }, 8000);
+  }
+
   /** Whether one is hidden, or seen; null shows nothing. */
   setEye(state: 'hidden' | 'seen' | null): void {
     this.eye.hidden = !state;
@@ -162,7 +184,7 @@ export class Panel {
   }
 
   /** The buttons a phone needs that the game has none for. */
-  buttons(list: Array<{ label: string; press(): boolean | void; release?(): void }>): void {
+  buttons(list: Array<{ label: string; press(): boolean | void; release?(): void }>): HTMLElement[] {
     const row = document.createElement('div');
     row.className = 'hunt-buttons';
     for (const { label, press, release } of list) {
@@ -174,5 +196,6 @@ export class Panel {
       row.append(b);
     }
     this.root.append(row);
+    return [...row.children] as HTMLElement[];
   }
 }

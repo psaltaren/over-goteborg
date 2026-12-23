@@ -97,7 +97,7 @@ await Promise.all([
   open('phone', true, '&debug&labb', async (page) => {
     await ready(page);
     await rest(1500);
-    const labels = await page.$$eval('.hunt-buttons button', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, w: Math.round(r.width), h: Math.round(r.height), in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }));
+    const labels = await page.$$eval('.hunt-buttons button:not([hidden])', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, w: Math.round(r.width), h: Math.round(r.height), in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }));
     want('the buttons are there, in the picture, and big enough', labels.length >= 4 && labels.every((l) => l.in && l.h >= 44 && l.w >= 44), labels);
     const press = async (n: number, ms: number) => { const b = (await page.$$('.hunt-buttons button'))[n], r = (await b.boundingBox())!; const t = await page.touchscreen.touchStart(r.x + r.width / 2, r.y + r.height / 2); await rest(ms); await t.end(); };
     const swing = page.evaluate('new Promise((d) => { let s = null; const t = performance.now(); const k = () => { s = __us.hunt.arms.swinging ?? s; performance.now() - t < 900 ? requestAnimationFrame(k) : d(s); }; k(); })');

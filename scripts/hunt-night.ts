@@ -3,6 +3,8 @@
 // loose when held. Fails if a goal is never come to, if nobody can be killed, if anyone comes through a wall in the
 // hall, if either ending is missing, or if the page logs an error.
 //
+//   --plain   only the plain kind of them, to compare with
+//   --who     who is about in the hall, every three seconds
 //   --shots   pictures on the way, in shots/hunt/night/    --from 0|1|2   from Domkyrkan, Brunnsparken, the station
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -84,11 +86,16 @@ try {
   await page.evaluate(`__us.hunt.resume(${from}, true)`);
   await new Promise((r) => setTimeout(r, 1500));
   await page.evaluate(BOT);
+  await page.evaluate(`(() => { const { hunt } = __us, h = hunt.horde, b = __bot, was = h.strike.bind(h), start = hunt.arms.start.bind(hunt.arms); b.blows = {}; const at = (k) => (b.blows[k] ??= [0, 0, 0]);
+    hunt.arms.start = (...a) => { const did = start(...a); if (did) at(hunt.arms.blow)[0]++; return did; };
+    h.strike = (...a) => { const r = was(...a), k = a[6] === 'shot' ? 'shot' : hunt.arms.swinging ?? 'mira'; at(k)[1]++; if (r.dead) at(k)[2]++; return r; }; })()`);
+  if (process.argv.includes('--plain')) await page.evaluate("Object.defineProperty(__us.hunt.horde, 'mix', { get: () => ({}), set() {} })");
   type State = { hp: number; act: string; wave: number; asking: boolean; off: number; at: number[]; under: boolean };
   let s: State | null = null, k = 0, last = '', same = 0, died = false;
   const snap = async (name: string) => { if (SHOTS) writeFileSync(`${OUT}/${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 80 })); };
   for (let i = 0; i < 260; i++) {
     s = (await page.evaluate('__play(3)')) as State;
+    if (process.argv.includes('--who') && s.wave) console.log(JSON.stringify(await page.evaluate('({ hp: Math.round(__us.hunt.body.health), breath: +__us.hunt.breath.toFixed(2), hands: [...__us.hunt.hands].map((d) => d.kind), hold: +__us.hunt.holds.hold.toFixed(2), held: __bot.held, mira: [__us.hunt.about, __us.hunt.ally, __us.hunt.mira.helpless, +__us.hunt.mira.walker.x.toFixed(1), +__us.hunt.mira.walker.z.toFixed(1), +__us.hunt.mira.y.toFixed(1)].join(), down: !!__us.hunt.body.down, lesson: __us.hunt.horde.lesson, up: __us.hunt.horde.up.map((d) => d.kind[0] + (d.crawling ? "c" : "") + d.distance(__us.player.feet).toFixed(1) + (d.walker.speed < 0.05 ? "!" : "")).join(" ") })')));
     if (i % 3 === 0) await snap(`${String(k++).padStart(3, '0')}-${s.act}${s.wave || ''}`);
     if (i % 12 === 0) console.log(Math.round((Date.now() - began) / 1000), JSON.stringify(s));
     if (s.asking) break;
@@ -107,7 +114,7 @@ try {
     // The dark between two places runs on the wall's clock.
     await new Promise((r) => setTimeout(r, s!.hp <= 0 || s!.act === 'station' && Math.abs(s!.at[0] - 16) < 6 && Math.abs(s!.at[2] + 4) < 8 ? 300 : 20));
   }
-  console.log(((await page.evaluate('__bot.log.join("  ")')) as string), JSON.stringify(s), JSON.stringify(await page.evaluate('({ least: __bot.least, held: __bot.held, most: __bot.most, off: __bot.off })')));
+  console.log(((await page.evaluate('__bot.log.join("  ")')) as string), JSON.stringify(s), JSON.stringify(await page.evaluate('({ least: __bot.least, held: __bot.held, most: __bot.most, off: __bot.off, blows: __bot.blows })')));
   if (!s?.asking) bad.push('never came to the last call');
   else {
     await snap('998-call');

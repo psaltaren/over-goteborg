@@ -1,7 +1,7 @@
 // All of them together: where they come from, what they hear, whose turn it is, what runs into them, and what has come
 // off. What strikes them (a bar, a bullet, a bonnet) is told here, and here it is decided what comes of it.
 
-import { Matrix4, Quaternion, Vector3, type Camera, type Group } from 'three';
+import { Color, Matrix4, Quaternion, Vector3, type Camera, type Group } from 'three';
 import { inFootprint, type Footprint } from '../aside';
 import type { Pt } from '../geo';
 import type { Around } from './actor';
@@ -9,6 +9,7 @@ import { blowOf } from './crowd';
 import { CUTS, Dead } from './dead';
 import { Effects } from './effects';
 import { shot, type Capsule, type Hurt, type Part, type Sway, type Tool, type V3 } from './impact';
+import { CALL, KINDS, LOOT, pick, type Kind, type Mix } from './kinds';
 import type { Marks } from './marks';
 import type { Ground } from './nav';
 import type { Person } from './person';
@@ -32,6 +33,8 @@ export interface Yard {
   over?(car: Car, at: { side: number; front: number }): void;
   /** One of them is done with, and by what. */
   died?(d: Dead, how: How): void;
+  /** One of them called the others. */
+  cried?(d: Dead): void;
 }
 
 /** What the player is to them this moment. */
@@ -42,6 +45,10 @@ const LULL = 26;
 export interface Prey { feet: Vector3; up: boolean; safe?: boolean; sneaking: boolean; held: boolean; yaw?: number }
 
 const TURNS = 2;
+/** A thrown phone rings so long, and is heard so far. */
+export const LURE = { last: 14, reach: 26 } as const;
+const LIGHTS = Object.fromEntries((Object.keys(KINDS) as Kind[]).map((k) => [k, new Color(...KINDS[k].light)])) as Record<Kind, Color>, GREEN = new Color(...LOOT), DIM = new Color();
+interface Lure { p: Vector3; v: Vector3; turn: number; lies: boolean; left: number; next: number }
 const P = new Vector3(), Q = new Quaternion(), S = new Vector3(), M = new Matrix4();
 type Tram = { sections: Footprint[]; speed: number };
 
@@ -60,6 +67,9 @@ export class Horde {
   ahead: Pt | null = null;
   /** What they have been told of how the player fights. */
   lesson: Lesson | null = null;
+  /** How often other kinds than the plain come. */
+  mix: Mix = {};
+  readonly lures: Lure[] = [];
   /** Where they come from, if from somewhere in particular. */
   gates: Pt[] | null = null;
   private wait = 0;
@@ -75,9 +85,9 @@ export class Horde {
 
   get up(): Dead[] { return this.all.filter((d) => !d.dead && !d.ghost); }
 
-  add(at: Pt): Dead {
+  add(at: Pt, kind: Kind = 'plain'): Dead {
     const { group, ground, marks, sounds, around } = this.yard;
-    const d = new Dead(group, this.makers[this.made++ % this.makers.length](), ground, marks, sounds, around, at, this.random);
+    const d = new Dead(group, this.makers[this.made++ % this.makers.length](), ground, marks, sounds, around, at, this.random, kind);
     this.all.push(d);
     return d;
   }
@@ -89,6 +99,7 @@ export class Horde {
     for (const p of this.pieces) p.remove();
     this.pieces.length = 0;
     this.fx.clear();
+    this.lures.length = 0;
     this.called = false;
     this.want = 0;
     this.gaps = [];
@@ -108,7 +119,64 @@ export class Horde {
     return { ...hurt, phone };
   }
 
-  private died(d: Dead, how: How): void { this.killed++; this.yard.died?.(d, how); if (!this.called) this.gaps.push(LULL); d.lit = false; d.lies = Infinity; }
+  private died(d: Dead, how: How): void { this.killed++; this.yard.died?.(d, how); if (!this.called) this.gaps.push(LULL); d.loot = d.lit && how !== 'canal' && d.person.root.visible; d.lit = false; d.lies = Infinity; }
+
+  /** A phone is thrown, and rings where it falls. */
+  toss(from: Vector3, v: Vector3): void { if (this.lures.length > 2) this.lures.shift(); this.lures.push({ p: from.clone(), v: v.clone(), turn: 0, lies: false, left: LURE.last, next: 0.25 }); }
+
+  private ringing(dt: number): void {
+    const { ground, around, sounds } = this.yard;
+    for (const l of [...this.lures]) {
+      if (!l.lies) {
+        const x = l.p.x, z = l.p.z;
+        l.v.y -= 9.8 * dt;
+        l.p.addScaledVector(l.v, dt);
+        l.turn += dt * 11;
+        const wet = ground.wet(l.p.x, l.p.z);
+        // Off the wall, and down in front of it.
+        if (!wet && !ground.open(l.p.x, l.p.z)) { l.p.x = x; l.p.z = z; l.v.x *= -0.25; l.v.z *= -0.25; }
+        const floor = around.height(l.p.x, l.p.z) + 0.02;
+        if (l.p.y > floor) continue;
+        if (wet) { sounds.play('splash', l.p, 0.3); this.lures.splice(this.lures.indexOf(l), 1); continue; }
+        l.p.y = floor;
+        sounds.play('click', l.p);
+        if (Math.abs(l.v.y) > 2) { l.v.y *= -0.3; l.v.x *= 0.45; l.v.z *= 0.45; } else l.lies = true;
+        continue;
+      }
+      l.left -= dt;
+      l.next -= dt;
+      if (l.left <= 0) { this.lures.splice(this.lures.indexOf(l), 1); continue; }
+      if (l.next > 0) continue;
+      l.next = 0.8;
+      sounds.play('ring', l.p, 2.2);
+      for (const d of this.all) if (d.able && !d.ghost && !d.holding && d.distance(l.p) < LURE.reach) { d.mind.lure([l.p.x, l.p.z], 1.7); d.look = [l.p.x, l.p.z]; }
+    }
+  }
+
+  /** One of them calls: whoever hears it comes at once, and the empty places are filled. */
+  private call(caller: Dead, feet: Vector3): void {
+    this.yard.sounds.play('shriek', { x: caller.walker.x, y: caller.y + 1.6, z: caller.walker.z }, 1.3);
+    this.gaps = [];
+    this.wait = 0;
+    for (const d of this.all) if (d !== caller && d.able && !d.ghost && Math.hypot(d.walker.x - caller.walker.x, d.walker.z - caller.walker.z) < CALL.reach) d.mind.rouse([feet.x, feet.z], CALL.rush);
+    this.yard.cried?.(caller);
+  }
+
+  /** Over the edge and under: gone for good. */
+  private drown(d: Dead): void {
+    if (!d.doll || d.sunk) { if (d.sunk && d.over > 1.6) d.over = 200; return; }
+    const h = d.doll.middleOfHips, { ground, around, sounds } = this.yard;
+    if (!ground.wet(h.x, h.z)) return;
+    const top = around.height(h.x, h.z);
+    if (h.y > top - 0.05) return;
+    d.sunk = true;
+    const was = d.dead;
+    d.wounds.dead = true;
+    if (!was) this.died(d, 'canal');
+    d.loot = false;
+    sounds.play('splash', { x: h.x, y: top, z: h.z });
+    for (let i = 0; i < 9; i++) { const a = i * 0.7; this.fx.puff({ x: h.x + Math.cos(a) * 0.3, y: top + 0.15, z: h.z + Math.sin(a) * 0.3 }, { x: Math.cos(a) * 0.9, y: 1.7 + this.random() * 1.6, z: Math.sin(a) * 0.9 }, 0.5 + this.random() * 0.4, 0.7 + this.random() * 0.4, 2.2); }
+  }
 
   private off(d: Dead, part: Part, way: V3, push: number): void {
     const cut = CUTS[part]!, { person } = d, joint = person.bones.get(cut.joint)!;
@@ -146,22 +214,26 @@ export class Horde {
   update(dt: number, real: number, prey: Prey, cars: Car[], trams: Tram[], hidden: boolean, camera: Camera): { grabbed: Dead[]; winding: Dead[] } {
     const { yard, random } = this, { feet } = prey, out = { grabbed: [] as Dead[], winding: [] as Dead[] };
     this.come(dt, feet);
+    this.ringing(dt);
     this.lookout -= dt;
     if (this.lookout <= 0) { this.lookout = 0.18; for (const d of this.all) if (d.able) this.sights.set(d, prey.up && d.distance(feet) < 45 && yard.sees(d)); }
     // The nearest two may come close; whoever is already at it goes on.
     const line = this.all.filter((d) => d.able).sort((a, b) => Number(b.holding || b.clutch !== null) - Number(a.holding || a.clutch !== null) || a.distance(feet) - b.distance(feet));
-    const turns = new Set(line.slice(0, TURNS));
+    // A caller keeps its distance only while there are others to send.
+    const turns = new Set(line.filter((d) => !d.mind.drawn && !d.mind.keeps).slice(0, TURNS)), others = this.up.length > 2;
     for (const t of trams) if (Math.abs(t.speed) > 4 && t.sections.length) { const f = t.sections[0]; if (random() < dt * 0.6) this.noise([f.x, f.z], 13); }
     for (const d of [...this.all]) {
       const far = d.distance(feet), w = d.walker, turn = turns.has(d);
       if ((d.over > 45 && !yard.visible(w.x, w.z)) || d.over > 120 || (far > 75 && !this.gates && !d.dead && !yard.visible(w.x, w.z))) { this.drop(d); continue; }
+      if (d.kind === 'caller') { d.mind.keeps = others ? [CALL.near, CALL.far] : null; if (d.calls(dt, far, prey.up && (this.sights.get(d) ?? false))) this.call(d, feet); }
       const goes = d.ghost ? this.haunt(d, feet, far) : d.able ? d.mind.think(dt, { x: w.x, z: w.z, yaw: w.yaw, player: [feet.x, feet.z], sight: this.sights.get(d) ?? false, light: yard.light(feet.x, feet.z), sneaking: prey.sneaking, turn, crawling: d.crawling, called: this.called && prey.up }) : null;
       if (d.mind.mood === 'hunts') d.look = [feet.x, feet.z];
       else if (d.mind.mood === 'stands') d.look = null;
       const does = prey.up && !prey.safe && !d.ghost ? d.attack(dt, far, turn && !(prey.held && !d.holding && d.crawling)) : null;
       if (does === 'grab') out.grabbed.push(d);
       else if (does === 'wind') out.winding.push(d);
-      d.wary = this.lesson === 'arms' && far < 4;
+      // Half of them are quick to learn: there is always one to strike at.
+      d.wary = this.lesson === 'arms' && far < 4 && d.mind.own.leg === 'l';
       // Round to where the arms are not.
       if (goes && this.lesson === 'flank' && prey.yaw !== undefined && d.mind.mood === 'hunts' && !d.crawling && far > 1.4 && far < 6) {
         const sin = Math.sin(prey.yaw), cos = Math.cos(prey.yaw), dx = w.x - feet.x, dz = w.z - feet.z, ahead = (dx * sin + dz * cos) / far;
@@ -171,6 +243,7 @@ export class Horde {
       this.meet(d, cars, trams);
       const seen = !hidden && far < 110;
       d.update(dt, seen);
+      this.drown(d);
       if (d.bleeds > 0) { d.bleeds -= dt; const s = d.stumps[d.stumps.length - 1]; if (s && random() < dt * 14) { d.person.bones.get(s.joint)!.getWorldPosition(P); yard.marks.spray(P.x, P.y, P.z, { x: random() - 0.5, z: random() - 0.5 }, 4, 1.3); } }
       if (d.able && random() < dt * (d.mind.mood === 'hunts' ? 0.35 : 0.09)) yard.sounds.play('moan', { x: w.x, y: d.y + 1.5, z: w.z }, d.mind.mood === 'hunts' ? 1 : 0.6);
       if (d.lit && far < 32 && random() < dt * 0.16) yard.sounds.play('ring', { x: w.x, y: d.y + 1.2, z: w.z });
@@ -202,7 +275,8 @@ export class Horde {
         if (score > best) { best = score; at = p; }
       }
     }
-    if (at) this.add(at).walker.yaw = Math.atan2(feet.x - at[0], feet.z - at[1]);
+    const kinds = Object.keys(this.mix).length ? this.up.map((d) => d.kind) : null;
+    if (at) this.add(at, kinds ? pick(this.mix, kinds, this.most < 10, this.random()) : 'plain').walker.yaw = Math.atan2(feet.x - at[0], feet.z - at[1]);
   }
 
   /** One of those who only stand there, before it all began: gone as soon as nobody looks. */
@@ -225,7 +299,14 @@ export class Horde {
 
   /** What drives into them. */
   private meet(d: Dead, cars: Car[], trams: Tram[]): void {
-    if (d.doll) { for (const c of cars) this.under(d, c); return; }
+    if (d.doll) {
+      for (const c of cars) this.under(d, c);
+      if (d.dead) return;
+      // Knocked down before a tram by whoever it struck first: it goes over them too.
+      const h = d.doll.middleOfHips;
+      for (const t of trams) if (Math.abs(t.speed) > 4) for (const f of t.sections) if (inFootprint(f, h.x, h.z, 0)) { d.wounds.dead = true; this.died(d, 'tram'); this.yard.sounds.play('crunch', h); return; }
+      return;
+    }
     const { x, z } = d.walker, was = d.dead;
     const run = (f: Footprint, speed: number, low: boolean) => {
       const b = blowOf(f, speed, x, z, low);
@@ -281,14 +362,19 @@ export class Horde {
       d.settle();
       fx.bags.put(d.bagAt);
       if (d.phoneShown) {
-        fx.phones.put(d.phoneAt);
+        const light = d.lit ? LIGHTS[d.kind] : GREEN;
+        fx.phones.put(d.phoneAt, light);
         // It rings now and then, and the light with it.
         const beat = 0.75 + 0.25 * Math.sin(performance.now() / 90 + d.mind.own.beat * 9);
         P.setFromMatrixPosition(d.phoneAt);
         S.copy(camera.position).sub(P).normalize().multiplyScalar(0.03);
-        fx.glows.put(M.compose(P.add(S), Q.copy(camera.quaternion), S.setScalar(0.62 * beat)));
+        fx.glows.put(M.compose(P.add(S), Q.copy(camera.quaternion), S.setScalar((d.cry !== null ? 0.95 : 0.62) * beat)), light);
       }
       for (const s of d.stumps) { d.person.bones.get(s.joint)!.getWorldPosition(P); fx.caps.put(M.compose(P, Q.identity(), S.setScalar(s.r))); }
+    }
+    if (!hidden) for (const l of this.lures) {
+      fx.phones.put(M.compose(l.p, Q.setFromAxisAngle(S.set(1, 0, 0), l.lies ? Math.PI / 2 : l.turn), S.setScalar(1.15)), GREEN);
+      fx.glows.put(M.compose(P.copy(l.p).setY(l.p.y + 0.12), Q.copy(camera.quaternion), S.setScalar(l.lies ? 0.7 + 0.5 * Math.max(0, Math.sin((0.8 - l.next) * 16)) : 0.5)), DIM.copy(GREEN).multiplyScalar(1.6));
     }
     if (!hidden) for (const p of this.pieces) fx.caps.put(M.compose(p.stump, p.mesh.quaternion, S.setScalar(0.045)));
     for (const p of this.pieces) p.mesh.visible = !hidden;

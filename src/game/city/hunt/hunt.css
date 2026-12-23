@@ -49,7 +49,11 @@
 .hunt-turbo.is-ready { animation: hunt-ready 1.1s ease-in-out infinite; }
 @keyframes hunt-ready { 50% { background: #1d6b5cf2; transform: var(--at) scale(1.05); } }
 .hunt-goal { padding: 7px 12px; border-left: 3px solid #ffb040; background: #0b0d14a8; font-size: 15px; font-weight: 600; }
-.hunt-goal[hidden] { display: none; }
+.hunt-task, .hunt-lures { padding: 4px 12px; border-left: 3px solid #8fd3ff; background: #0b0d14a8; font-size: 14px; font-weight: 600; }
+.hunt-lures { border-color: #5fd38a; }
+.hunt-grade { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 12px; border-radius: 10px; background: #0b0d14d0; font-size: 14px; font-weight: 600; }
+.hunt-grade b { font-size: 34px; line-height: 1; color: #ffd45e; }
+.hunt-side > [hidden], .hunt-buttons [hidden] { display: none; }
 .hunt-card { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; overflow-y: auto; background: #06070ce8; pointer-events: auto; }
 .hunt-card[hidden] { display: none; }
 .hunt-card > div { width: min(520px, 100%); }
@@ -61,15 +65,18 @@
 .hunt-card button:first-of-type { background: #a51d1d; border-color: #d04545; }
 .hunt-card button:hover { filter: brightness(1.2); }
 .hunt-card button:focus-visible, .hunt-card input:focus-visible { outline: 3px solid #8fd3ff; outline-offset: 2px; }
-.hunt-buttons { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 290px; display: grid; gap: 10px; pointer-events: auto; }
+.hunt-buttons { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 290px; display: grid; grid: repeat(4, 64px) / auto-flow; direction: rtl; gap: 10px; pointer-events: auto; }
 .hunt-buttons button { width: 64px; height: 64px; border: 1px solid #ffffff4a; border-radius: 50%; background: #10131cb8; color: #fff; font: 600 13px/1.1 system-ui, sans-serif; }
+.hunt-buttons button:nth-child(5) { grid-area: 2 / 2; }
 .hunt-buttons button.is-on { background: #3b5b86d9; }
 .is-touch .hunt-gun { top: 74px; bottom: auto; right: 14px; }
-.is-touch .hunt-phone { top: 188px; right: 12px; }
+/* Below what is told on the left, and clear of the buttons. */
+.is-touch .hunt-phone { top: 336px; left: 12px; right: auto; width: calc(100% - 184px); transform: translateX(calc(-100% - 40px)); }
+.is-touch .hunt-phone.is-on { transform: none; }
 .is-touch .hunt-stars { top: 78px; right: 16px; }
 .is-touch .hunt-side { top: 80px; left: 12px; gap: 5px; max-width: calc(100% - 150px); }
 .is-touch .hunt-eye { bottom: 210px; }
 .is-touch .hunt-turbo { left: 16px; bottom: 206px; --at: none; }
 @media (prefers-reduced-motion: reduce) { .hunt-phone { transition: none; } .hunt-life.is-low, .hunt-turbo.is-ready { animation: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
 /* A phone on its side has no height for a column: a row, beside the game's own buttons. */
-@media (max-height: 500px) { .is-touch .hunt-buttons { grid-auto-flow: column; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }
+@media (max-height: 500px) { .hunt-buttons button:nth-child(5) { grid-area: auto; } .is-touch .hunt-phone { top: 78px; left: auto; right: 104px; width: 290px; transform: translateY(-260px); } .is-touch .hunt-buttons { grid: 64px / auto-flow; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }

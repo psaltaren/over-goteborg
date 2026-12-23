@@ -111,14 +111,18 @@ export class Actor {
     return got;
   }
 
+  /** Where one who lies there can be thrown, and how far down it goes there. */
+  protected passes(x: number, z: number): boolean { return this.ground.open(x, z); }
+  protected depth(x: number, z: number): number { return this.around.height(x, z); }
+
   /** After the walker has moved (or while it lies there). `far` ones are not posed. */
   update(dt: number, visible: boolean): void {
     const { person, walker, marks } = this;
     person.root.visible = visible;
     this.rolled = Math.max(0, this.rolled - dt);
     if (this.doll) {
-      const d = this.doll, hips = d.middleOfHips, ground = this.around.height(hips.x, hips.z);
-      d.update(dt, { ground, open: (x, z) => this.ground.open(x, z), boxes: this.around.boxes() });
+      const d = this.doll, hips = d.middleOfHips, ground = this.depth(hips.x, hips.z);
+      d.update(dt, { ground, open: (x, z) => this.passes(x, z), boxes: this.around.boxes() });
       const h = d.middleOfHips, slid = Math.hypot(h.x - hips.x, h.z - hips.z);
       this.drip += slid;
       if (this.wounded && h.y < ground + 0.3 && this.drip > 0.5) { this.drip = 0; marks.lay('smear', h.x, ground + 0.3, h.z, 0.2 + Math.random() * 0.1, Math.atan2(h.x - hips.x, h.z - hips.z), 0.4); }

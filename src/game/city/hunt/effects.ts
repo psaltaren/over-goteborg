@@ -69,15 +69,15 @@ export class Effects {
   constructor(group: Group, few: boolean) {
     const add = (color: Color) => new MeshBasicMaterial({ map: light, color, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false });
     const light = glow(), n = few ? 8 : 18;
-    this.phones = new Many(group, new BoxGeometry(0.074, 0.15, 0.011), new MeshBasicMaterial({ color: new Color(0.62, 0.9, 1.05), fog: false }), n);
-    this.glows = new Many(group, new PlaneGeometry(1, 1), add(new Color(0.1, 0.26, 0.36)), n, 5);
+    this.phones = new Many(group, new BoxGeometry(0.074, 0.15, 0.011), new MeshBasicMaterial({ fog: false }), n + 3);
+    this.glows = new Many(group, new PlaneGeometry(1, 1), add(new Color(0.2, 0.29, 0.34)), n + 3, 5);
     this.bags = new Many(group, bag().geometry, dressed(new MeshBasicMaterial({ vertexColors: true })), n);
     this.caps = new Many(group, new OctahedronGeometry(1, 2), dressed(new MeshBasicMaterial({ color: 0x4a0808 })), 40);
     this.sparks = new Many(group, new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: new Color(1, 0.72, 0.35), fog: false }), 60);
     this.shells = new Many(group, new CylinderGeometry(0.005, 0.005, 0.02, 6), dressed(new MeshBasicMaterial({ color: 0xc89a3c })), 24);
     this.holes = new Many(group, new PlaneGeometry(0.16, 0.16), new MeshBasicMaterial({ map: hole(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }), 24, 3);
     this.smoke = new Many(group, new PlaneGeometry(1, 1), add(new Color(1, 1, 1)), few ? 14 : 30, 6);
-    this.smoke.mesh.setColorAt(0, C.set(0));
+    for (const m of [this.smoke, this.phones, this.glows]) m.mesh.setColorAt(0, C.set(0));
     this.flash = new Sprite(new SpriteMaterial({ map: light, color: new Color(1.6, 1.1, 0.55), blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
     this.flash.visible = false;
     group.add(this.flash);

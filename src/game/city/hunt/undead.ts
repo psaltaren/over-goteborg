@@ -35,6 +35,11 @@ export class Undead {
   time = 0;
   /** Seconds left of a rush; negative while it gathers itself. */
   rushing = 0;
+  /** How fast it rushes against the others; and how far off it keeps, nearest and farthest, if it does. */
+  haste = 1;
+  keeps: [number, number] | null = null;
+  /** A phone that rings: it goes there whoever it was after, unless they stand beside it. */
+  private lured: { at: Pt; left: number } | null = null;
   private unseen = 0;
   /** Its own gait: how fast, how much it limps, which leg, how far it leans. No two alike. */
   readonly own: { pace: number; limp: number; leg: 'l' | 'r'; lean: number; tilt: number; beat: number };
@@ -56,6 +61,12 @@ export class Undead {
     return true;
   }
 
+  lure(at: Pt, seconds: number): void { const a = this.own.beat * 3, r = 0.5 + this.own.limp; this.lured = { at: [at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r], left: seconds }; }
+  get drawn(): boolean { return this.lured !== null; }
+
+  /** Called by one of its own: up, and at them. */
+  rouse(at: Pt, seconds: number): void { if (this.lured) return; this.unseen = 0; this.turn('hunts', [at[0], at[1]]); this.rushing = seconds; }
+
   sees(s: Senses): boolean {
     if (!s.sight) return false;
     const dx = s.player[0] - s.x, dz = s.player[1] - s.z, d = Math.hypot(dx, dz);
@@ -68,6 +79,16 @@ export class Undead {
   think(dt: number, s: Senses): { to: Pt; speed: number; near: number } | null {
     this.time += dt;
     const d = Math.hypot(s.player[0] - s.x, s.player[1] - s.z);
+    if (this.lured) {
+      const { at } = this.lured;
+      this.lured.left -= dt;
+      if (this.lured.left <= 0 || (d < 1.9 && s.sight)) this.lured = null;
+      else {
+        this.rushing = 0;
+        this.turn('hears', at);
+        return Math.hypot(at[0] - s.x, at[1] - s.z) < 0.4 ? null : { to: at, speed: s.crawling ? PACES.crawl : this.own.pace * 2.1, near: 0.2 };
+      }
+    }
     if (this.sees(s)) { this.unseen = 0; if (this.mood !== 'hunts') this.turn('hunts', s.player); this.goal = [s.player[0], s.player[1]]; }
     else if (this.mood === 'hunts') {
       this.unseen += dt;
@@ -85,16 +106,21 @@ export class Undead {
       return { to: this.goal, speed: pace, near: 0.8 };
     }
     const to = this.goal!;
+    if (this.keeps && !s.crawling && s.sight) {
+      const [near, far] = this.keeps;
+      if (d < near) { const k = 4 / Math.max(0.1, d); return { to: [s.x + (s.x - to[0]) * k, s.z + (s.z - to[1]) * k], speed: pace * 1.5, near: 0.2 }; }
+      if (d < far) return null;
+    }
     if (s.crawling) return { to, speed: pace, near: 0.75 };
     if (this.rushing < 0) this.rushing = Math.min(0, this.rushing + dt);
-    else if (this.rushing > 0) { this.rushing -= dt; if (this.rushing <= 0) this.rushing = -RUSH.rest; }
+    else if (this.rushing > 0) { this.rushing -= dt; if (this.rushing <= 0) this.rushing = -RUSH.rest * Math.max(1, this.haste * 1.3); }
     else if (s.turn && d < RUSH.from && d > 1.3 && s.sight) this.rushing = RUSH.last;
     // Those whose turn it is not keep a little off, and round to where there is room.
     if (!s.turn && d < 2.7) {
       const side = this.own.leg === 'l' ? 1 : -1, ux = (s.x - to[0]) / Math.max(0.1, d), uz = (s.z - to[1]) / Math.max(0.1, d);
       return { to: [to[0] + ux * 2.5 - uz * side * 1.2, to[1] + uz * 2.5 + ux * side * 1.2], speed: pace * 0.8, near: 0.3 };
     }
-    return { to, speed: this.rushing > 0 ? PACES.rush : pace, near: 0.72 };
+    return { to, speed: this.rushing > 0 ? PACES.rush * this.haste : pace, near: 0.72 };
   }
 
   /** Struck: whatever it was about to do comes to nothing. */

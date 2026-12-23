@@ -60,14 +60,14 @@ try {
   want('too early they only hold it off', parry.late === 0 && parry.held === 0, { late: parry.late, held: parry.held });
 
   // What they learn: the arms before the head take what was meant for it.
-  const learnt = await run<{ open: number; wary: number; lesson: string }>(`const go = (wary) => { let head = 0; for (let i = 0; i < 12; i++) { T.home(); const d = T.one(1.0 + (i % 4) * 0.05); d.mind.mood = 'hunts'; d.mind.goal = [f.x, f.z]; if (wary) for (let k = 0; k < 14; k++) hunt.habits.blow(); hunt.learn = () => {}; h.lesson = wary ? 'arms' : null; T.step(0.9); hunt.attack(); hunt.arms.release(); T.step(0.4); delete hunt.learn; h.lesson = null; if (T.hits[0]?.part === 'head') head++; } return head; }; const open = go(false), wary = go(true); for (let k = 0; k < 14; k++) hunt.habits.blow(); return { open, wary, lesson: hunt.habits.lesson };`);
-  want('those who have learnt keep their arms before their heads', learnt.open >= 9 && learnt.wary <= learnt.open / 2 && learnt.lesson === 'arms', learnt);
+  const learnt = await run<{ open: number; wary: number; lesson: string }>(`const go = (wary) => { let head = 0; for (let i = 0; i < 24; i++) { T.home(); const d = T.one(1.0 + (i % 4) * 0.05); d.mind.mood = 'hunts'; d.mind.goal = [f.x, f.z]; d.mind.own.leg = 'l'; if (wary) for (let k = 0; k < 14; k++) hunt.habits.blow(); hunt.learn = () => {}; h.lesson = wary ? 'arms' : null; T.step(0.9); hunt.attack(); hunt.arms.release(); T.step(0.4); delete hunt.learn; h.lesson = null; if (T.hits[0]?.part === 'head') head++; } return head; }; const open = go(false), wary = go(true); for (let k = 0; k < 14; k++) hunt.habits.blow(); return { open, wary, lesson: hunt.habits.lesson };`);
+  want('those who have learnt keep their arms before their heads', learnt.open >= 18 && learnt.wary <= learnt.open / 2 && learnt.lesson === 'arms', learnt);
 
   await film('stab', `T.home(); T.one(1.05); player.setTouchMovement(-1, 0); T.step(0.05); hunt.attack(); hunt.arms.release();`, [0.08, 0.2, 0.26, 0.6]);
   await film('sweep', `T.home(); T.one(1.05); player.setTouchMovement(0, 1); T.step(0.05); hunt.attack(); hunt.arms.release();`, [0.18, 0.3, 0.4, 0.8]);
   await film('leap', `T.home(); const d = T.one(6.2); player.setTouchRunning(true); player.setTouchMovement(1, 0); let n = 0; while (T.off(d) > 3.1 && n++ < 120) T.step(1 / 60); hunt.attack(); hunt.arms.release(); player.setTouchMovement(0, 0);`, [0.14, 0.28, 0.4, 0.7], 'T.cam(3.4, 1, 1.4, 1)');
   await film('finish', `T.home(); const d = T.one(1.3); d.fall({ x: 0, y: 0.2, z: 0.4, damage: 0, low: false }); d.lies = 30; T.step(1.8); player.yaw = Math.atan2(-(d.doll.points[4].x - f.x), -(d.doll.points[4].z - f.z)); hunt.attack(); hunt.arms.release();`, [0.2, 0.34, 0.5, 0.9]);
-  await film('wary', `T.home(); const d = T.one(1.6); d.mind.mood = 'hunts'; hunt.learn = () => {}; h.lesson = 'arms';`, [0.9]);
+  await film('wary', `T.home(); const d = T.one(1.6); d.mind.mood = 'hunts'; d.mind.own.leg = 'l'; hunt.learn = () => {}; h.lesson = 'arms';`, [0.9]);
 } catch (err) { bad.push(String((err as Error).stack ?? err).slice(0, 700)); } finally { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]); }
 for (const b of bad) console.log('FAIL', b);
 process.exit(bad.length ? 1 : 0);

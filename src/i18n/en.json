@@ -95,6 +95,9 @@
       "Punch someone and they may punch back. When an arm goes up there is time to guard or step back.", "If someone gets hold of you, press punch again and again to tear loose.", "Run into people and they fall. Punch someone or take a car in traffic and the police look for you. Stay out of sight until they give up.",
       "The dead couriers: one heavy blow from above or a shot to the head drops them at once. Without legs they crawl, without arms they cannot hold you.",
       "Shots are heard a long way off and draw more of them. Strike when you can and save the bullets.",
+      "Move when you strike. Backwards you thrust them away, sideways you fell them, and at a run you leap in. Guard just as they grab, and your next blow lands hard.",
+      "The colour of the phone tells you who you meet: yellow runs, red takes a lot and white calls the others.",
+      "Take the phones of the dead and throw them. They go where it rings, best in front of a tram. By the quay a push is enough.",
       "Die three times before Domkyrkan and the delivery is lost. After that you start again from the latest stage, as often as you need."
     ],
     "keys": [
@@ -123,6 +126,9 @@
       ], [
         "R",
         "Reload the pistol"
+      ], [
+        "T",
+        "Throw a phone that lures them"
       ],
       [
         "E",

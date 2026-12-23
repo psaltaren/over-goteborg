@@ -6,6 +6,7 @@ import type { Pt } from '../geo';
 import { Actor, type Around } from './actor';
 import type { Blow } from './body';
 import { Balance, footing, PARTS, Wounds, type Capsule, type Hurt, type Part, type Sway, type Tool, type V3 } from './impact';
+import { CALL, KINDS, type Kind } from './kinds';
 import { reach, turnWorld } from './limb';
 import type { Marks } from './marks';
 import type { Ground } from './nav';
@@ -27,10 +28,17 @@ export const CUTS: Partial<Record<Part, { joint: string; end: string; thick: num
 
 export class Dead extends Actor {
   readonly mind: Undead;
-  readonly wounds = new Wounds();
-  readonly balance = new Balance();
+  readonly wounds: Wounds;
+  readonly balance: Balance;
   /** Its phone still lit. */
   lit = true;
+  /** Done with, and its phone there for whoever walks by. */
+  loot = false;
+  /** In the water. */
+  sunk = false;
+  /** A caller's: seconds into looking up to call the others, null when it does not; and until it may again. */
+  cry: number | null = null;
+  private hoarse = 2.5;
   /** Seconds into reaching for the player; null when it does not. */
   clutch: number | null = null;
   /** Has hold of the player. */
@@ -51,9 +59,16 @@ export class Dead extends Actor {
   /** Where things have come off, each with how thick its stump is. */
   readonly stumps: Array<{ joint: string; r: number }> = [];
 
-  constructor(group: Group, person: Person, ground: Ground, marks: Marks, sounds: HuntSounds, around: Around, at: Pt, random: () => number = Math.random) {
+  constructor(group: Group, person: Person, ground: Ground, marks: Marks, sounds: HuntSounds, around: Around, at: Pt, random: () => number = Math.random, readonly kind: Kind = 'plain') {
     super(group, person, ground, marks, sounds, around, at[0], at[1], 0);
+    const make = KINDS[kind];
+    this.wounds = new Wounds(make.takes);
+    this.balance = new Balance(make.weight);
     this.mind = new Undead(random);
+    this.mind.haste = make.haste;
+    if (make.pace) this.mind.own.pace = make.pace * (0.92 + this.mind.own.limp * 0.2);
+    if (kind === 'runner') { this.mind.own.limp *= 0.25; this.mind.own.lean = 0.3; }
+    person.root.scale.setScalar(make.size);
     this.age = random() * 9;
     person.dead.value = 0.85 + random() * 0.15;
     person.blood.value = marks.bloody ? 0.12 + random() * 0.22 : 0;
@@ -68,6 +83,8 @@ export class Dead extends Actor {
   protected override get low(): boolean { return this.wounds.crawls; }
   get dead(): boolean { return this.wounds.dead; }
   get crawling(): boolean { return this.person.prone > 0; }
+  /** What it weighs against the others. */
+  get heft(): number { return Math.max(1, this.balance.weight / 75); }
   /** On its feet, or its arms, and able to do something. */
   get able(): boolean { return !this.dead && !this.helpless && this.reels <= 0; }
 
@@ -92,7 +109,9 @@ export class Dead extends Actor {
   /** Seconds a stump still spurts. */
   bleeds = 0;
   get marksBloody(): boolean { return this.marks.bloody; }
-  get phoneShown(): boolean { return this.lit; }
+  get phoneShown(): boolean { return this.lit || this.loot; }
+  protected override passes(x: number, z: number): boolean { return this.ground.open(x, z) || this.ground.wet(x, z); }
+  protected override depth(x: number, z: number): number { return this.around.height(x, z) - (this.ground.wet(x, z) ? 4 : 0); }
 
   phone(out: Vector3): Vector3 { return out.setFromMatrixPosition(this.phoneAt); }
 
@@ -104,6 +123,7 @@ export class Dead extends Actor {
     if (!marks.bloody && hurt.off) { this.wounds.gone.delete(hurt.off); if (hurt.off.startsWith('calf')) this.wounds.lame.add(hurt.off); hurt.off = null; }
     this.mind.shaken();
     this.clutch = null;
+    this.hush();
     this.wounded = true;
     marks.spray(p.x, p.y, p.z, w, Math.round(8 + Math.min(26, force * 0.2)), 1.4 + Math.min(3, force * 0.015));
     if (marks.bloody) person.blood.value = Math.min(0.7, person.blood.value + 0.05);
@@ -114,9 +134,12 @@ export class Dead extends Actor {
     for (const f of ['foot_l', 'foot_r']) { person.bones.get(f)!.getWorldPosition(P); if (P.y < this.y + 0.17) feet.push([P.x - root.x, P.z - root.z]); }
     let sway = this.crawling ? 'stands' as Sway : this.balance.push(push, p.y - this.y, footing(w.x, w.z, feet));
     if (hurt.dead || hurt.lame) sway = 'falls';
+    // Half a step back is one too many with the water behind it.
+    const back = sway === 'staggers' ? 1.1 : sway === 'sways' ? 0.6 : 0, edge = back > 0 && this.ground.wet(walker.x + w.x * back, walker.z + w.z * back);
+    if (edge) sway = 'falls';
     if (sway === 'falls') {
       this.holding = false;
-      const k = Math.min(3.4, push / 18), going = walker.speed;
+      const k = Math.max(edge ? 2 : 0, Math.min(3.4, (push / 18) * Math.min(1.1, 75 / this.balance.weight))), going = walker.speed;
       this.fall({ x: w.x * k + Math.sin(walker.yaw) * going * 0.7, y: 0.5 + k * 0.25, z: w.z * k + Math.cos(walker.yaw) * going * 0.7, damage: 0, low: false }, p);
     } else if (sway !== 'stands') {
       this.holding = false;
@@ -148,6 +171,17 @@ export class Dead extends Actor {
     super.strike(b, this.dead ? Infinity : 2.2, at);
   }
 
+  private hush(): void { if (this.cry !== null) this.hoarse = 5; this.cry = null; }
+  /** A caller's own part: true the moment it calls. */
+  calls(dt: number, far: number, sight: boolean): boolean {
+    if (this.kind !== 'caller') return false;
+    if (!this.able || this.mind.mood !== 'hunts') { this.hush(); return false; }
+    if (this.cry !== null) { this.cry += dt; if (this.cry < CALL.wind) return false; this.cry = null; this.hoarse = CALL.rest; return true; }
+    this.hoarse -= dt;
+    if (this.hoarse <= 0 && sight && far < 24) this.cry = 0;
+    return false;
+  }
+
   /** What it does within reach: 'grab' the moment the hands close on the player. */
   attack(dt: number, far: number, turn: boolean): 'grab' | 'wind' | null {
     this.rest = Math.max(0, this.rest - dt);
@@ -157,7 +191,8 @@ export class Dead extends Actor {
       this.clutch += dt;
       if (this.clutch < CLUTCH.wind) return null;
       this.clutch = null;
-      this.rest = 1.5 + Math.random();
+      // One that came running has to get its breath.
+      this.rest = (this.kind === 'runner' ? 2.8 : 1.5) + Math.random();
       return far < near ? 'grab' : null;
     }
     if (!turn || this.rest > 0 || far > near + 0.1) return null;
@@ -175,7 +210,7 @@ export class Dead extends Actor {
     this.slide.x -= sx; this.slide.z -= sz;
     if (this.ground.open(walker.x + sx, walker.z + sz)) { walker.x += sx; walker.z += sz; }
     if (this.doll) return;
-    if (!this.able || this.clutch !== null || this.holding || !to) { walker.stand(dt, this.clutch !== null || this.holding ? player : undefined); return; }
+    if (!this.able || this.clutch !== null || this.cry !== null || this.holding || !to) { walker.stand(dt, this.clutch !== null || this.cry !== null || this.holding || (this.kind === 'caller' && mind.mood === 'hunts') ? player : undefined); return; }
     // It goes in fits: carried on over one leg, held up over the other.
     this.went += walker.speed * dt;
     const beat = this.crawling ? 0.55 + 0.75 * Math.max(0, Math.sin(this.went * Math.PI * 4)) : 1 + mind.own.limp * 0.55 * Math.sin((this.went / 0.62) * Math.PI + mind.own.beat);
@@ -198,6 +233,7 @@ export class Dead extends Actor {
     tip('spine_03', own.lean * 0.7, this.gaze * 0.25, -sway * 0.6);
     tip('neck_01', -0.12, this.gaze * 0.35, own.tilt * 0.6);
     tip('head', -own.lean * 0.7 + twitch * 0.3, this.gaze * 0.4 + twitch, own.tilt * 0.55);
+    if (this.cry !== null) { const up = Math.min(1, this.cry * 4); tip('spine_03', -0.35 * up, 0, 0); tip('neck_01', -0.4 * up, 0, 0); tip('head', -0.45 * up, Math.sin(this.age * 38) * 0.05, 0); }
     // One leg does not bend as it should.
     const bad = bones.get(`calf_${own.leg}`)!, thigh = bones.get(`thigh_${own.leg}`)!, foot = bones.get(`foot_${own.leg}`)!;
     if (walker.speed > 0.1 && !rush) {
@@ -214,7 +250,7 @@ export class Dead extends Actor {
       const hand = bones.get(`hand_${s}`)!, now = root.worldToLocal(hand.getWorldPosition(new Vector3()));
       const k = this.arms * (s === own.leg && !this.holding && this.clutch === null ? 0.7 : 1), bob = Math.sin(this.age * 2.1 + late + own.beat) * 0.05;
       const far = this.holding ? 0.5 : 0.62;
-      reach(bones.get(`upperarm_${s}`)!, bones.get(`lowerarm_${s}`)!, hand, root.localToWorld(now.lerp(A.set(x * (this.holding ? 0.8 : 1 - this.shield * 0.55), 1.3 + bob + this.shield * 0.34, far - this.shield * 0.27).clone(), Math.min(1, k))));
+      reach(bones.get(`upperarm_${s}`)!, bones.get(`lowerarm_${s}`)!, hand, root.localToWorld(now.lerp(A.set(x * (this.holding ? 0.8 : 1 - this.shield * 0.12), 1.3 + bob + this.shield * 0.47, far - this.shield * 0.4).clone(), Math.min(1, k))));
     }
   }
 

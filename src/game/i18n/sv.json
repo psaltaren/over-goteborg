@@ -1016,17 +1016,23 @@
     "rung": "Spårvagnen plingade och paketet for i spåret. Hämta ett nytt vid Centralstationen."
   },
   "jakt": {
-    "pushed": ["Se dig för!", "Akta!", "Vad gör du?", "Hallå där!", "Var försiktig!"],
+    "pushed": [
+      "Se dig för!",
+      "Akta!",
+      "Vad gör du?",
+      "Hallå där!",
+      "Var försiktig!"
+    ],
     "loading": "Laddar",
     "title": "Sista leveransen",
-    "warning": "En påhittad berättelse på riktiga gator. Den innehåller blod, påkörningar och någon som jagar dig.\nBäst med hörlurar. Gå med WASD, spring med Skift, smyg med C, slå med Q, skydda dig med F och ta fordon med E.",
-    "warningTouch": "En påhittad berättelse på riktiga gator. Den innehåller blod, påkörningar och någon som jagar dig.\nBäst med hörlurar.",
-    "blood": "Visa blod",
-    "start": "Börja",
+    "warning": "En påhittad berättelse på riktiga gator. Den innehåller blod, skjutvapen, avhuggna kroppsdelar och någon som jagar dig. För dig som är 15 år eller äldre.\nBäst med hörlurar. Gå med WASD, spring med Skift, slå med vänsterklick eller Q, skydda dig med F, smyg med C och ta fordon med E. Resten lär du dig när du behöver det.",
+    "warningTouch": "En påhittad berättelse på riktiga gator. Den innehåller blod, skjutvapen, avhuggna kroppsdelar och någon som jagar dig. För dig som är 15 år eller äldre.\nBäst med hörlurar.",
+    "blood": "Visa blod och avhuggna kroppsdelar",
+    "start": "Jag är 15 år eller äldre. Börja",
     "again": "Spela igen från början",
     "walkOn": "Stanna kvar i staden",
     "retry": "Försök igen",
-    "help": "C smyg · Q slå · F skydda · E fordon",
+    "help": "Klick/Q slå · F skydda · C smyg · E fordon",
     "sneak": "Smyg",
     "punch": "Slå",
     "guard": "Skydda",
@@ -1064,7 +1070,21 @@
       "dead": "Upp med dig. Det där var onödigt.",
       "stars": "Nu letar polisen också efter dig. Håll dig undan tills de tröttnar.",
       "miraHint": "släpp paketet. den ser genom det",
-      "lose": "Synd. Du var nästan framme. Vi skickar någon annan."
+      "lose": "Synd. Du var nästan framme. Vi skickar någon annan.",
+      "call": "Samtal till alla bud. Alla bud tillbaka.",
+      "miraBar": "De är redan döda. Slå mot huvudet eller telefonen på bröstet.",
+      "miraLimbs": "Utan ben kryper de. Utan armar kan de inte hålla fast dig.",
+      "miraCar": "Vid Brunnsparken står en polisbil med dörren öppen. Det ligger en pistol i den.",
+      "taunt": "Varför springer du, Elias? Du har aldrig missat ett bud.",
+      "near2": "Pistolen tillhör inte dig. Det gör paketet.",
+      "miraGun": "Åtta skott. Alla hör när du skjuter, så slå när du kan.",
+      "miraStation": "Växeln står i Grand Central. Krossa den så tystnar de. Bilarna är tomma, ta en.",
+      "taunt2": "Alla kommer tillbaka hit till slut. Du är bara lite sen.",
+      "hall": "Välkommen hem. Ställ dig i kön.",
+      "wave1": "Perrong ett. Alla bud på väg upp.",
+      "miraStrike": "Nu! Slå sönder den innan den ringer upp fler!",
+      "wave2": "Du slår sönder det enda som någonsin har ringt dig.",
+      "wave3": "Sista samtalet, Elias. Alla linjer är öppna."
     },
     "shout": [
       "Elias! Vänta!",
@@ -1084,19 +1104,53 @@
     "throw": "Gå med Mira och kasta det i kanalen",
     "ends": [
       {
-        "title": "Levererat",
-        "text": "Du ställer paketet vid porten. Telefonen tystnar för första gången på hela kvällen.\nNästa morgon står det en annan cykel utanför Centralstationen. En annan telefon plingar: ”Kväll. Ett bud till, sedan är du klar.”"
-      },
-      {
         "title": "Växeln",
-        "text": "I paketet ligger en telefon. Den ringer. Du svarar, och hör din egen röst.\n”Kväll”, säger den vänligt. ”Ett bud till, sedan är du klar.”"
+        "text": "Du svarar, och hör din egen röst.\n”Kväll”, säger den vänligt. ”Ett bud till, sedan är du klar.”"
       },
       {
-        "title": "Kanalen",
-        "text": "Ni går ner till vattnet tillsammans. Paketet ringer hela vägen ner.\nNär det slutar fäller Mira ner huvan. ”Elias”, säger hon. ”Den hittar en ny i morgon. Vi måste hinna före.”"
+        "title": "Sista leveransen",
+        "text": "Du lägger telefonen på golvet och sätter kofoten i den.\nUte har det slutat regna. En spårvagn ringer i klockan vid Drottningtorget, som om inget hänt. ”Den hittar en ny i morgon”, säger Mira. ”Då är vi två.”"
       }
     ],
     "loseTitle": "Uteblivet bud",
-    "loseText": "Växeln skriver en sista gång: ”Synd. Du var nästan framme. Vi skickar någon annan.”"
+    "loseText": "Växeln skriver en sista gång: ”Synd. Du var nästan framme. Vi skickar någon annan.”",
+    "resume": "Fortsätt från {place}",
+    "helpGun": "Klick slå, håll in för tungt · Högerklick sikta · R ladda · F skydda",
+    "aim": "Sikta",
+    "takeGun": "E · Ta pistolen i polisbilen",
+    "places": [
+      "Domkyrkan",
+      "Brunnsparken",
+      "Grand Central"
+    ],
+    "goalCall": "Något ringer",
+    "goalFirst": "Slå mot huvudet eller telefonen · {n} kvar",
+    "goalBrunn": "Hämta pistolen i polisbilen vid Brunnsparken · {m} m",
+    "goalStation": "Krossa Växeln i Grand Central · {m} m",
+    "goalWave": "Håll ut · våg {w} av 3 · {n} kvar",
+    "goalStrike": "Slå sönder Växeln",
+    "goalQuiet": "Det är tyst",
+    "goalRest": "Våg {w} kommer strax",
+    "goalRound": "Våg {w} · {n} kvar · rekord {r}",
+    "said": [
+      "Du ställer paketet vid porten. Det börjar ringa. Sedan ringer allt.",
+      "I paketet ligger en telefon. Den ringer. Du svarar inte. Alla andra gör det.",
+      "”Kom”, säger Mira. Ni hinner tre steg. Sedan börjar varenda telefon i staden att ringa."
+    ],
+    "bar": "Mira kastar en kofot till dig. Håll in slagknappen för ett tungt slag uppifrån.",
+    "barTouch": "Mira kastar en kofot till dig. Håll in Slå för ett tungt slag uppifrån.",
+    "gun": "Pistol, åtta skott. Högerklick siktar, vänsterklick skjuter, R laddar.",
+    "gunTouch": "Pistol, åtta skott. Tryck på Sikta och sedan på Slå.",
+    "shots": "Du hittar {n} skott.",
+    "shut": "Den ger dig en stöt. Så länge de kommer går den inte att röra.",
+    "again2": "De drog ner dig. Du får ett försök till härifrån.",
+    "ringTitle": "Din telefon ringer",
+    "ringText": "Stationen är tyst. De ligger där de föll, med händerna öppna.\nI din ficka börjar det ringa. Okänt nummer.",
+    "answer": "Svara",
+    "ignore": "Låt den ringa",
+    "freePlay": "Fritt läge",
+    "freeOn": "Fritt läge: hur många vågor klarar du?",
+    "record": "Våg {n} klarad. Nytt rekord.",
+    "round": "Våg {n} klarad."
   }
 }

@@ -23,10 +23,13 @@ export interface Yard {
   light(x: number, z: number): number;
   /** Whether one there sees the player. */
   sees(a: Dead): boolean;
+  /** One of the cars ran into one of them, this hard. */
+  ran?(car: Car, speed: number): void;
 }
 
 /** What the player is to them this moment. */
-export interface Prey { feet: Vector3; up: boolean; sneaking: boolean; held: boolean }
+/** `safe` behind the wheel: seen, but not to be got at. */
+export interface Prey { feet: Vector3; up: boolean; safe?: boolean; sneaking: boolean; held: boolean }
 
 const TURNS = 2;
 const P = new Vector3(), Q = new Quaternion(), S = new Vector3(), M = new Matrix4();
@@ -43,6 +46,8 @@ export class Horde {
   killed = 0;
   /** So far off they come from. */
   from: [number, number] = [18, 46];
+  /** Where the player is headed: most of them stand that way, not behind. */
+  ahead: Pt | null = null;
   /** Where they come from, if from somewhere in particular. */
   gates: Pt[] | null = null;
   private wait = 0;
@@ -54,7 +59,7 @@ export class Horde {
     this.fx = new Effects(yard.group, most < 10);
   }
 
-  get up(): Dead[] { return this.all.filter((d) => !d.dead); }
+  get up(): Dead[] { return this.all.filter((d) => !d.dead && !d.ghost); }
 
   add(at: Pt): Dead {
     const { group, ground, marks, sounds, around } = this.yard;
@@ -74,7 +79,7 @@ export class Horde {
     this.want = 0;
   }
 
-  noise(at: Pt, loud: number): void { const n: Noise = { at, loud }; for (const d of this.all) if (!d.dead && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
+  noise(at: Pt, loud: number): void { const n: Noise = { at, loud }; for (const d of this.all) if (!d.dead && !d.ghost && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
 
   /** Struck by something: the wounds, the fall, and what comes off. */
   strike(d: Dead, part: Part, at: V3, way: V3, force: number, push: number, tool: Tool): Hurt & { sway: Sway; phone: boolean } {
@@ -134,11 +139,11 @@ export class Horde {
     for (const t of trams) if (Math.abs(t.speed) > 4 && t.sections.length) { const f = t.sections[0]; if (random() < dt * 0.6) this.noise([f.x, f.z], 13); }
     for (const d of [...this.all]) {
       const far = d.distance(feet), w = d.walker, turn = turns.has(d);
-      if ((d.over > 45 && !yard.visible(w.x, w.z)) || d.over > 120 || (far > 120 && !this.gates)) { this.drop(d); continue; }
-      const goes = d.able ? d.mind.think(dt, { x: w.x, z: w.z, yaw: w.yaw, player: [feet.x, feet.z], sight: this.sights.get(d) ?? false, light: yard.light(feet.x, feet.z), sneaking: prey.sneaking, turn, crawling: d.crawling, called: this.called && prey.up }) : null;
+      if ((d.over > 45 && !yard.visible(w.x, w.z)) || d.over > 120 || (far > 75 && !this.gates && !d.dead && !yard.visible(w.x, w.z))) { this.drop(d); continue; }
+      const goes = d.ghost ? this.haunt(d, feet, far) : d.able ? d.mind.think(dt, { x: w.x, z: w.z, yaw: w.yaw, player: [feet.x, feet.z], sight: this.sights.get(d) ?? false, light: yard.light(feet.x, feet.z), sneaking: prey.sneaking, turn, crawling: d.crawling, called: this.called && prey.up }) : null;
       if (d.mind.mood === 'hunts') d.look = [feet.x, feet.z];
       else if (d.mind.mood === 'stands') d.look = null;
-      const does = prey.up ? d.attack(dt, far, turn && !(prey.held && !d.holding && d.crawling)) : null;
+      const does = prey.up && !prey.safe && !d.ghost ? d.attack(dt, far, turn && !(prey.held && !d.holding && d.crawling)) : null;
       if (does === 'grab') out.grabbed.push(d);
       else if (does === 'wind') out.winding.push(d);
       d.move(dt, goes, [feet.x, feet.z]);
@@ -165,9 +170,29 @@ export class Horde {
     const { ground, visible } = this.yard;
     let at: Pt | null = null;
     if (this.gates) { const g = this.gates[Math.floor(this.random() * this.gates.length)]; at = ground.somewhere(g[0], g[1], 0, 2.5, this.random) ?? g; if (this.all.some((d) => !d.dead && Math.hypot(d.walker.x - at![0], d.walker.z - at![1]) < 0.8)) return; }
-    else for (let i = 0; i < 6 && !at; i++) { const p = ground.somewhere(feet.x, feet.z, this.from[0], this.from[1], this.random); if (p && !visible(...p)) at = p; }
+    else {
+      let best = -Infinity;
+      for (let i = 0; i < 7; i++) {
+        const p = ground.somewhere(feet.x, feet.z, this.from[0], this.from[1], this.random);
+        if (!p || visible(...p)) continue;
+        const a = this.ahead, far = a ? Math.hypot(a[0] - feet.x, a[1] - feet.z) : 0, d = Math.hypot(p[0] - feet.x, p[1] - feet.z);
+        const score = a && far > 1 ? ((p[0] - feet.x) * (a[0] - feet.x) + (p[1] - feet.z) * (a[1] - feet.z)) / (far * d) + this.random() * 0.5 : this.random();
+        if (score > best) { best = score; at = p; }
+      }
+    }
     if (at) this.add(at).walker.yaw = Math.atan2(feet.x - at[0], feet.z - at[1]);
   }
+
+  /** One of those who only stand there, before it all began: gone as soon as nobody looks. */
+  private haunt(d: Dead, feet: Vector3, far: number): null {
+    d.look = [feet.x, feet.z];
+    d.mind.time += 1;
+    if (far > 75 || (d.mind.time > 90 && far < 13 && !this.yard.visible(d.walker.x, d.walker.z))) d.over = 200;
+    return null;
+  }
+
+  /** All of them at once, as when a line is cut. */
+  fall(): void { for (const d of this.up) { d.wounds.dead = true; d.lit = false; if (!d.doll) d.fall({ x: Math.sin(d.walker.yaw) * 0.5, y: 0, z: Math.cos(d.walker.yaw) * 0.5, damage: 0, low: false }); d.lies = Infinity; } }
 
   /** What drives into them. */
   private meet(d: Dead, cars: Car[], trams: Tram[]): void {
@@ -181,7 +206,7 @@ export class Horde {
       if (d.marksBloody && fast > 6.5 && this.random() < 0.55) { const part = (low ? ['calf_l', 'calf_r'] : ['lowerarm_l', 'lowerarm_r', 'head'])[Math.floor(this.random() * (low ? 2 : 3))] as Part; if (d.wounds.has(part)) { d.wounds.gone.add(part); this.off(d, part, way, fast * 5); } }
       if (d.dead && !was) this.died(d);
     };
-    for (const c of cars) if (Math.abs(c.speed) > 2.4 && inFootprint(c.foot, x, z, 0.25)) { run(c.foot, c.speed, true); return; }
+    for (const c of cars) if (Math.abs(c.speed) > 2.4 && inFootprint(c.foot, x, z, 0.25)) { run(c.foot, c.speed, true); this.yard.ran?.(c, c.speed); return; }
     for (const t of trams) if (Math.abs(t.speed) > 2.2) for (const f of t.sections) if (inFootprint(f, x, z, 0.25)) { run(f, t.speed, false); return; }
   }
 

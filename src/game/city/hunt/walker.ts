@@ -18,7 +18,7 @@ export class Walker {
   /** No way there was found, the last time it was looked for. */
   lost = false;
 
-  constructor(private readonly ground: Ground, public x: number, public z: number, private readonly shy = 0) {}
+  constructor(public ground: Ground, public x: number, public z: number, private readonly shy = 0) {}
 
   /** Put somewhere, on the nearest spot with room. */
   place(x: number, z: number): void {

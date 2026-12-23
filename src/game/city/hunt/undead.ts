@@ -22,7 +22,7 @@ export interface Senses {
 
 export const PACES = { shamble: 0.85, lurch: 1.35, rush: 4.3, crawl: 0.62 } as const;
 /** Rushes from this far off, so long, and then has to gather itself. */
-export const RUSH = { from: 5.5, last: 1.5, rest: 2.4 } as const;
+export const RUSH = { from: 5.5, last: 1.5, rest: 1.7 } as const;
 const FORGET = 5, SEARCH = 16;
 
 /** How far off the player is made out. */
@@ -74,7 +74,8 @@ export class Undead {
       if (this.unseen > FORGET && !s.called) this.turn('hears', this.goal);
     }
     if (s.called && this.mood !== 'hunts') this.goal = [s.player[0], s.player[1]];
-    const pace = s.crawling ? PACES.crawl : this.own.pace;
+    // Called, they come as fast as they can carry themselves.
+    const pace = s.crawling ? PACES.crawl : this.own.pace * (s.called ? 1.5 : 1);
     if (this.mood !== 'hunts') {
       this.rushing = 0;
       if (s.called) return { to: s.player, speed: pace, near: 1 };

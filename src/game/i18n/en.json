@@ -310,17 +310,23 @@
     "rung": "The tram rang and the parcel flew onto the tracks. Fetch a new one at Centralstationen."
   },
   "jakt": {
-    "pushed": ["Watch it!", "Careful!", "What are you doing?", "Hey!", "Mind out!"],
+    "pushed": [
+      "Watch it!",
+      "Careful!",
+      "What are you doing?",
+      "Hey!",
+      "Mind out!"
+    ],
     "loading": "Loading",
     "title": "The last delivery",
-    "warning": "A made-up story on real streets. It has blood, people being run over, and someone hunting you.\nBest with headphones. Walk with WASD, run with Shift, sneak with C, punch with Q, guard with F and take vehicles with E.",
-    "warningTouch": "A made-up story on real streets. It has blood, people being run over, and someone hunting you.\nBest with headphones.",
-    "blood": "Show blood",
-    "start": "Begin",
+    "warning": "A made-up story on real streets. It contains blood, firearms, severed limbs and someone hunting you. For ages 15 and up.\nBest with headphones. Walk with WASD, run with Shift, strike with left click or Q, guard with F, sneak with C and take vehicles with E. The rest you learn when you need it.",
+    "warningTouch": "A made-up story on real streets. It contains blood, firearms, severed limbs and someone hunting you. For ages 15 and up.\nBest with headphones.",
+    "blood": "Show blood and severed limbs",
+    "start": "I am 15 or older. Begin",
     "again": "Play again from the start",
     "walkOn": "Stay in the city",
     "retry": "Try again",
-    "help": "C sneak · Q punch · F guard · E vehicle",
+    "help": "Click/Q strike · F guard · C sneak · E vehicles",
     "sneak": "Sneak",
     "punch": "Punch",
     "guard": "Guard",
@@ -358,7 +364,21 @@
       "dead": "Up you get. That was unnecessary.",
       "stars": "Now the police are looking for you too. Stay out of sight until they tire.",
       "miraHint": "drop the parcel. it sees through it",
-      "lose": "Pity. You were nearly there. We'll send someone else."
+      "lose": "Pity. You were nearly there. We'll send someone else.",
+      "call": "Call to all couriers. All couriers return.",
+      "miraBar": "They are already dead. Go for the head, or the phone on the chest.",
+      "miraLimbs": "Without legs they crawl. Without arms they cannot hold you.",
+      "miraCar": "There is a police car at Brunnsparken with its door open. There is a pistol in it.",
+      "taunt": "Why are you running, Elias? You have never missed a delivery.",
+      "near2": "The pistol is not yours. The parcel is.",
+      "miraGun": "Eight shots. Everyone hears you fire, so strike when you can.",
+      "miraStation": "The Switchboard is in Grand Central. Smash it and they go quiet. The cars are empty, take one.",
+      "taunt2": "Everyone comes back here in the end. You are only a little late.",
+      "hall": "Welcome home. Get in line.",
+      "wave1": "Platform one. All couriers on their way up.",
+      "miraStrike": "Now! Smash it before it calls more of them!",
+      "wave2": "You are breaking the only thing that ever called you.",
+      "wave3": "The last call, Elias. All lines are open."
     },
     "shout": [
       "Elias! Wait!",
@@ -378,19 +398,53 @@
     "throw": "Go with Mira and throw it in the canal",
     "ends": [
       {
-        "title": "Delivered",
-        "text": "You put the parcel by the door. The phone goes quiet for the first time all evening.\nThe next morning there is another bike outside Centralstationen. Another phone chimes: “Evening. One more delivery and you're done.”"
+        "title": "The Switchboard",
+        "text": "You answer, and hear your own voice.\n“Evening”, it says kindly. “One more delivery and you are done.”"
       },
       {
-        "title": "Dispatch",
-        "text": "In the parcel lies a phone. It rings. You answer, and hear your own voice.\n“Evening,” it says kindly. “One more delivery and you're done.”"
-      },
-      {
-        "title": "The canal",
-        "text": "You walk down to the water together. The parcel rings all the way down.\nWhen it stops, Mira lowers the hood. “Elias,” she says. “It will find a new one tomorrow. We have to get there first.”"
+        "title": "The Last Delivery",
+        "text": "You put the phone on the floor and the crowbar through it.\nOutside the rain has stopped. A tram rings its bell at Drottningtorget as if nothing had happened. “It finds a new one tomorrow”, says Mira. “Then there are two of us.”"
       }
     ],
     "loseTitle": "Undelivered",
-    "loseText": "Dispatch writes one last time: “Pity. You were nearly there. We'll send someone else.”"
+    "loseText": "Dispatch writes one last time: “Pity. You were nearly there. We'll send someone else.”",
+    "resume": "Continue from {place}",
+    "helpGun": "Click strike, hold for a heavy blow · Right click aim · R reload · F guard",
+    "aim": "Aim",
+    "takeGun": "E · Take the pistol in the police car",
+    "places": [
+      "Domkyrkan",
+      "Brunnsparken",
+      "Grand Central"
+    ],
+    "goalCall": "Something is ringing",
+    "goalFirst": "Strike the head or the phone · {n} left",
+    "goalBrunn": "Get the pistol from the police car at Brunnsparken · {m} m",
+    "goalStation": "Smash the Switchboard in Grand Central · {m} m",
+    "goalWave": "Hold out · wave {w} of 3 · {n} left",
+    "goalStrike": "Smash the Switchboard",
+    "goalQuiet": "It is quiet",
+    "goalRest": "Wave {w} is coming",
+    "goalRound": "Wave {w} · {n} left · record {r}",
+    "said": [
+      "You set the parcel down by the door. It starts to ring. Then everything rings.",
+      "In the parcel lies a phone. It rings. You do not answer. Everyone else does.",
+      "“Come”, says Mira. You get three steps. Then every phone in the city starts to ring."
+    ],
+    "bar": "Mira throws you a crowbar. Hold the strike button for a heavy blow from above.",
+    "barTouch": "Mira throws you a crowbar. Hold Strike for a heavy blow from above.",
+    "gun": "A pistol, eight shots. Right click aims, left click fires, R reloads.",
+    "gunTouch": "A pistol, eight shots. Press Aim and then Strike.",
+    "shots": "You find {n} shots.",
+    "shut": "It gives you a shock. As long as they keep coming it cannot be touched.",
+    "again2": "They pulled you down. You get another try from here.",
+    "ringTitle": "Your phone is ringing",
+    "ringText": "The station is silent. They lie where they fell, their hands open.\nIn your pocket something starts to ring. Unknown number.",
+    "answer": "Answer",
+    "ignore": "Let it ring",
+    "freePlay": "Free play",
+    "freeOn": "Free play: how many waves can you take?",
+    "record": "Wave {n} cleared. A new record.",
+    "round": "Wave {n} cleared."
   }
 }

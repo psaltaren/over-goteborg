@@ -142,7 +142,9 @@ describe('the words', () => {
   test('are the same in both languages, and end the story the same ways', () => {
     const keys = (o: object, at = ''): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v, `${at}${k}.`) : [`${at}${k}`]));
     expect(keys(en.jakt).sort()).toEqual(keys(sv.jakt).sort());
-    expect(sv.jakt.ends.length).toBe(3);
+    // Three things to do with the parcel, and two ways to end the night that follows on any of them.
+    expect(sv.jakt.said.length).toBe(3);
+    expect(sv.jakt.ends.length).toBe(2);
     expect(JSON.stringify(sv.jakt) + JSON.stringify(en.jakt)).not.toContain('\u2014');
   });
 });

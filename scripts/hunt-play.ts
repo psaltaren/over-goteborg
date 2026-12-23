@@ -92,11 +92,13 @@ async function play(name: string): Promise<string[]> {
       if (((await page.evaluate('__us.hunt.story.chapter')) as string) !== 'hunted') bad.push('lose: no second try');
     } else {
       await click(Number(name));
-      const end = (await page.evaluate('({ n: __us.hunt.ending, asking: __us.hunt.panel.asking, chapter: __us.hunt.story.chapter })')) as { n: number; asking: boolean; chapter: string };
+      await page.evaluate('__us.step(1, 30)');
+      const end = (await page.evaluate('({ n: __us.hunt.ending, night: __us.hunt.night?.act, ally: __us.hunt.ally, chapter: __us.hunt.story.chapter })')) as { n: number; night?: string; ally: boolean; chapter: string };
       await snap();
-      if (end.n !== Number(name) || !end.asking || end.chapter !== 'done') bad.push(`${name}: ended wrong ${JSON.stringify(end)}`);
+      // Whatever is done with the parcel the night follows (`hunt-night.ts`); only who is on one's side differs.
+      if (end.n !== Number(name) || end.night !== 'call' || end.ally !== (name === '2') || end.chapter !== 'done') bad.push(`${name}: ended wrong ${JSON.stringify(end)}`);
       // And from the start again.
-      await click(0);
+      await page.evaluate('__us.hunt.restart()');
       await new Promise((r) => setTimeout(r, 900));
       const again = (await page.evaluate('({ c: __us.hunt.story.chapter, x: __us.player.feet.x })')) as { c: string; x: number };
       if (again.c !== 'fetch' || Math.abs(again.x - 66) > 4) bad.push(`${name}: no new start ${JSON.stringify(again)}`);

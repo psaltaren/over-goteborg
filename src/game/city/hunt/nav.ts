@@ -57,11 +57,12 @@ export class Ground {
   private readonly room: Uint8Array;
   private round = 0;
 
-  constructor(readonly file: WalkFile) {
+  /** `kinds` for ground made here and now, not read from the file. */
+  constructor(readonly file: WalkFile, kinds?: Uint8Array) {
     const { w, h, runs } = file, n = w * h;
-    this.kinds = new Uint8Array(n);
+    this.kinds = kinds ?? new Uint8Array(n);
     let c = 0;
-    for (let i = 0; i < runs.length; i += 2) {
+    if (!kinds) for (let i = 0; i < runs.length; i += 2) {
       const v = ABC.indexOf(runs[i]) * 64 + ABC.indexOf(runs[i + 1]);
       this.kinds.fill(v & 3, c, (c += v >> 2));
     }

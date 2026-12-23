@@ -1,0 +1,129 @@
+// Plays the night of the hunt through by itself (`?jakt`, from the label to the last call), with `bun run dev` running:
+// `bun scripts/hunt-night.ts`. Someone who walks to the goal, strikes whoever comes near, shoots who does not and tears
+// loose when held. Fails if a goal is never come to, if nobody can be killed, if anyone comes through a wall in the
+// hall, if either ending is missing, or if the page logs an error.
+//
+//   --shots   pictures on the way, in shots/hunt/night/    --from 0|1|2   from Domkyrkan, Brunnsparken, the station
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import puppeteer from 'puppeteer-core';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SHOTS = process.argv.includes('--shots'), OUT = 'shots/hunt/night';
+const from = process.argv.includes('--from') ? Number(process.argv[process.argv.indexOf('--from') + 1]) : 0;
+if (SHOTS) mkdirSync(OUT, { recursive: true });
+
+const BOT = `(() => {
+  const { hunt, player, world } = __us, f = player.feet, C = player.camera;
+  const b = window.__bot = { log: [], act: '', way: [], goal: '', hold: 0, press: 0, held: 0, deaths: 0, t: 0, least: 100, off: 0, was: null, stuck: 0, most: 0 };
+  const turn = (x, z) => { player.yaw = Math.atan2(-(x - f.x), -(z - f.z)); };
+  window.__play = (seconds) => {
+    for (let i = 0; i < seconds * 10; i++) {
+      b.t += 0.1;
+      const n = hunt.night, h = hunt.horde;
+      if (!n) break;
+      if (n.act !== b.act) { b.act = n.act; b.log.push(n.act + (n.wave || '') + ' ' + Math.round(b.t) + 's hp' + Math.round(hunt.body.health) + ' dead' + h.killed); }
+      b.least = Math.min(b.least, hunt.body.health);
+      b.most = Math.max(b.most, h.up.length);
+      for (const d of h.all) if (!d.doll && !(hunt.inside ? hunt.hall : hunt.ground).open(d.walker.x, d.walker.z)) b.off++;
+      if (hunt.panel.asking || !player.enabled || hunt.body.down || hunt.waking) { player.setTouchMovement(0, 0); hunt.arms.release(); hunt.aimKey = false; __us.step(0.1, 30); if (hunt.panel.asking || hunt.waking) break; continue; }
+      if (hunt.hands.size) { player.setTouchMovement(0, 0); if (++b.press % 2) hunt.attack(); __us.step(0.1, 30); b.held++; continue; }
+      const near = h.up.map((d) => { const p = d.doll ? d.doll.points[4] : d.person.root.position; return { d, x: p.x, z: p.z, far: Math.hypot(p.x - f.x, p.z - f.z) }; }).sort((a, c) => a.far - c.far)[0];
+      const gun = hunt.arms.gun, to = hunt.target;
+      if (near && near.far < 2.1) {
+        hunt.aimKey = false;
+        turn(near.x, near.z);
+        player.pitch = near.d.doll || near.d.crawling ? -0.7 : 0;
+        // Back a little, and strike.
+        player.setTouchMovement(near.far < 1 ? -0.7 : near.far > 1.5 ? 0.6 : 0, 0);
+        if (hunt.arms.busy) { if (++b.hold > (b.heavy ? 4 : 0)) hunt.arms.release(); } else { b.hold = 0; b.heavy = b.press++ % 4 === 0; hunt.attack(); }
+        __us.step(0.1, 30);
+        continue;
+      }
+      hunt.arms.release();
+      if (near && near.far < 11 && gun.owned && gun.loaded + gun.spare > 0 && n.called && hunt.sight(C.position, near.d.person.bones.get('head').getWorldPosition(f.clone())) > 0.98 && !near.d.doll) {
+        player.setTouchMovement(0, 0); hunt.aimKey = true;
+        for (let k = 0; k < 3; k++) { const p = near.d.person.bones.get('head').getWorldPosition(f.clone()), v = p.sub(C.position); v.y += 0.05; player.yaw = Math.atan2(-v.x, -v.z); player.pitch = Math.atan2(v.y, Math.hypot(v.x, v.z)); __us.step(1 / 30, 30); }
+        if (hunt.arms.aim > 0.9 && gun.spread < 0.012) hunt.shoot();
+        if (!gun.loaded) hunt.reload();
+        continue;
+      }
+      hunt.aimKey = false; player.pitch = 0;
+      let goal = n.act === 'strike' ? [57.05, -4] : to;
+      if (n.act === 'brunn' && hunt.gunHere) { hunt.use(); __us.step(0.1, 30); continue; }
+      if (n.act === 'strike' && Math.hypot(goal[0] - f.x, goal[1] - f.z) < 0.7) { player.setTouchMovement(0, 0); player.yaw = -Math.PI / 2; if (hunt.arms.busy) hunt.arms.release(); else hunt.attack(); __us.step(0.1, 30); continue; }
+      if (!goal) { player.setTouchMovement(0, 0); if (near) turn(near.x, near.z); __us.step(0.1, 30); continue; }
+      const key = goal.map(Math.round).join() , ground = hunt.floor;
+      const slow = b.was && Math.hypot(f.x - b.was[0], f.z - b.was[1]) < 0.05;
+      b.stuck = slow ? b.stuck + 1 : 0;
+      if (b.goal !== key || !b.way.length || b.stuck > 8) { b.goal = key; b.way = ground.path(f.x, f.z, goal[0], goal[1], 2) ?? []; if (b.stuck > 25) { player.yaw += 2; b.stuck = 9; player.setTouchMovement(1, 0); __us.step(0.5, 30); } }
+      while (b.way.length > 1 && Math.hypot(b.way[0][0] - f.x, b.way[0][1] - f.z) < 0.9) b.way.shift();
+      const w = Math.hypot(goal[0] - f.x, goal[1] - f.z) < 5 ? goal : b.way[0] ?? goal;
+      turn(w[0], w[1]);
+      player.setTouchMovement(1, 0); player.setTouchRunning(n.act !== 'strike');
+      b.was = [f.x, f.z];
+      __us.step(0.1, 30);
+    }
+    const n = hunt.night;
+    return { act: n?.act, wave: n?.wave, left: n?.left, at: [Math.round(f.x), +f.y.toFixed(1), Math.round(f.z)], hp: Math.round(hunt.body.health), killed: hunt.horde.killed, up: hunt.horde.up.length, under: world.under, inside: hunt.inside, asking: hunt.panel.asking, ammo: hunt.arms.gun.loaded + hunt.arms.gun.spare, deaths: b.deaths, off: b.off };
+  };
+})()`;
+
+const bad: string[] = [];
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const began = Date.now();
+try {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => bad.push(String((e as Error).stack ?? e).slice(0, 500)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) bad.push(m.text().slice(0, 400)); });
+  await page.setViewport(SHOTS ? { width: 1280, height: 720 } : { width: 480, height: 270 });
+  await page.goto('http://localhost:5180/?debug&jakt&clock=2026-12-22T17:10&weather=rain', { waitUntil: 'load' });
+  await new Promise((r) => setTimeout(r, 1000));
+  await page.click('#start');
+  await page.waitForFunction('window.__us?.hunt?.horde && window.__us.hunt.crowd', { timeout: 40_000 });
+  await page.evaluate(`__us.hunt.resume(${from}, true)`);
+  await new Promise((r) => setTimeout(r, 1500));
+  await page.evaluate(BOT);
+  type State = { act: string; wave: number; asking: boolean; off: number; at: number[]; under: boolean };
+  let s: State | null = null, k = 0, last = '', same = 0, died = false;
+  const snap = async (name: string) => { if (SHOTS) writeFileSync(`${OUT}/${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 80 })); };
+  for (let i = 0; i < 260; i++) {
+    s = (await page.evaluate('__play(3)')) as State;
+    if (i % 3 === 0) await snap(`${String(k++).padStart(3, '0')}-${s.act}${s.wave || ''}`);
+    if (i % 12 === 0) console.log(Math.round((Date.now() - began) / 1000), JSON.stringify(s));
+    if (s.asking) break;
+    // Pulled down once in the second wave: up again in the hall, with the wave from its beginning.
+    if (s.act === 'wave' && s.wave === 2 && !died) {
+      died = true;
+      await page.evaluate(`__us.hunt.strike({ x: 2, y: 1, z: 0, damage: 100, low: false }); __us.step(7, 30)`);
+      await new Promise((r) => setTimeout(r, 1400));
+      const up = (await page.evaluate('({ deaths: __us.hunt.night.deaths, inside: __us.hunt.inside, left: __us.hunt.night.left, hp: __us.hunt.body.health, on: __us.player.enabled })')) as { deaths: number; inside: boolean; left: number; hp: number; on: boolean };
+      if (up.deaths !== 1 || !up.inside || up.left !== 7 || up.hp < 90 || !up.on) bad.push(`not up again: ${JSON.stringify(up)}`);
+    }
+    const now = `${s.act}${s.wave}${s.at}`;
+    same = now === last ? same + 1 : 0;
+    last = now;
+    if (same > 25) { bad.push(`stands still: ${JSON.stringify(s)}`); break; }
+    // The dark between two places runs on the wall's clock.
+    await new Promise((r) => setTimeout(r, s!.act === 'station' && Math.abs(s!.at[0] - 16) < 6 && Math.abs(s!.at[2] + 4) < 8 ? 300 : 20));
+  }
+  console.log(((await page.evaluate('__bot.log.join("  ")')) as string), JSON.stringify(s), JSON.stringify(await page.evaluate('({ least: __bot.least, held: __bot.held, most: __bot.most, off: __bot.off })')));
+  if (!s?.asking) bad.push('never came to the last call');
+  else {
+    await snap('998-call');
+    const click = async (n: number) => { await page.evaluate(`document.querySelectorAll('.hunt-card button')[${n}].click()`); await new Promise((r) => setTimeout(r, 250)); };
+    await click(1);
+    const end = (await page.evaluate('({ finale: __us.hunt.finale, asking: __us.hunt.panel.asking })')) as { finale: number; asking: boolean };
+    await snap('999-end');
+    if (end.finale !== 1 || !end.asking) bad.push(`ended wrong ${JSON.stringify(end)}`);
+    // On for its own sake: the first round comes.
+    await click(1);
+    const free = (await page.evaluate('__play(12), { act: __us.hunt.night.act, up: __us.hunt.horde.up.length }')) as { act: string; up: number };
+    if (free.act !== 'free' || !free.up) bad.push(`no free play ${JSON.stringify(free)}`);
+  }
+  if ((s?.off ?? 0) > 0) bad.push(`${s!.off} steps outside the floor`);
+} finally {
+  await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
+}
+for (const b of new Set(bad)) console.log('!!', b);
+process.exit(bad.length ? 1 : 0);

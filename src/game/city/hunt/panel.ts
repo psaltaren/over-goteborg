@@ -33,19 +33,21 @@ export class Panel {
     this.root.style.setProperty('--fear', fear.toFixed(2));
   }
 
-  /** The warning before it starts, with the blood to turn off. */
-  warn(then: (blood: boolean) => void): void {
+  /** The warning before it starts, with the blood to turn off; `from` a place got to before, to go on from. */
+  warn(from: string | null, then: (blood: boolean, on: boolean) => void): void {
     const box = this.open(text.jakt.title, text.jakt.warning);
     const label = document.createElement('label'), input = document.createElement('input');
     input.type = 'checkbox';
     input.checked = this.blood;
     label.append(input, text.jakt.blood);
     box.append(label);
-    this.button(box, text.jakt.start, () => {
+    const begin = (on: boolean) => () => {
       this.blood = input.checked;
       try { localStorage.setItem(BLOOD_KEY, this.blood ? 'on' : 'off'); } catch { /* This time only. */ }
-      then(this.blood);
-    });
+      then(this.blood, on);
+    };
+    this.button(box, text.jakt.start, begin(false));
+    if (from) this.button(box, text.jakt.resume.replace('{place}', from), begin(true));
   }
 
   /** A choice: the text, and what can be done; gives the number of the one chosen. */

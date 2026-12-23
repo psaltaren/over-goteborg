@@ -32,7 +32,7 @@ export class Actor {
   /** On the belly once they get up. */
   protected get low(): boolean { return false; }
 
-  constructor(group: Group, readonly person: Person, protected readonly ground: Ground, protected readonly marks: Marks, protected readonly sounds: HuntSounds, protected readonly around: Around, x: number, z: number, shy = 0) {
+  constructor(group: Group, readonly person: Person, public ground: Ground, protected readonly marks: Marks, protected readonly sounds: HuntSounds, protected readonly around: Around, x: number, z: number, shy = 0) {
     this.walker = new Walker(ground, x, z, shy);
     this.y = around.height(x, z);
     this.shade = marks.follow('shade');

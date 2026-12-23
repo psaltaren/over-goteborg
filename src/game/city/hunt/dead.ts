@@ -15,7 +15,7 @@ import { Undead } from './undead';
 
 const P = new Vector3(), A = new Vector3(), Q = new Quaternion(), R = new Quaternion(), M = new Matrix4();
 /** Seconds the arms go out before the hands close, and how near one has to be. */
-export const CLUTCH = { wind: 0.62, reach: 1.12 } as const;
+export const CLUTCH = { wind: 0.52, reach: 1.12 } as const;
 
 /** Where a cut goes: the joint that is lost, where the piece ends, and how thick it is. */
 export const CUTS: Partial<Record<Part, { joint: string; end: string; thick: number }>> = {
@@ -84,6 +84,8 @@ export class Dead extends Actor {
     return out;
   }
 
+  /** Only stands there. */
+  ghost = false;
   /** Seconds a stump still spurts. */
   bleeds = 0;
   get marksBloody(): boolean { return this.marks.bloody; }

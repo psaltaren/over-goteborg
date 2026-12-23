@@ -333,7 +333,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   if (place && playable(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
   if (staged) player.teleport(new Vector3(EVENING_START[0], STREET_Y + DROP, EVENING_START[1]), yawToward(EVENING_START, PLACES.Brunnsparken));
   const rider = evening?.addRider(physics, player, hud) ?? null;
-  const hunt = jakt && evening && rider ? await new (await import('./hunt/hunt')).Hunt({ root, scene, physics, player, hud, rider, lights: evening.lights, world, trams, touchMode, debug }).ready() : null;
+  const hunt = jakt && evening && rider ? await new (await import('./hunt/hunt')).Hunt({ root, scene, physics, player, hud, rider, lights: evening.lights, wells: underground?.open ? underground.wells() : [], world, trams, touchMode, debug }).ready() : null;
   let boundKeys = '';
   settings.on((s) => {
     if (player.camera.fov !== s.fov) {
@@ -750,7 +750,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     if (doorway) player.teleport(new Vector3(doorway[0], player.feet.y + 0.02, doorway[1]));
     player.update(dt);
     if (rider) {
-      rider.update(dt, !aboard && !under, sky.daylight);
+      rider.update(dt, !aboard && (!under || !!hunt?.inside), sky.daylight);
       hunt?.update(dt, { aboard: !!aboard, under, daylight: sky.daylight, clock: formatClock(time) });
       hud.setInteraction(!touchMode && rider.canUse ? rider.prompt : null);
       touch?.setContext(false, false, false, rider.canUse);
@@ -760,11 +760,11 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     if (player.feet.y < (under ? RAIL_HAGA - 20 : FALL_Y)) respawn(text.unstuck.done);
     // A way up or down stepped into: through it (or told why not), once, and not straight back.
     const door = underground && !respawning && performance.now() > doorsFrom ? underground.doorAt(player.feet) : null;
-    if (door && door !== doorIn) through(door);
+    if (door && door !== doorIn && !hunt?.sealed) through(door);
     doorIn = door;
 
     // Once the player has moved, so that the others make way for where they stand now.
-    hallLife?.update(dt, stockholm(time).hours, under ? player.feet : null);
+    hallLife?.update(dt, stockholm(time).hours, under && !hunt?.alone ? player.feet : null);
     // The place the player is nearest, in the status bar.
     const near = placeNear(player.feet.x, player.feet.z);
     // In-world, the line ridden in Swedish whatever the menus' language.

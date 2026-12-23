@@ -28,7 +28,7 @@ const list = (tag: 'ol' | 'ul', className: string, lines: string[]) => el(tag, c
 export function dressForHunt(): void {
   const at = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   document.documentElement.classList.add('is-hunt');
-  document.title = `${text.name} | Över Göteborg`;
+  document.title = text.name;
 
   // The picture opens the page, with the name, who you are and the way in on top of it.
   const shot = at<HTMLImageElement>('.menu-shot');

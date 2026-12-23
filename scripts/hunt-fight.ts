@@ -70,6 +70,10 @@ try {
   await shot('5-down');
   want('three blows and down, one crime', down.down && down.crimes === 1, down);
 
+  // The one in the raincoat is not to be beaten down: most blows are turned, and the rest only drive them back.
+  const coat = await run<{ fell: boolean; back: number; turned: number }>(`T.home(); hunt.about = true; hunt.hunter.let = false; let fell = false, back = 0, turned = 0; for (let i = 0; i < 30; i++) { hunt.mira.reels = 0; T.put(hunt.mira, 1); hunt.mira.person.root.position.set(hunt.mira.walker.x, hunt.mira.y, hunt.mira.walker.z); T.face(hunt.mira); hunt.me.root.rotation.y = player.yaw + Math.PI; hunt.land(i % 3 ? 'punch' : 'over'); if (hunt.mira.reels > 0) back++; else turned++; fell ||= !!hunt.mira.doll; } hunt.mira.reels = 0; hunt.about = false; return { fell, back, turned };`);
+  want('the raincoat cannot be beaten down', !coat.fell && coat.back > 3 && coat.turned > 8, coat);
+
   // The one in the raincoat: held, torn loose; held, and not.
   const seize = `T.home(); hunt.wanted.clear(); hunt.crowd.clear(); hunt.about = true; hunt.hunter.let = true; hunt.story.chapter = 'hunted'; T.put(hunt.mira, 2.2); hunt.hunter.chase([player.feet.x, player.feet.z]); T.least = 9; T.step(2.5, () => { if (!hunt.grip) hunt.hunter.chase([player.feet.x, player.feet.z]); });`;
   const held = await run<{ grip: boolean; least: number }>(`${seize} return { grip: !!hunt.grip || hunt.caught > 0, least: T.least };`);

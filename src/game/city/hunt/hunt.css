@@ -79,6 +79,12 @@
 .is-touch .hunt-turbo { left: 16px; bottom: 206px; --at: none; }
 .hunt-dead.is-taken { background: #050a1cc4; }
 .hunt-dead.is-taken h2 { font-size: clamp(64px, 17vw, 150px); font-weight: 800; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 60px #2f7bffb0, 0 0 8px #0008; }
+/* The pause card dressed as the story's own cards. */
+.pause { background: #06070cd9; }
+.pause-card { padding: 30px 32px; border: 1px solid #ffffff1c; border-top: 4px solid #a51d1d; border-radius: 6px; background: #0b0c12f5; }
+.pause-card h2 { font-size: clamp(34px, 6vw, 48px); font-weight: 800; line-height: 1; letter-spacing: -0.01em; text-transform: uppercase; }
+.pause-resume { background: #a51d1d; color: #fff; border: 1px solid #d04545; }
+.pause-option { background: #1c2030; color: #fff; border: 1px solid #ffffff38; }
 /* Someone speaks: three bars that move. */
 .hunt-wave { display: none; align-items: center; gap: 2px; height: 13px; margin: 0 auto 0 8px; }
 .is-speaking .hunt-wave { display: inline-flex; }

@@ -74,6 +74,8 @@ const REACH = 1.25;
 const PARRY = { early: 0.38, open: 1.5 };
 /** Seconds Mira fights harder after a good blow or a parry. */
 const CHEER = 5;
+/** How often the one in the raincoat catches a blow. */
+const COAT = 0.65;
 const SOUND = 'over-goteborg:jakt-ljud';
 /** A tram slower than this only makes one step aside, as in the city without the hunt. */
 const DEADLY = 2.2;
@@ -226,6 +228,10 @@ export class Hunt implements Stand {
     this.marks = new Marks(this.group, stage.touchMode ? 160 : 320, stage.touchMode ? 60 : 160, (x, _y, z) => stage.rider.groundAt(x, z));
     this.shade = this.marks.follow('shade');
     this.panel = new Panel(stage.root);
+    // The pause card under the story's own name.
+    stage.root.querySelector('#pause-title')!.textContent = text.jakt.title;
+    stage.hud.resumeButton.dataset.t = 'jakt.goOn';
+    stage.hud.relabel();
     // The sound's own button, kept as it was left.
     const { soundButton } = stage.hud;
     this.panel.mute(() => soundButton.click());
@@ -927,10 +933,20 @@ export class Hunt implements Stand {
     if (this.about && !mira.helpless && mira.distance(feet) < 1.9) {
       const ahead = ((mira.walker.x - feet.x) * Math.sin(yaw) + (mira.walker.z - feet.z) * Math.cos(yaw)) / Math.max(0.1, mira.distance(feet));
       if (ahead > 0.3) {
-        this.sounds.play('punch');
-        const way = { x: Math.sin(yaw), z: Math.cos(yaw) };
-        if (mira.fighter.struck(0)) mira.strike({ x: way.x * 2.6, y: 1.4, z: way.z * 2.6, damage: 25, low: false }, 5);
-        else { mira.stagger(way, 0.9, true); hunter.reel(3.2); }
+        const way = { x: Math.sin(yaw), z: Math.cos(yaw) }, w = mira.walker;
+        // Has got through a night of this before: most blows are caught, the rest drive them back, and none fells them.
+        if (mira.reels <= 0 && Math.random() < COAT) {
+          this.sounds.play('step', { x: w.x, y: mira.y, z: w.z });
+          mira.person.play('hit', false, 1.6);
+          const x = w.x + way.x * 0.8, z = w.z + way.z * 0.8;
+          if (this.ground.open(x, z)) { w.x = x; w.z = z; }
+        } else {
+          this.sounds.play('punch');
+          const spent = mira.fighter.struck(0);
+          if (spent) mira.fighter.left = GRIT.mira;
+          mira.stagger(way, spent ? 1.8 : 0.9, true);
+          hunter.reel(spent ? 5 : 3.2);
+        }
         if (!this.struck) { this.struck = true; this.stage.hud.say(text.jakt.struck, 4); }
       }
     }

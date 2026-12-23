@@ -1026,6 +1026,7 @@
     ],
     "loading": "Laddar",
     "title": "Sista leveransen",
+    "goOn": "Fortsätt",
     "warning": "En påhittad berättelse på riktiga gator. Den innehåller blod, skjutvapen, avhuggna kroppsdelar och någon som jagar dig. För dig som är 15 år eller äldre.\nBäst med hörlurar. Gå med WASD, spring med Skift, slå med vänsterklick eller Q, skydda dig med F, smyg med C och ta fordon med E. Resten lär du dig när du behöver det.",
     "warningTouch": "En påhittad berättelse på riktiga gator. Den innehåller blod, skjutvapen, avhuggna kroppsdelar och någon som jagar dig. För dig som är 15 år eller äldre.\nBäst med hörlurar.",
     "blood": "Visa blod och avhuggna kroppsdelar",

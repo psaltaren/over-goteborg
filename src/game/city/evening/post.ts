@@ -3,7 +3,7 @@
 // itself (a ray from each wet spot, followed through the depth it was drawn with), so the city is never drawn twice:
 // a wet square costs one draw call more than a dry one. What lies outside the picture mirrors the sky.
 
-import { Color, DepthTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { Color, DepthStencilFormat, DepthTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, UnsignedInt248Type, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { uniforms as light } from './light';
 import { STREET_Y } from '../geo';
 import { AIR } from './style';
@@ -237,9 +237,11 @@ export class EveningPost {
    */
   constructor(phone: boolean, grim = false, hunt = false) {
     this.target = new WebGLRenderTarget(4, 4, {
-      type: HalfFloatType, samples: phone ? 2 : 4, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter,
+      type: HalfFloatType, samples: phone ? 2 : 4, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, stencilBuffer: hunt,
     });
-    this.target.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
+    // The hunt's shadows keep count in a stencil, beside the depth.
+    this.target.depthTexture = hunt ? new DepthTexture(4, 4, UnsignedInt248Type) : new DepthTexture(4, 4, UnsignedIntType);
+    if (hunt) this.target.depthTexture.format = DepthStencilFormat;
     this.material = new ShaderMaterial({
       name: 'evening',
       defines: {

@@ -47,6 +47,8 @@ import { mixOf, type Kind } from './kinds';
 import { better, Score, type Grade, type Leg } from './score';
 import { HuntSounds } from './sounds';
 import { THIRD, WORTH, type Blow as Stroke } from './swing';
+import { Lamps } from './cast';
+import { Church } from './church';
 import { DOOR, Story, type Beat, type Message } from './story';
 import { bag, kit, parcel, uniform } from './things';
 import { Car, CAR, Driving, Streets, Traffic, type Soul, type World } from './traffic';
@@ -218,6 +220,8 @@ export class Hunt implements Stand {
   aid = new Aid();
   private below = new Aid(HALL);
   private readonly kits: Many;
+  private church!: Church;
+  private lamps!: Lamps;
   private bursts = 0;
   private bursting = false;
   private readonly box: Mesh = parcel();
@@ -272,6 +276,11 @@ export class Hunt implements Stand {
     this.me.root.add(sack);
     sack.position.set(0, this.me.root.worldToLocal(chest.getWorldPosition(new Vector3())).y + 0.03, -0.13);
     chest.attach(sack);
+    if (!stage.touchMode) this.me.shadow.add(sack);
+    this.church = new Church(this.group, stage.lights);
+    // Shadows as far off as they are seen, and fewer on a phone.
+    this.lamps = stage.touchMode ? new Lamps(13, 2, (x, z) => stage.lights.lampAt(x, z)) : new Lamps(30, 12, (x, z) => stage.lights.lampAt(x, z));
+    this.marks.lamp = (x, z) => (this.inside ? null : this.lamps.at(x, z, Math.hypot(x - stage.player.feet.x, z - stage.player.feet.z)));
     this.box.position.set(PICKUP[0], stage.rider.groundAt(...PICKUP), PICKUP[1]);
     this.group.add(this.box);
     this.hunter = new Hunter(Math.random, (from, near, far) => this.ground.somewhere(from[0], from[1], near, far, Math.random));
@@ -962,6 +971,7 @@ export class Hunt implements Stand {
       body.fall(dt, dt / this.tempo, this.stage.player.camera);
       const h = body.down.middleOfHips;
       this.shade.set(h.x, Math.min(h.y, STREET_Y + 0.3), h.z, 0.75, 0.75, 0, 0.55);
+      me.cast(dt, this.marks.lamp(h.x, h.z), Math.min(h.y, this.stage.rider.groundAt(h.x, h.z)));
       return;
     }
     me.root.visible = at.visible && !this.driving;
@@ -975,6 +985,7 @@ export class Hunt implements Stand {
     me.sneaking = this.sneaking || body.rising;
     me.update(dt, at.speed);
     this.shade.set(at.x, at.y, at.z, 0.42, 0.42, 0, me.root.visible ? 0.6 : 0);
+    if (me.root.visible) me.cast(dt, this.marks.lamp(at.x, at.z), at.y);
     body.walk(dt, Math.min(1, Math.hypot(at.x - this.was.x, at.z - this.was.z)));
     this.was.set(at.x, at.y, at.z);
   }
@@ -1392,6 +1403,8 @@ export class Hunt implements Stand {
     this.show();
     this.meters();
     this.marks.update(dt, uniforms.uWet.value);
+    this.lamps.turn(dt);
+    this.church.update(this.stage.player.feet.x, this.stage.player.feet.z, this.inside);
     if (this.driving) this.follow(dt, this.driving);
     else this.shoulder(real);
     this.debugCam?.();
@@ -1402,7 +1415,7 @@ export class Hunt implements Stand {
   /** The one in the raincoat: what they sense, what they do, and what comes of it. */
   private chase(dt: number, now: { aboard: boolean; under: boolean }): void {
     const { mira, hunter, body, stage } = this, { player, trams } = stage, { feet } = player, w = mira.walker;
-    if (!this.about) { mira.person.root.visible = false; return; }
+    if (!this.about) { mira.hide(); return; }
     if (this.night) { this.company(dt); return; }
     const far = mira.distance(feet), out = now.aboard || now.under;
     // Left far behind (a tram, a car, a night on a bench): there again, a street away and out of sight.

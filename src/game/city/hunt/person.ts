@@ -2,11 +2,12 @@
 // recorded motion. The steps follow the ground: each gait's own speed is measured from its feet as the file loads, and
 // the clips are then played exactly as fast as the person moves, so no foot slides.
 
-import { AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Flex } from './flex';
 import { reach } from './limb';
+import { Cast, type Lamp } from './cast';
 import { lit } from '../evening/light';
 import du from './people/du.glb?url';
 import kvinna1 from './people/kvinna1.glb?url';
@@ -26,7 +27,28 @@ type Gait = (typeof GAITS)[number] | 'sneak';
 /** A gait as measured: how fast it carries one, and where in it the left foot stands under the body. */
 export interface Stride { speed: number; phase: number; length: number }
 
-interface Model { scene: Object3D; clips: Map<string, AnimationClip>; strides: Map<Gait, Stride>; material: MeshBasicMaterial }
+interface Model { scene: Object3D; clips: Map<string, AnimationClip>; strides: Map<Gait, Stride>; material: MeshBasicMaterial; ease: Ease[] }
+
+/** A joint of the legs and how it is turned, in its own frame, to bring the feet in under the body. */
+interface Ease { joint: string; turn: Quaternion }
+
+/**
+ * The recorded actor waits with the feet wide apart, ready to fight; people in the street stand on theirs. The pose
+ * `idle` is read once: each thigh is turned so that the foot comes in under its hip, and the foot turned back level.
+ */
+function eased(scene: Object3D): Ease[] {
+  const at = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new Vector3()), way = (name: string) => scene.getObjectByName(name)!.getWorldQuaternion(new Quaternion());
+  scene.updateMatrixWorld(true);
+  const feet = { l: at('foot_l'), r: at('foot_r') }, middle = (feet.l.z + feet.r.z) / 2, out: Ease[] = [];
+  for (const s of ['l', 'r'] as const) {
+    const hip = at(`thigh_${s}`), to = new Vector3(hip.x * 1.12, feet[s].y, middle + (feet[s].z - middle) * 0.4);
+    const turn = new Quaternion().setFromUnitVectors(feet[s].clone().sub(hip).normalize(), to.sub(hip).normalize());
+    const above = scene.getObjectByName(`thigh_${s}`)!.parent!.getWorldQuaternion(new Quaternion()), calf = way(`calf_${s}`);
+    out.push({ joint: `thigh_${s}`, turn: above.clone().invert().multiply(turn).multiply(above) });
+    out.push({ joint: `foot_${s}`, turn: calf.clone().invert().multiply(turn.clone().invert()).multiply(calf) });
+  }
+  return out;
+}
 
 /** Which gaits carry a person at `speed`, how much of each, and how much standing still is left. Pure. */
 export function blend(speed: number, strides: Array<{ name: string; speed: number }>): Array<{ name: string; weight: number }> {
@@ -68,12 +90,29 @@ export function measure(left: Array<{ y: number; z: number }>, right: Array<{ y:
 const UPRIGHT: Array<[string, number]> = [['spine_01', -0.05], ['spine_02', -0.09], ['spine_03', -0.09], ['neck_01', 0.02], ['head', 0.13]];
 
 /** Cloth, skin, card or paint, shaded by the evening's lamps, with a bloodiness of its own to share. */
-export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead = { value: 0 }): MeshBasicMaterial {
-  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; shader.uniforms.uDead = dead; };
+export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead = { value: 0 }, coat = 0): MeshBasicMaterial {
+  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; shader.uniforms.uDead = dead; shader.uniforms.uCoat = { value: coat }; };
   material.customProgramCacheKey = () => 'person';
   return lit(material, 'figure');
 }
 
+/** The hair under the hood pressed closer to the head, where it came through the cloth; what hangs over the face stays. */
+function tuck(shape: BufferGeometry): void {
+  const p = shape.getAttribute('position'), uv = shape.getAttribute('uv');
+  // Its place in the figure's one picture (`scripts/people/finish.py`).
+  const hair = (i: number) => uv.getX(i) > 0.25 && uv.getX(i) < 0.5 && uv.getY(i) > 0.25 && uv.getY(i) < 0.5;
+  let top = 0, front = -9, back = 9;
+  for (let i = 0; i < p.count; i++) if (hair(i)) { top = Math.max(top, p.getY(i)); front = Math.max(front, p.getZ(i)); back = Math.min(back, p.getZ(i)); }
+  const y = top - 0.13, z = (front + back) / 2;
+  for (let i = 0; i < p.count; i++) {
+    if (!hair(i)) continue;
+    const k = 1 - 0.16 * Math.min(1, Math.max(0, (front - 0.035 - p.getZ(i)) / 0.04));
+    p.setXYZ(i, p.getX(i) * k, y + (p.getY(i) - y) * k, z + (p.getZ(i) - z) * k);
+  }
+  p.needsUpdate = true;
+}
+
+const PART = new Quaternion();
 const models = new Map<Who, Promise<Model>>();
 
 async function load(who: Who): Promise<Model> {
@@ -82,6 +121,7 @@ async function load(who: Who): Promise<Model> {
   let mesh: SkinnedMesh | null = null;
   gltf.scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh; });
   if (!mesh) throw new Error(`No figure in ${who}`);
+  if (who === 'mira') tuck((mesh as Mesh).geometry);
   const map = ((mesh as Mesh).material as MeshStandardMaterial).map;
   if (map) map.anisotropy = 4;
   const material = new MeshBasicMaterial({ map, alphaTest: 0.5, side: 2 });
@@ -104,8 +144,13 @@ async function load(who: Who): Promise<Model> {
     strides.set(name, measure(paths[0], paths[1], clip.duration));
     action.stop();
   }
+  const idle = clips.get('idle');
+  if (idle) mixer.clipAction(idle).play();
+  mixer.update(0);
+  const ease = idle ? eased(gltf.scene) : [];
+  mixer.stopAllAction();
   mixer.uncacheRoot(gltf.scene);
-  return { scene: gltf.scene, clips, strides, material };
+  return { scene: gltf.scene, clips, strides, material, ease };
 }
 
 const model = (who: Who) => {
@@ -131,6 +176,8 @@ export class Person {
   readonly dead = { value: 0 };
   /** Joints that are no longer there, and all beyond them. */
   readonly gone = new Set<string>();
+  /** What it throws on the ground from the nearest lamp. */
+  readonly shadow = new Cast();
   /** What gives when struck, over everything else. */
   readonly flex: Flex;
   /** On the belly, 0 to 1: the whole figure laid down with the head ahead. */
@@ -140,6 +187,8 @@ export class Person {
   pose: ((dt: number) => void) | null = null;
   /** The joints held straighter, each with the way it leans in its own frame. */
   private readonly upright: Array<{ bone: Bone; turn: Quaternion }> = [];
+  /** The legs brought in while standing (`eased`). */
+  private readonly legs: Array<{ bone: Bone; turn: Quaternion }> = [];
   /** Every joint as the clips alone have it: the mixer leaves one alone that its clip holds still, so what is added to a pose is taken off before the next. */
   private readonly clean: Array<{ bone: Bone; q: Quaternion; p: Vector3 }> = [];
   private readonly mixer: AnimationMixer;
@@ -162,7 +211,8 @@ export class Person {
     });
     this.mesh = mesh!;
     this.mesh.frustumCulled = false;
-    this.mesh.material = dressed(model.material.clone(), this.blood, this.dead);
+    this.mesh.material = dressed(model.material.clone(), this.blood, this.dead, who === 'mira' ? 1 : 0);
+    this.shadow.add(this.mesh);
     body.updateMatrixWorld(true);
     for (const [name, lean] of UPRIGHT) {
       const bone = this.bones.get(name);
@@ -171,6 +221,7 @@ export class Person {
       const across = new Vector3(1, 0, 0).applyQuaternion(bone.parent.getWorldQuaternion(new Quaternion()).invert());
       this.upright.push({ bone, turn: new Quaternion().setFromAxisAngle(across, lean)});
     }
+    for (const { joint, turn } of model.ease) this.legs.push({ bone: this.bones.get(joint)!, turn });
     this.flex = new Flex(this.bones);
     for (const bone of this.bones.values()) this.clean.push({ bone, q: bone.quaternion.clone(), p: bone.position.clone() });
     this.mixer = new AnimationMixer(body);
@@ -263,6 +314,9 @@ export class Person {
     this.mixer.update(dt);
     for (const { bone, q, p } of this.clean) { q.copy(bone.quaternion); p.copy(bone.position); }
     if (!this.sneaking) for (const { bone, turn } of this.upright) bone.quaternion.premultiply(turn);
+    // The dead stand as they were recorded: they sway, and what throws them reckons with it.
+    const stood = this.dead.value > 0 ? 0 : this.weight.get('idle') ?? 0;
+    if (stood > 0.02 && !this.riding) for (const { bone, turn } of this.legs) bone.quaternion.premultiply(PART.identity().slerp(turn, stood));
     if (this.riding && !this.once) this.hold();
     if (this.melt) {
       const m = this.melt;
@@ -300,7 +354,11 @@ export class Person {
     this.melt = { from, at: pelvis.parent!.worldToLocal(at), age: 0, seconds };
   }
 
+  /** Every frame it is seen: the lamp that lights it most, and the ground under it. */
+  cast(dt: number, lamp: Lamp | null, ground: number): void { this.shadow.update(dt, lamp, ground); }
+
   dispose(): void {
+    this.shadow.dispose();
     this.mixer.stopAllAction();
     this.mesh.skeleton.dispose();
     (this.mesh.material as MeshBasicMaterial).dispose();

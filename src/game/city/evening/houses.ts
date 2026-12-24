@@ -8,7 +8,7 @@ import { MeshBuilder } from '../../gfx/builder';
 import { rgb, scale } from '../../gfx/color';
 import type { Section } from '../../world/section';
 import type { StreetLook, StreetWall } from '../../world/streetOsm';
-import type { CityLight, LightMap } from './light';
+import { LAMP_R, type CityLight, type LightMap } from './light';
 import { BAY, facadeSheet, rowOf, SHOP_ROW } from '../real/sheet';
 import { AIR, FACADES, SHOPS } from './style';
 
@@ -94,7 +94,7 @@ export class EveningHouses implements StreetLook {
   }
 
   lamp(_s: Section, x: number, y: number, z: number): void {
-    this.lights.push({ x, z, r: 15, colour: AIR.lamp, power: 1 });
+    this.lights.push({ x, z, r: LAMP_R, colour: AIR.lamp, power: 1 });
     const { top, r0, r1, sides, strength } = BEAM;
     const [bright, none] = [scale(rgb(AIR.lamp), strength), [0, 0, 0] as [number, number, number]];
     // One within the other, so the edge is soft.

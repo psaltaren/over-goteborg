@@ -1,3 +1,4 @@
+import { LAMP_H, Lamps, thrown } from '../src/game/city/hunt/cast';
 import { describe, expect, test } from 'bun:test';
 import en from '../src/game/i18n/en.json';
 import sv from '../src/game/i18n/sv.json';
@@ -194,4 +195,29 @@ describe('the words', () => {
     expect(sv.jakt.ends.length).toBe(2);
     expect(JSON.stringify(sv.jakt) + JSON.stringify(en.jakt)).not.toContain('\u2014');
   });
+});
+
+describe('the shadow a street lamp throws', () => {
+  test('is longer the further from the lamp and the taller, and nothing at the feet', () => {
+    expect(thrown(4, 0)).toBe(0);
+    expect(thrown(8, 1.8)).toBeGreaterThan(thrown(4, 1.8));
+    expect(thrown(4, 1.8)).toBeGreaterThan(thrown(4, 1));
+    // Straight from the lamp, over the head, to the ground: like triangles.
+    expect(thrown(5.1 - 1.7, 1.7)).toBeCloseTo(1.7, 5);
+  });
+  test('stays finite for what is as high as the lamp', () => {
+    expect(thrown(6, LAMP_H)).toBeLessThan(20);
+    expect(thrown(6, 40)).toBe(thrown(6, LAMP_H));
+  });
+});
+
+test('in a crowd only the nearest throw shadows, and all of them again once it thins', () => {
+  const lamps = new Lamps(13, 4, () => ({ x: 0, z: 0, level: 1 }));
+  const frame = (n: number) => { lamps.turn(1 / 60); return Array.from({ length: n }, (_, i) => lamps.at(i, 0, i * 0.7)).filter(Boolean).length; };
+  for (let i = 0; i < 60; i++) frame(16);
+  const counts = Array.from({ length: 60 }, () => frame(16));
+  expect(Math.max(...counts)).toBeLessThanOrEqual(6);
+  expect(lamps.at(0, 0, 0)).not.toBeNull();
+  for (let i = 0; i < 400; i++) frame(3);
+  expect(frame(3)).toBe(3);
 });

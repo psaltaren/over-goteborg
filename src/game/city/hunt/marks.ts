@@ -4,6 +4,7 @@
 
 import { AddEquation, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, OctahedronGeometry, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, ZeroFactor, type Group } from 'three';
 import { LIGHT_GLSL, lit, uniforms } from '../evening/light';
+import type { Lamp } from './cast';
 
 /** What a mark is: a splash, a pool that spreads, a smear (a track of blood dragged), a shade, a headlight. */
 export type Mark = 'splash' | 'pool' | 'smear' | 'shade' | 'beam';
@@ -95,6 +96,8 @@ export class Marks {
   readonly blood: Placed[] = [];
   /** Blood may be turned off: then none is spilled or laid. */
   bloody = true;
+  /** The lamp whose light throws a shadow from a place, if any near enough to be seen (`cast.ts`). */
+  lamp: (x: number, z: number) => Lamp | null = () => null;
   private readonly followers = new Set<Placed>();
   private readonly data: InstancedBufferAttribute;
   private readonly flying: Array<{ p: Vector3; v: Vector3; size: number; ground: number }> = [];

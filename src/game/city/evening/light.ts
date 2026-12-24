@@ -5,7 +5,7 @@
 // people all take the same light for one texture lookup. The same patch writes how wet the ground is into the picture's
 // alpha, which the wet streets are drawn from afterwards (`post.ts`).
 
-import { CanvasTexture, Color, LinearFilter, NoColorSpace, Vector3, type Material } from 'three';
+import { CanvasTexture, Color, LinearFilter, NoColorSpace, Vector3, Vector4, type Material } from 'three';
 import { STREET_Y } from '../geo';
 import { SHOP_ROW, ROWS } from '../real/sheet';
 import { AIR, LIT_WINDOWS } from './style';
@@ -16,6 +16,8 @@ export interface CityLight { x: number; z: number; r: number; colour: number; po
 /** How wide a square of city the map covers, in meters, and how far the player walks before it is drawn again. */
 const SPAN = 480;
 const REDRAW = 60;
+/** How far a street lamp reaches, which also tells it from the shops and the signs. */
+export const LAMP_R = 15;
 
 export const uniforms = {
   /** How far into the evening it is, 0 by day to 1. */
@@ -32,6 +34,9 @@ export const uniforms = {
   uIndoor: { value: 0 },
   /** 1 for the hunt's rougher city (`?jakt`, not on phones): worn stone, dirt down the walls, bare trees. */
   uGrit: { value: 0 },
+  /** Domkyrkan from above (x and z from, x and z to), and how much it is lit from below: 0 but in the hunt. */
+  uChurch: { value: new Vector4() },
+  uFlood: { value: 0 },
 };
 
 export const LIGHT_GLSL = /* glsl */ `
@@ -42,6 +47,8 @@ uniform vec3 uLightAt;
 uniform vec3 uShade;
 uniform vec3 uHorizon;
 uniform float uGrit;
+uniform vec4 uChurch;
+uniform float uFlood;
 varying vec3 vEve;
 float eveHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float eveNoise(vec2 p) {
@@ -49,6 +56,8 @@ float eveNoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(eveHash(i), eveHash(i + vec2(1.0, 0.0)), f.x), mix(eveHash(i + vec2(0.0, 1.0)), eveHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+/** How far outside the church's plot a place is, in meters: 0 on it. */
+float eveChurch() { vec2 q = max(uChurch.xy - vEve.xz, vEve.xz - uChurch.zw); return max(0.0, max(q.x, q.y)); }
 /** The lamps' and signs' light at a place: full at the street, less higher up. */
 vec3 eveLight() {
   vec2 at = (vEve.xz - uLightAt.xy) * uLightAt.z;
@@ -59,6 +68,11 @@ vec3 eveLight() {
   vec3 l = m * m * inside * 24.0 / (1.0 + h * h);
   // The hunt's lamps are old sodium ones, and there is not much else.
   l *= mix(vec3(1.0), vec3(1.55, 1.24, 0.84), uGrit);
+  if (uFlood > 0.0) {
+    // Lamps in the grass throw their light up its walls.
+    float high = max(0.0, vEve.y - ${STREET_Y.toFixed(1)});
+    l += vec3(2.7, 1.42, 0.62) * uFlood * exp(-eveChurch() * 0.55) * (0.10 + 0.90 * exp(-high / 9.0)) * smoothstep(0.05, 1.6, high);
+  }
   // Where many lamps meet it levels off, rather than burning out.
   return l / (1.0 + dot(l, vec3(0.045)));
 }
@@ -100,6 +114,7 @@ varying vec3 vEveN;
 varying vec3 vRest;
 uniform float uBlood;
 uniform float uDead;
+uniform float uCoat;
 float eveLevel(vec2 off) {
   vec3 m = texture2D(uLightMap, clamp((vEve.xz + off - uLightAt.xy) * uLightAt.z, 0.0, 1.0)).rgb;
   return dot(m, vec3(0.333));
@@ -119,6 +134,11 @@ const BODY: Record<Kind, string> = {
   vec3 n = normalize(vEveN) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 eye = normalize(cameraPosition - vEve);
   vec3 cloth = outgoingLight;
+  // The weave and the folds are painted; what is painted dark lies deeper.
+  float deep = sqrt(dot(cloth, vec3(0.333)));
+  vec3 sx = dFdx(vEve), sy = dFdy(vEve), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1), rough = 0.020 / (1.0 + dot(vEve - cameraPosition, vEve - cameraPosition) * 0.012);
+  n = normalize(abs(det) * n - sign(det) * rough * (dFdx(deep) * r1 + dFdy(deep) * r2) + n * 1e-9);
   // Blood soaks in from a wound at the head and the side, and in spots round about.
   float soak = eveNoise(vRest.xy * 9.0 + vRest.z * 5.0) * 0.6 + eveNoise(vRest.xy * 31.0 + vRest.z * 17.0) * 0.4;
   float hurt = max(1.0 - distance(vRest, vec3(0.07, 1.62, 0.08)) * 5.0, 1.0 - distance(vRest * vec3(1.0, 0.75, 1.0), vec3(0.14, 0.84, 0.1)) * 2.6);
@@ -151,6 +171,10 @@ const BODY: Record<Kind, string> = {
   // Folds of wet cloth: small, broken lights over the shoulders and down the sleeves.
   float fold = eveNoise(vRest.xy * vec2(26.0, 15.0) + vRest.z * 19.0);
   night += here * shine * ((0.012 + 0.045 * fold * fold) * uWet + blood * 0.03);
+  // Oilskin: the whole coat mirrors the lamps, broken by the folds, with drops standing on it.
+  float skin = uCoat * smoothstep(0.10, 0.32, cloth.r - cloth.b) * smoothstep(0.55, 0.85, cloth.g / max(cloth.r, 0.01));
+  float drops = step(0.86, eveNoise(vRest.xy * 210.0 + vRest.z * 170.0));
+  night += here * skin * uWet * (0.10 * pow(max(0.0, dot(n, normalize(lamp + eye))), 9.0) * (0.4 + fold) + 0.05 * drops * max(0.0, facing));
   // A lamp shines by itself, whatever lights the street.
   if (max(cloth.r, cloth.b) > 3.0) { day = cloth * 0.05; night = cloth * 0.075; }
   outgoingLight = mix(day, night, uEvening);
@@ -197,10 +221,14 @@ if (eveWater) {
   vec2 cell = vec2(floor(vMapUv.x * 4.0), floor(vMapUv.y * ${ROWS.toFixed(1)}));
   float who = eveHash(cell);
   float on = mix(step(who, ${LIT_WINDOWS.toFixed(2)}), 1.0, shop);
+  float nave = uFlood > 0.0 ? uFlood * (1.0 - shop) * step(eveChurch(), 0.0) : 0.0;
+  // Nobody lives in a church: candles behind some of the panes low down, and the rest dark.
+  on = mix(on, step(who, 0.45) * step(up, 7.0), nave);
   float tone = eveHash(cell + 7.3);
   vec3 bulb = mix(vec3(1.0, 0.62, 0.3), vec3(0.95, 0.85, 0.78), tone * tone);
   if (tone > 0.93) bulb = vec3(0.45, 0.6, 1.0);
   bulb = mix(bulb * (0.55 + 0.9 * eveHash(cell + 3.1)), vec3(0.82), shop);
+  bulb = mix(bulb, vec3(0.30, 0.125, 0.035) * (0.55 + 0.6 * eveNoise(vec2(along * 1.7, up * 1.3))), nave);
   // By day a shop's lamps still show a little.
   float level = max(uEvening, shop * 0.35);
   // A shop is brightest under its ceiling lamps and dimmer toward the floor.
@@ -297,6 +325,19 @@ export class LightMap {
       if (d < 1) sum += l.power * (1 - d) ** 1.25;
     }
     return Math.min(1, sum);
+  }
+
+  /** The street lamp that lights a place most, and what it gives there; null where none reaches. */
+  lampAt(x: number, z: number): { x: number; z: number; level: number } | null {
+    let best: CityLight | null = null, level = 0.04;
+    for (const set of this.sets) for (const l of set) {
+      if (l.r !== LAMP_R) continue;
+      const d = Math.hypot(l.x - x, l.z - z) / l.r;
+      if (d >= 1) continue;
+      const here = l.power * (1 - d) ** 1.25;
+      if (here > level) { level = here; best = l; }
+    }
+    return best && { x: best.x, z: best.z, level };
   }
 
   /** A soft disc of one colour, kept: there are only a handful. */

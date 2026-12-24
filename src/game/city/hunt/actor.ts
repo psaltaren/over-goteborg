@@ -131,6 +131,7 @@ export class Actor {
         this.lies -= dt;
       }
       this.shade.set(h.x, ground, h.z, 0.7, 0.7, 0, visible ? 0.5 : 0);
+      if (visible) person.cast(dt, marks.lamp(h.x, h.z), ground);
       if (this.lies <= 0 && (d.speed < 1 || d.age > 12)) {
         this.last = d;
         this.doll = null;
@@ -153,7 +154,7 @@ export class Actor {
     person.root.position.set(walker.x, this.y, walker.z);
     person.root.rotation.y = walker.yaw;
     this.shade.set(walker.x, this.y, walker.z, 0.42, 0.42, 0, visible ? 0.6 : 0);
-    if (visible) person.update(dt, walker.speed);
+    if (visible) { person.update(dt, walker.speed); person.cast(dt, marks.lamp(walker.x, walker.z), this.y); }
     this.steps += walker.speed * dt;
     if (this.steps > (walker.speed > 4 ? 1.5 : 0.75)) {
       this.steps = 0;
@@ -175,6 +176,12 @@ export class Actor {
   protected getting = 0;
   /** Down, or not yet on their feet. */
   get helpless(): boolean { return this.doll !== null || this.getting > 0; }
+
+  /** Not there at all: neither the figure nor what it throws on the ground. */
+  hide(): void {
+    this.person.root.visible = false;
+    this.shade.set(this.walker.x, this.y, this.walker.z, 0, 0, 0, 0);
+  }
 
   distance(p: Vector3): number {
     const at = this.doll ? this.doll.middleOfHips : this.person.root.position;

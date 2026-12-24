@@ -3,6 +3,7 @@
 
 import { Vector3, type Group } from 'three';
 import type { Marks, Follower } from './marks';
+import { TAKES, type Punch } from './fists';
 import type { Ground } from './nav';
 import type { Person } from './person';
 import { Ragdoll, type Surroundings } from './ragdoll';
@@ -55,6 +56,7 @@ export class Actor {
     this.lies = lies;
     this.pooled = false;
     this.fighter.calm();
+    person.fists.stop();
     if (b.damage > 0) this.wounded = true;
     person.root.updateWorldMatrix(true, true);
     this.doll = new Ragdoll(person, b, b.low, at);
@@ -67,21 +69,35 @@ export class Actor {
     if (marks.bloody) person.blood.value = Math.min(0.72, person.blood.value + 0.2 + 0.3 * much);
   }
 
-  /** Knocked back a step, `hard` enough to bleed or not. */
-  stagger(way: { x: number; z: number }, seconds: number, hard: boolean): void {
+  /** Carried back by a blow, m/s: it dies out as the feet catch up. */
+  private readonly back = { x: 0, z: 0 };
+
+  /** Knocked back a step, `hard` enough to bleed or not; by a fist it takes where the fist did. */
+  stagger(way: { x: number; z: number }, seconds: number, hard: boolean, punch?: Punch): void {
     const { marks, person, walker } = this;
     if (this.doll) return;
     this.reels = Math.max(this.reels, seconds);
     walker.speed = 0;
-    const x = walker.x + way.x * 0.16, z = walker.z + way.z * 0.16;
-    if (this.ground.open(x, z)) { walker.x = x; walker.z = z; }
-    // The clip for the step back, and the body itself for where it took.
-    person.play('hit', false, hard ? 1 : 1.5);
-    this.push(way, hard ? 22 : 14);
+    this.back.x = way.x * (hard ? 2.3 : 1.7);
+    this.back.z = way.z * (hard ? 2.3 : 1.7);
+    if (punch) this.take(way, punch);
+    else {
+      // The clip for the step back, and the body itself for where it took.
+      person.play('hit', false, hard ? 1 : 1.5);
+      this.push(way, hard ? 22 : 14);
+    }
     if (!hard) return;
     this.wounded = true;
-    marks.spray(walker.x, this.y + 1.5, walker.z, way, 18, 2);
-    if (marks.bloody) person.blood.value = Math.min(0.6, person.blood.value + 0.09);
+    marks.spray(walker.x, this.y + 1.5, walker.z, way, punch ? 9 : 18, 2);
+    if (marks.bloody) person.blood.value = Math.min(0.6, person.blood.value + (punch ? 0.025 : 0.09));
+  }
+
+  /** The head thrown round, or the air knocked out: and then the arms come up. */
+  private take(way: { x: number; z: number }, punch: Punch): void {
+    const { person } = this, { part, side, push } = TAKES[punch], at = person.bones.get(part === 'head' ? 'head' : 'spine_02')!.getWorldPosition(new Vector3());
+    const x = way.x + way.z * side, z = way.z - way.x * side, d = Math.hypot(x, z) || 1;
+    person.flex.knock(part, { x: at.x, y: at.y + 0.08, z: at.z }, { x: x / d, y: 0, z: z / d }, push);
+    if (part === 'head') person.fists.cover(0.55); else person.fists.raise(0.8);
   }
 
   /** Pushed about the chest along `way`: the body gives, and that is all. */
@@ -149,12 +165,16 @@ export class Actor {
     }
     this.getting = Math.max(0, this.getting - dt);
     this.reels = Math.max(0, this.reels - dt);
+    const { back } = this, bx = walker.x + back.x * dt, bz = walker.z + back.z * dt, fast = Math.hypot(back.x, back.z);
+    if (fast > 0.05 && this.ground.open(bx, bz)) { walker.x = bx; walker.z = bz; }
+    back.x *= Math.exp(-dt * 6);
+    back.z *= Math.exp(-dt * 6);
     const y = this.around.height(walker.x, walker.z);
     this.y += (y - this.y) * (1 - Math.exp(-dt * 14));
     person.root.position.set(walker.x, this.y, walker.z);
     person.root.rotation.y = walker.yaw;
     this.shade.set(walker.x, this.y, walker.z, 0.42, 0.42, 0, visible ? 0.6 : 0);
-    if (visible) { person.update(dt, walker.speed); person.cast(dt, marks.lamp(walker.x, walker.z), this.y); }
+    if (visible) { person.update(dt, walker.speed + (fast > 0.05 ? back.x * Math.sin(walker.yaw) + back.z * Math.cos(walker.yaw) : 0)); person.cast(dt, marks.lamp(walker.x, walker.z), this.y); }
     this.steps += walker.speed * dt;
     if (this.steps > (walker.speed > 4 ? 1.5 : 0.75)) {
       this.steps = 0;

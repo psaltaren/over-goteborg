@@ -8,6 +8,8 @@ export const GIRTH = 0.31;
 export const BUMP = 2.6, TACKLE = 5.2;
 /** A blow reaches this far, takes this long to land once it is seen coming, and hurts this much. */
 export const BLOW = { reach: 1.45, wind: 0.42, damage: 11, guarded: 2 } as const;
+/** How near one has to be still for it to land: a fist, and a baton. A step back is enough. */
+export const LANDS = { fist: 1.12, baton: BLOW.reach } as const;
 /** So many blows and someone goes down. */
 export const GRIT = { passer: 3, police: 4, mira: 4 } as const;
 
@@ -77,12 +79,15 @@ export class Fighter {
     return false;
   }
 
+  /** Between two blows. */
+  get resting(): boolean { return this.rest > 0.25; }
+
   /** Has had enough, and comes with fists or whatever is in them. */
   rouse(seconds = 14): void { this.angry = seconds; }
   calm(): void { this.angry = 0; this.wind = null; }
 
   /** Every frame with how far off the other stands: the moment an arm goes back, and the moment a blow lands. */
-  update(dt: number, far: number, able: boolean): 'wind' | 'land' | null {
+  update(dt: number, far: number, able: boolean, lands: number = BLOW.reach): 'wind' | 'land' | null {
     this.angry = Math.max(0, this.angry - dt);
     this.rest = Math.max(0, this.rest - dt);
     if (!able || this.angry <= 0) { this.wind = null; return null; }
@@ -91,7 +96,7 @@ export class Fighter {
       if (this.wind < BLOW.wind) return null;
       this.wind = null;
       this.rest = 0.75 + this.random() * 0.9;
-      return far < BLOW.reach ? 'land' : null;
+      return far < lands ? 'land' : null;
     }
     if (this.rest > 0 || far > BLOW.reach - 0.2) return null;
     this.wind = 0;

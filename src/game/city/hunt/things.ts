@@ -66,6 +66,7 @@ export function uniform(person: Person): Person {
   const hand = bones.get('hand_r'), fingers = bones.get('middle_01_r');
   if (hand) {
     const baton = paint(new CylinderGeometry(0.014, 0.017, 0.5, 8, 1).rotateX(Math.PI / 2 + 0.35).translate(0, -0.05, 0.17), () => [0.01, 0.01, 0.013]);
+    baton.name = 'baton';
     root.add(baton);
     baton.position.copy(at(hand)).lerp(at(fingers ?? hand), 0.8);
     hand.attach(baton);

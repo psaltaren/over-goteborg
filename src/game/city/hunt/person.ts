@@ -5,6 +5,7 @@
 import { AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { Fists } from './fists';
 import { Flex } from './flex';
 import { reach } from './limb';
 import { Cast, type Lamp } from './cast';
@@ -180,6 +181,8 @@ export class Person {
   readonly shadow = new Cast();
   /** What gives when struck, over everything else. */
   readonly flex: Flex;
+  /** Blows with the hands, and the guard between them. */
+  readonly fists: Fists;
   /** On the belly, 0 to 1: the whole figure laid down with the head ahead. */
   prone = 0;
   private readonly body: Object3D;
@@ -223,6 +226,7 @@ export class Person {
     }
     for (const { joint, turn } of model.ease) this.legs.push({ bone: this.bones.get(joint)!, turn });
     this.flex = new Flex(this.bones);
+    this.fists = new Fists(this.root, this.bones);
     for (const bone of this.bones.values()) this.clean.push({ bone, q: bone.quaternion.clone(), p: bone.position.clone() });
     this.mixer = new AnimationMixer(body);
     for (const [name, clip] of model.clips) {
@@ -276,7 +280,7 @@ export class Person {
 
   free(): void { this.once = null; }
 
-  /** Every frame, `speed` the meters a second it is carried along by whoever moves `root`. */
+  /** Every frame, `speed` the meters a second it is carried along by whoever moves `root`; below nought it backs. */
   update(dt: number, speed: number): void {
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 14));
     const target = new Map<string, number>();
@@ -289,7 +293,7 @@ export class Person {
     else {
       const sneak = strides.get('sneak');
       const names = this.sneaking && sneak ? ['sneak'] : GAITS.filter((g) => strides.has(g));
-      const mix = blend(this.speed, names.map((n) => ({ name: n, speed: strides.get(n as Gait)!.speed })));
+      const mix = blend(Math.abs(this.speed), names.map((n) => ({ name: n, speed: strides.get(n as Gait)!.speed })));
       let moving = 0, length = 0;
       for (const { name, weight } of mix) {
         const s = strides.get(name as Gait)!;
@@ -299,7 +303,7 @@ export class Person {
       }
       if (moving < 1) target.set(this.sneaking && this.still === 'idle' && this.actions.has('hide') ? 'hide' : this.still, 1 - moving);
       // The whole turn of the legs covers this much ground, whatever is mixed in.
-      if (moving > 0) this.cycle = (this.cycle + (this.speed * dt) / (length / moving)) % 1;
+      if (moving > 0) this.cycle = (this.cycle + (this.speed * dt) / (length / moving) + 1) % 1;
       for (const [name, s] of strides) this.actions.get(name)!.time = ((this.cycle + s.phase) % 1) * s.length;
     }
     const k = 1 - Math.exp(-dt * (this.once ? 22 : 11));
@@ -315,7 +319,7 @@ export class Person {
     for (const { bone, q, p } of this.clean) { q.copy(bone.quaternion); p.copy(bone.position); }
     if (!this.sneaking) for (const { bone, turn } of this.upright) bone.quaternion.premultiply(turn);
     // The dead stand as they were recorded: they sway, and what throws them reckons with it.
-    const stood = this.dead.value > 0 ? 0 : this.weight.get('idle') ?? 0;
+    const stood = this.dead.value > 0 ? 0 : (this.weight.get('idle') ?? 0) * (1 - this.fists.up);
     if (stood > 0.02 && !this.riding) for (const { bone, turn } of this.legs) bone.quaternion.premultiply(PART.identity().slerp(turn, stood));
     if (this.riding && !this.once) this.hold();
     if (this.melt) {
@@ -326,6 +330,7 @@ export class Person {
       pelvis.position.lerpVectors(m.at, pelvis.position.clone(), e);
       if (k >= 1) this.melt = null;
     }
+    if (!this.riding) this.fists.pose(dt);
     this.pose?.(dt);
     this.flex.apply(dt);
     this.lose();

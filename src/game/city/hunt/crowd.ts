@@ -1,11 +1,12 @@
 // The others out this evening: people on their way somewhere, who jump out of a car's way, run from trouble and lie
 // there if they were too slow; and the police, once someone has reason to call them.
 
-import type { Group, Vector3 } from 'three';
+import { Vector3, type Group } from 'three';
 import type { Pt } from '../geo';
 import { Actor, type Around } from './actor';
 import type { Blow } from './body';
-import { Fighter, GRIT } from './fight';
+import { BLOW, Fighter, GRIT, LANDS } from './fight';
+import type { Punch } from './fists';
 import { CHASE } from './police';
 import type { Marks } from './marks';
 import type { Ground } from './nav';
@@ -37,6 +38,8 @@ export function blowOf(f: Footprint, speed: number, x: number, z: number, low: b
 }
 
 const HIT = 2.4;
+/** What people in the street strike with. */
+const HANDS: Punch[] = ['cross', 'hook', 'jab', 'cross', 'body'];
 
 type Trams = Array<{ sections: Footprint[]; speed: number }>;
 
@@ -137,14 +140,26 @@ export class Crowd {
     return struck;
   }
 
+  /** Where a blow at the player is meant: the head, or lower. */
+  mark: (low: boolean) => Vector3 = () => new Vector3();
+
   /** Comes for the player with fists up, the arm back before each blow. */
   private brawl(dt: number, a: Actor, feet: Vector3): void {
     const far = a.distance(feet), to: Pt = [feet.x, feet.z];
-    if (far > 1.05 && !a.person.busy) a.walker.go(dt, to, far > 3 ? 4.4 : 2.4, 0.95);
-    else a.walker.stand(dt, to);
-    if (far > 22) a.fighter.calm();
-    const does = a.fighter.update(dt, far, true);
-    if (does === 'wind') a.person.play('punch', false, 0.62);
+    const { walker: w, fighter, person: { fists } } = a, law = this.police.includes(a), dx = (feet.x - w.x) / (far || 1), dz = (feet.z - w.z) / (far || 1);
+    if (far < 4) fists.raise(0.5);
+    // Steps into the blow, out of reach after it, and round one in between.
+    const near = fists.coming ? 0.78 : fighter.resting ? 1.4 : 1;
+    if (far > near + 0.1) w.go(dt, to, far > 3 ? 4.4 : fists.coming ? 2.8 : 2.2, near);
+    else {
+      w.stand(dt, to);
+      const out = fighter.resting && !fists.busy && far < 1.35 ? 0.9 : 0, round = fighter.resting ? 0.55 * (Math.sin(this.turn + w.x * 0.7) > 0 ? 1 : -1) : 0;
+      const x = w.x + (dz * round - dx * out) * dt, z = w.z + (-dx * round - dz * out) * dt;
+      if ((out || round) && this.set.ground.open(x, z)) { w.x = x; w.z = z; }
+    }
+    if (far > 22) fighter.calm();
+    const does = fighter.update(dt, far, true, law ? LANDS.baton : LANDS.fist);
+    if (does === 'wind') { const punch = law ? 'baton' : HANDS[Math.floor(this.random() * HANDS.length)]; fists.start(punch, () => this.mark(punch === 'body'), null, BLOW.wind); }
     else if (does === 'land') this.set.blow(a);
   }
 

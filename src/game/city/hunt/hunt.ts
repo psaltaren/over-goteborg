@@ -35,6 +35,7 @@ import { LOUD } from './gun';
 import { CAR_AT, Night, STATION, type NightBeat } from './night';
 import type { V3 } from './impact';
 import type { Solid } from './ragdoll';
+import { TAKES, type Punch } from './fists';
 import { apart, BLOW, BUMP, Fighter, GRIT, Grip, TACKLE, type Bodied } from './fight';
 import { Hunter, noiseOf } from './hunter';
 import { reach, turnWorld } from './limb';
@@ -90,7 +91,7 @@ const POCKETS = 3, THROW = { fast: 12.5, up: 3.4 };
 /** The burst has been used so often: how need not be said again. */
 const LEARNT = 2;
 const SPOT = new Matrix4();
-const EYE = new Vector3(), CHEST = new Vector3();
+const EYE = new Vector3(), CHEST = new Vector3(), AIM = new Vector3();
 const over = (s: Story): boolean => s.chapter === 'done' || s.chapter === 'label' || s.chapter === 'lost';
 
 export class Hunt implements Stand {
@@ -291,6 +292,7 @@ export class Hunt implements Stand {
     void people(['man1', 'kvinna1', 'man2', 'kvinna2', 'polis']).then((makers) => {
       const around: Around = { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() };
       this.crowd = new Crowd({ group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => stage.lights.levelAt(x, z), blow: (by) => this.hurtBy(by) }, makers.slice(0, 4), () => uniform(makers[4]()), stage.touchMode ? 3 : 9);
+      this.crowd.mark = (low) => this.me.bones.get(low ? 'spine_02' : 'head')!.getWorldPosition(AIM);
       this.crowd.over = (car, at) => this.rolled(car, at);
     });
     void people(stage.touchMode ? ['man1', 'kvinna1', 'man2'] : ['man1', 'kvinna1', 'man2', 'kvinna2']).then((makers) => {
@@ -442,6 +444,7 @@ export class Hunt implements Stand {
     player.enabled = false;
     player.resetInput();
     this.arms.stop();
+    this.me.fists.stop();
     this.aimKey = false;
     for (const d of this.hands) d.holding = false;
     this.hands.clear();
@@ -487,20 +490,38 @@ export class Hunt implements Stand {
     }
     this.sounds.play('punch', undefined, held ? 0.5 : 1);
     body.hurt(held ? BLOW.guarded : police ? BATON : BLOW.damage, 'fist');
-    if (held && !body.dead) return;
+    const { punch } = by.person.fists, takes = TAKES[punch], x = way.x + way.z * takes.side, z = way.z - way.x * takes.side, d = Math.hypot(x, z) || 1;
+    if (held && !body.dead) {
+      // It is felt through the arms.
+      for (const s of ['l', 'r'] as const) me.flex.knock(`lowerarm_${s}`, { x: feet.x, y: feet.y + 1.45, z: feet.z }, { x: way.x, y: 0, z: way.z }, 9);
+      this.driven = { x: way.x * 0.8, z: way.z * 0.8 };
+      return;
+    }
     stage.rider.stepOff();
-    if (body.health < 20) { by.fighter.calm(); this.strike({ x: way.x * 2.4, y: 1.3, z: way.z * 2.4, damage: 0, low: false }, 'fist'); return; }
-    me.play('hit', false, 1.3);
+    if (body.health < 20) { by.fighter.calm(); this.strike({ x: way.x * 1.5, y: 0.4, z: way.z * 1.5, damage: 0, low: false }, 'fist'); return; }
+    const at = me.bones.get(takes.part === 'head' ? 'head' : 'spine_02')!.getWorldPosition(new Vector3());
+    me.flex.knock(takes.part, { x: at.x, y: at.y + 0.08, z: at.z }, { x: x / d, y: 0, z: z / d }, takes.push);
+    this.driven = { x: way.x * 1.7, z: way.z * 1.7 };
+    stage.player.lurch(0.2);
+    this.landed(0.045);
     this.bumped = 0.3;
     marks.spray(feet.x, feet.y + 1.5, feet.z, way, 16, 1.8);
     if (marks.bloody) me.blood.value = Math.min(0.6, me.blood.value + 0.05);
   }
+
+  /** Carried back by a blow, m/s. */
+  private driven = { x: 0, z: 0 };
 
   /** Nobody stands in anybody: pushed apart, and knocked about if it went fast. */
   private bodies(dt: number, away: boolean): void {
     const { player, rider } = this.stage, { feet } = player, { body, mira } = this;
     this.bumped = Math.max(0, this.bumped - dt);
     this.guardFor = Math.max(0, this.guardFor - dt);
+    const { driven } = this;
+    if (Math.hypot(driven.x, driven.z) > 0.05) {
+      if (!away && !body.down && this.floor.open(feet.x + driven.x * dt, feet.z + driven.z * dt)) player.carry(CHEST.set(driven.x * dt, 0, driven.z * dt));
+      this.driven = { x: driven.x * Math.exp(-dt * 6), z: driven.z * Math.exp(-dt * 6) };
+    }
     const others: Actor[] = [...(this.crowd?.everyone() ?? []), ...(this.horde?.all ?? []), ...(this.about ? [mira] : [])].filter((a) => !a.doll);
     const spots = new Map<Bodied, Actor>();
     for (const a of others) spots.set({ x: a.walker.x, z: a.walker.z, firm: a === mira || this.crowd!.police.includes(a) ? 0.3 : 0 }, a);
@@ -627,6 +648,18 @@ export class Hunt implements Stand {
   /** Whom a blow is stepped into, and how far the step has come. */
   private lunge: { dead: Dead; low: boolean } | { at: { x: number; z: number } } | null = null;
   private lunged = 0;
+  /** Whom the fist is stepped into. */
+  private closing: { at: Actor; went: number } | null = null;
+  private close(dt: number): void {
+    const { closing: c, stage } = this, { feet } = stage.player;
+    if (!c) return;
+    if (!this.me.fists.coming || c.at.doll) { this.closing = null; return; }
+    const dx = c.at.walker.x - feet.x, dz = c.at.walker.z - feet.z, off = Math.hypot(dx, dz) || 1, go = Math.min(off - 0.74, dt * 4.5, 0.85 - c.went);
+    if (go <= 0.001 || !this.floor.open(feet.x + (dx / off) * go, feet.z + (dz / off) * go)) return;
+    c.went += go;
+    stage.player.carry(CHEST.set((dx / off) * go, 0, (dz / off) * go));
+  }
+
   private step(dt: number): void {
     const { lunge, arms, stage } = this, { feet } = stage.player, leaps = arms.swinging === 'leap';
     if (leaps && !lunge && arms.hop > 0) { const x = Math.sin(this.me.root.rotation.y) * dt * 4, z = Math.cos(this.me.root.rotation.y) * dt * 4; if (this.floor.open(feet.x + x, feet.z + z)) stage.player.carry(CHEST.set(x, 0, z)); return; }
@@ -637,6 +670,17 @@ export class Hunt implements Stand {
     if (Math.abs(go) <= 0.001 || this.lunged < -0.35 || !this.floor.open(feet.x + (dx / off) * go, feet.z + (dz / off) * go)) return;
     this.lunged += go;
     stage.player.carry(CHEST.set((dx / off) * go, 0, (dz / off) * go));
+  }
+
+  /** Whoever comes at one with their fists up, near and about where one looks. */
+  private rival(): Actor | null {
+    const { feet, yaw } = this.stage.player;
+    let best: Actor | null = null, least = 2.6;
+    for (const a of this.crowd?.everyone() ?? []) {
+      const dx = a.walker.x - feet.x, dz = a.walker.z - feet.z, d = Math.hypot(dx, dz) || 1;
+      if (a.fighter.angry > 0 && !a.helpless && d < least && (-dx * Math.sin(yaw) - dz * Math.cos(yaw)) / d > 0) { best = a; least = d; }
+    }
+    return best;
   }
 
   /** Whom a blow is meant for: near, and about where one looks. */
@@ -779,6 +823,7 @@ export class Hunt implements Stand {
     this.hands.add(d);
     d.holding = true;
     this.arms.stop();
+    this.me.fists.stop();
     this.sounds.play('gasp');
   }
 
@@ -853,6 +898,12 @@ export class Hunt implements Stand {
       const foe = this.foe(2.2);
       this.square = foe ? Math.atan2(foe.walkerX - feet.x, foe.walkerZ - feet.z) : player.yaw + Math.PI;
       this.squared = 0.15;
+    } else if (free && this.squared <= 0 && !arms.hasBar && this.rival()) {
+      // Hands up at whoever has theirs up.
+      const { walker: w } = this.rival()!;
+      this.me.fists.raise(0.4);
+      this.square = Math.atan2(w.x - feet.x, w.z - feet.z);
+      this.squared = 0.1;
     } else if (this.squared <= 0) this.square = null;
     if (this.recoil > 0) { const back = Math.min(this.recoil, dt * 0.12); player.pitch -= back; this.recoil -= back; }
     if (arms.gun.update(dt, dt > 0 ? player.stepped / dt : 0)) sounds.play('click');
@@ -860,6 +911,7 @@ export class Hunt implements Stand {
     const near = horde?.all.some((d) => !d.dead && d.distance(feet) < 7) ?? false;
     arms.alert = near && free;
     this.step(dt);
+    this.close(dt);
     const did = arms.update(dt, horde, this.winded);
     // People feel the bar too, though nothing comes off them.
     if (did.began && !this.foe(1.7)) this.land(arms.swinging ?? 'left');
@@ -907,12 +959,26 @@ export class Hunt implements Stand {
 
   punch(): void {
     if (this.cuffs) { this.wrench(); return; }
-    if (this.grip) { this.grip.jerk(); this.me.play('hit', false, 2.2); this.sounds.play('whoosh', undefined, 0.6); return; }
+    if (this.grip) {
+      // Wrenched from side to side: it goes through both of them.
+      const yaw = this.me.root.rotation.y, side = (this.wrest = -this.wrest), { feet } = this.stage.player, w = this.mira.walker, way = { x: Math.cos(yaw) * side, y: 0, z: -Math.sin(yaw) * side };
+      this.me.flex.knock('chest', { x: feet.x, y: feet.y + 1.35, z: feet.z }, way, 20);
+      this.mira.person.flex.knock('chest', { x: w.x, y: this.mira.y + 1.3, z: w.z }, way, 13);
+      this.grip.jerk(); this.sounds.play('whoosh', undefined, 0.6); return; }
     if (this.body.down || this.body.rising || this.stage.rider.scooter || this.driving || this.me.busy) return;
-    this.me.play('punch', false, 1.35);
+    const { me, crowd, mira, stage } = this, { feet, yaw, pitch } = stage.player, { fists } = me;
+    if (!fists.open) return;
+    const look = yaw + Math.PI, coat = this.about && !mira.helpless && mira.distance(feet) < 1.9 && (mira.walker.x - feet.x) * Math.sin(look) + (mira.walker.z - feet.z) * Math.cos(look) > 0;
+    const foe = crowd?.before(feet.x, feet.z, look) ?? (coat ? mira : crowd?.before(feet.x, feet.z, me.root.rotation.y)) ?? null;
+    const next = fists.next(), punch: Punch = pitch < -0.5 && next !== 'jab' ? 'body' : next;
+    this.face(foe ? Math.atan2(foe.walker.x - feet.x, foe.walker.z - feet.z) : look);
+    this.closing = foe ? { at: foe, went: 0 } : null;
     this.sounds.play('whoosh');
-    window.setTimeout(() => this.land(), 190);
+    fists.start(punch, foe ? () => foe.person.bones.get(punch === 'body' ? 'spine_02' : 'head')!.getWorldPosition(AIM) : null, (hit) => { if (hit && !this.body.down) this.land(); });
   }
+
+  private held = 0;
+  private wrest = 1;
 
   /** Where the fist is when the arm is out: whoever stands there gets it. */
   private land(blow: Stroke | 'punch' = 'punch'): void {
@@ -935,8 +1001,12 @@ export class Hunt implements Stand {
       if (countered) this.counter = 0;
       // What comes out of a parry, or down from over the head, counts for two.
       if (countered || blow === 'over' || blow === 'leap') other.fighter.left = Math.max(1, other.fighter.left - 1);
-      if (other.fighter.struck(police ? 1 : 0.6)) other.strike({ x: way.x * 2.6, y: 1.4, z: way.z * 2.6, damage: 25, low: false }, 9);
-      else other.stagger(way, police ? 0.9 : 0.5, true);
+      const fist = blow === 'punch' ? this.me.fists.punch : undefined, k = fist ? 1.3 : 2.6, head = other.person.bones.get('head')!.getWorldPosition(new Vector3());
+      // By a fist they fold where they stand; nobody flies from one.
+      if (other.fighter.struck(police ? 1 : 0.6)) other.strike({ x: way.x * k, y: fist ? 0.25 : 1.4, z: way.z * k, damage: 25, low: false }, 9, fist ? head : undefined);
+      else other.stagger(way, police ? 0.9 : 0.5, true, fist);
+      this.landed(fist === 'jab' ? 0.035 : 0.06);
+      this.stage.player.lurch(fist === 'jab' ? 0.07 : 0.14);
       this.crowd!.alarm(feet.x, feet.z, 16);
       // One fight is one crime, however many blows it takes.
       if (!this.beaten.has(other)) { this.beaten.add(other); this.crime(police ? 'police' : 'hit', other); }
@@ -949,14 +1019,15 @@ export class Hunt implements Stand {
         // Has got through a night of this before: most blows are caught, the rest drive them back, and none fells them.
         if (mira.reels <= 0 && Math.random() < COAT) {
           this.sounds.play('step', { x: w.x, y: mira.y, z: w.z });
-          mira.person.play('hit', false, 1.6);
+          mira.person.fists.cover(0.5);
           const x = w.x + way.x * 0.8, z = w.z + way.z * 0.8;
           if (this.ground.open(x, z)) { w.x = x; w.z = z; }
         } else {
           this.sounds.play('punch');
           const spent = mira.fighter.struck(0);
           if (spent) mira.fighter.left = GRIT.mira;
-          mira.stagger(way, spent ? 1.8 : 0.9, true);
+          mira.stagger(way, spent ? 1.8 : 0.9, true, blow === 'punch' ? this.me.fists.punch : undefined);
+          this.landed(0.05);
           hunter.reel(spent ? 5 : 3.2);
         }
         if (!this.struck) { this.struck = true; this.stage.hud.say(text.jakt.struck, 4); }
@@ -983,7 +1054,9 @@ export class Hunt implements Stand {
     me.root.rotation.y = this.facing;
     me.riding = at.riding;
     me.sneaking = this.sneaking || body.rising;
-    me.update(dt, at.speed);
+    // Backing off with the face to it, the feet go backwards too.
+    const mx = at.x - this.was.x, mz = at.z - this.was.z, ahead = mx * Math.sin(this.facing) + mz * Math.cos(this.facing);
+    me.update(dt, this.square !== null && ahead < -0.35 * Math.hypot(mx, mz) ? -at.speed : at.speed);
     this.shade.set(at.x, at.y, at.z, 0.42, 0.42, 0, me.root.visible ? 0.6 : 0);
     if (me.root.visible) me.cast(dt, this.marks.lamp(at.x, at.z), at.y);
     body.walk(dt, Math.min(1, Math.hypot(at.x - this.was.x, at.z - this.was.z)));
@@ -1072,14 +1145,22 @@ export class Hunt implements Stand {
     return foe;
   }
 
+  /** Someone else's blow at one of them: it counts when it gets there. */
+  private beat(by: Actor, foe: Dead, punch: Punch, way: V3, force: number, push: number): void {
+    const head = () => foe.person.bones.get('head')!.getWorldPosition(AIM);
+    by.person.fists.start(punch, head, (hit) => {
+      if (!hit || foe.dead || !this.horde) return;
+      const { x, y, z } = head();
+      this.horde.strike(foe, 'head', [x, y + 0.07, z], way, force, push, 'light');
+      this.sounds.play('punch', { x, y, z });
+    });
+  }
+
   private fend(dt: number, a: Actor, foe: Actor): void {
     const next = (this.fends.get(a) ?? 0.3) - dt, w = a.walker, dx = foe.walker.x - w.x, dz = foe.walker.z - w.z, d = Math.hypot(dx, dz) || 1;
     if (next > 0 || d > 1.45) { this.fends.set(a, Math.max(0, next)); return; }
     this.fends.set(a, 1.1);
-    a.person.play('punch', false, 1.4);
-    const head = foe.person.bones.get('head')!.getWorldPosition(CHEST);
-    this.horde!.strike(foe as Dead, 'head', [head.x, head.y + 0.06, head.z], [dx / d, 0, dz / d], 44, 40, 'light');
-    this.sounds.play('punch', { x: head.x, y: head.y, z: head.z });
+    this.beat(a, foe as Dead, 'baton', [dx / d, 0, dz / d], 44, 40);
   }
 
   /** A hand round the arm, and it knows what it is doing. */
@@ -1089,6 +1170,8 @@ export class Hunt implements Stand {
     this.getOut();
     this.arms.stop();
     this.cuffs = new Cuffs();
+    this.me.fists.stop();
+    by.person.fists.stop();
     this.officer = by;
     by.fighter.calm();
     // The free hand round the upper arm.
@@ -1511,6 +1594,14 @@ export class Hunt implements Stand {
 
   /** An open hand held up, and a slow no. */
   private warnPose(dt: number): void {
+    this.held += ((this.grip ? 1 : 0) - this.held) * (1 - Math.exp(-dt * 12));
+    if (this.held > 0.02) {
+      const { bones, root } = this.mira.person, L = this.me.bones.get('lowerarm_l')!.getWorldPosition(new Vector3()), R = this.me.bones.get('lowerarm_r')!.getWorldPosition(new Vector3());
+      root.updateWorldMatrix(true, true);
+      // A hand round each of one's arms, whichever is nearest.
+      const across = (p: Vector3) => root.worldToLocal(p.clone()).x, [l, r] = across(L) > across(R) ? [L, R] : [R, L];
+      for (const [s, to] of [['l', l], ['r', r]] as const) { const hand = bones.get(`hand_${s}`)!; to.y += 0.07; reach(bones.get(`upperarm_${s}`)!, bones.get(`lowerarm_${s}`)!, hand, hand.getWorldPosition(new Vector3()).lerp(to, this.held)); }
+    }
     this.hand += ((this.hold2 > 0 ? 1 : 0) - this.hand) * (1 - Math.exp(-dt * 5));
     if (this.hand < 0.02) return;
     const { bones, root } = this.mira.person, hand = bones.get('hand_r')!, k = this.hand;
@@ -1552,6 +1643,7 @@ export class Hunt implements Stand {
     rider.stepOff();
     this.getOut();
     this.grip = new Grip();
+    this.me.fists.stop();
     player.resetInput();
     this.sounds.play('gasp');
     this.me.play('hit', false, 1.5);
@@ -1751,7 +1843,7 @@ export class Hunt implements Stand {
 
   /** Mira, once on one's side: near one, and at whoever comes near. */
   private company(dt: number): void {
-    const { mira, horde, stage, sounds } = this, { feet } = stage.player, w = mira.walker, far = mira.distance(feet);
+    const { mira, horde, stage } = this, { feet } = stage.player, w = mira.walker, far = mira.distance(feet);
     if (!this.ally && this.night!.act !== 'call' && this.night!.act !== 'first' && !this.visible(w.x, w.z)) this.about = false;
     if (far > 55 && !this.driving && !mira.doll) this.beside(10, 22);
     if (!mira.helpless) {
@@ -1762,10 +1854,8 @@ export class Hunt implements Stand {
         w.stand(dt, [foe.walker.x, foe.walker.z]);
         if (this.blowIn <= 0) {
           this.blowIn = this.cheer > 0 ? 0.7 : 1.25;
-          mira.person.play('punch', false, 1.5);
-          const head = foe.person.bones.get('head')!.getWorldPosition(CHEST), dx = foe.walker.x - w.x, dz = foe.walker.z - w.z, d = Math.hypot(dx, dz) || 1;
-          horde!.strike(foe, 'head', [head.x, head.y + 0.08, head.z], [dx / d, 0, dz / d], this.cheer > 0 ? 55 : 38, this.cheer > 0 ? 34 : 24, 'light');
-          sounds.play('punch', { x: head.x, y: head.y, z: head.z });
+          const dx = foe.walker.x - w.x, dz = foe.walker.z - w.z, d = Math.hypot(dx, dz) || 1;
+          this.beat(mira, foe, mira.person.fists.next(), [dx / d, 0, dz / d], this.cheer > 0 ? 55 : 38, this.cheer > 0 ? 34 : 24);
         }
       } else if (foe) w.go(dt, [foe.walker.x, foe.walker.z], 4.2, 1);
       else if (far > 4.5 && this.ally) w.go(dt, [feet.x, feet.z], far > 12 ? 6.2 : 3.2, 3);

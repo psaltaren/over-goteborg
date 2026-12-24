@@ -60,6 +60,9 @@ try {
   await shot('3-punch');
   const back = await run<{ left: number; health: number; least: number }>(`const m = window.__m; m.actor.fighter.angry = 14; T.least = 9; let low = 100; T.step(5, () => { T.face(m.actor); low = Math.min(low, hunt.body.health); }); return { left: m.actor.fighter.left, health: low, least: T.least };`);
   want('a blow counts, and is answered', fought.wound && back.left === 2 && back.health < 95 && back.least > 0.6, back);
+  // Nobody is hurt by a blow that is not seen to land: the hand is at the head, or the belly, when it counts.
+  const seen = await run<{ blows: number; worst: number }>(`const a = window.__m.actor; let blows = 0, worst = 0, was = 100; hunt.body.health = 100; const V = player.feet.clone(), W = V.clone(); let near = 9; T.step(6, () => { T.face(a); a.fighter.angry = 14; hunt.crowd.clear(); if (a.person.fists.busy) for (const h of ['hand_l', 'hand_r']) for (const b of ['head', 'spine_02']) near = Math.min(near, a.person.bones.get(h).getWorldPosition(V).distanceTo(hunt.me.bones.get(b).getWorldPosition(W))); if (hunt.body.health < was - 5) { blows++; worst = Math.max(worst, near); near = 9; } was = hunt.body.health; if (was < 60) was = hunt.body.health = 100; }); return { blows, worst };`);
+  want('their fists are seen to land', seen.blows > 1 && seen.worst < 0.35, seen);
   await run(`const m = window.__m; m.actor.fighter.angry = 14; let n = 0; T.step(3, () => { T.face(m.actor); if (!n && m.actor.person.busy) n = 1; });`);
   const kept = await run<{ health: number }>(`const m = window.__m; m.actor.fighter.angry = 14; hunt.body.health = 100; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); let low = 100; T.step(5, () => { T.face(m.actor); m.actor.fighter.angry = 14; low = Math.min(low, hunt.body.health); }); return { health: low };`);
   await shot('4-guard');

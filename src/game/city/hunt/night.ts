@@ -38,17 +38,19 @@ export const WAVES = 3;
 const off = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** How many come in each of the hall's waves, and when one plays on for its own sake. */
 const HALL = [5, 7, 9];
+/** What share of them comes for whoever has fallen so many times since the last safe place. */
+const EASED = [1, 1, 0.6, 0.48, 0.38, 0.3];
 export const roundOf = (n: number): number => Math.min(26, 3 + n * 2);
 
 export class Night {
   act: Act = 'call';
   /** The wave one is in, from 1. */
   wave = 0;
-  /** Killed since the last safe place: twice, and there are fewer of them. */
+  /** Killed since the last safe place: from the second time on there are fewer of them for each. */
   deaths = 0;
   private time = 0;
   /** So many to be rid of, counted from so many killed. */
-  private lot: { n: number; from: number } | null = null;
+  private lot: { n: number; from: number; whole: number } | null = null;
   private killed = 0;
   private readonly said = new Set<Message | Note>();
   private readonly wait: Array<Message | Note> = [];
@@ -59,9 +61,10 @@ export class Night {
   /** `small` for a phone: fewer of them at a time. */
   constructor(readonly small = false, act: Act = 'call', readonly tale: Tale = { deed: 'left', heard: false }) { this.act = act; this.mira = atFirst(tale); }
 
-  private size(n: number): number { return Math.max(1, Math.round(n * (this.small ? 0.6 : 1) * (this.deaths >= 2 ? 0.6 : 1))); }
+  private size(n: number): number { return Math.max(1, Math.round(n * (this.small ? 0.6 : 1) * EASED[Math.min(this.deaths, EASED.length - 1)])); }
+  private send(whole: number): void { this.lot = { n: this.size(whole), from: this.killed, whole }; }
   /** A wave in the hall: fewer for whoever meets them alone. */
-  private hall(n: number): number { return this.size(HALL[n - 1] * (this.mira === 'gone' ? 0.75 : 1)); }
+  private hall(n: number): number { return HALL[n - 1] * (this.mira === 'gone' ? 0.75 : 1); }
   private go(act: Act): void { this.act = act; this.time = 0; this.lot = null; }
   private tell(id: Message | Note, now = false): void { if (this.said.has(id)) return; this.said.add(id); if (now) { this.wait.unshift(id); this.hush = 0; } else this.wait.push(id); }
 
@@ -84,14 +87,14 @@ export class Night {
   get target(): Pt | null { return this.act === 'brunn' ? CAR_AT : this.act === 'station' ? STATION : null; }
 
   /** Up again at the last safe place: the lot one was at begins anew. */
-  died(): void { this.deaths++; if (this.lot) this.lot = { n: this.lot.n, from: this.killed }; if (this.act === 'wave') this.lot = { n: this.hall(this.wave), from: this.killed }; }
+  died(): void { this.deaths++; if (this.act === 'wave') this.send(this.hall(this.wave)); else if (this.lot) this.send(this.lot.whole); }
 
   private checkpoint(out: NightBeat[]): void { this.deaths = 0; out.push({ do: 'checkpoint' }); }
 
   private next(out: NightBeat[]): void {
     this.wave++;
     this.go('wave');
-    this.lot = { n: this.hall(this.wave), from: this.killed };
+    this.send(this.hall(this.wave));
     this.tell((['wave1', 'wave2', 'wave3'] as const)[this.wave - 1], true);
     out.push({ do: 'wave', n: this.wave }, { do: 'shots', n: this.wave === 1 ? 8 : 4 });
     if (this.wave !== WAVES) return;
@@ -116,11 +119,11 @@ export class Night {
     this.killed = s.killed;
     switch (this.act) {
       case 'call':
-        if (this.time > 7) { this.go('first'); this.tell('miraBar', true); this.lot = { n: 1, from: s.killed }; out.push({ do: 'crowbar' }); if (this.tale.deed === 'opened') out.push({ do: 'line' }); this.checkpoint(out); }
+        if (this.time > 7) { this.go('first'); this.tell('miraBar', true); this.lot = { n: 1, from: s.killed, whole: 1 }; out.push({ do: 'crowbar' }); if (this.tale.deed === 'opened') out.push({ do: 'line' }); this.checkpoint(out); }
         break;
       case 'first':
         if (this.left === 0) {
-          if (!this.armed) { this.armed = true; this.lot = { n: this.size(3), from: s.killed }; this.tell('miraLimbs', true); }
+          if (!this.armed) { this.armed = true; this.send(3); this.tell('miraLimbs', true); }
           else { this.go('brunn'); this.tell('miraCar', true); this.tell('taunt'); this.checkpoint(out); }
         }
         break;
@@ -145,7 +148,7 @@ export class Night {
         if (this.time > 9) { this.go('answer'); out.push({ do: 'phone' }); }
         break;
       case 'rest':
-        if (this.time > (this.wave ? 9 : 4)) { this.wave++; this.go('free'); this.lot = { n: this.size(roundOf(this.wave)), from: s.killed }; if (this.wave > 1) out.push({ do: 'shots', n: 5 }); }
+        if (this.time > (this.wave ? 9 : 4)) { this.wave++; this.go('free'); this.send(roundOf(this.wave)); if (this.wave > 1) out.push({ do: 'shots', n: 5 }); }
         break;
       case 'free':
         if (this.left === 0) { out.push({ do: 'round', n: this.wave }); this.checkpoint(out); this.go('rest'); }

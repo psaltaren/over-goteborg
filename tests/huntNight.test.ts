@@ -10,6 +10,34 @@ const scene = (over: Partial<NightScene> = {}): NightScene => ({ player: [690, -
 const run = (n: Night, seconds: number, s: NightScene): NightBeat[] => { const out: NightBeat[] = []; for (let t = 0; t < seconds; t += 0.1) out.push(...n.update(0.1, s)); return out; };
 const did = (beats: NightBeat[], what: string) => beats.filter((b) => b.do === what).length;
 
+describe('for whoever falls again and again', () => {
+  test('there are fewer of them each time from the second on, and never none', () => {
+    const at = (deaths: number) => { const n = new Night(false, 'station', { deed: 'thrown', heard: true }), s = scene(); run(n, 5, s); for (let i = 0; i < deaths; i++) n.died(); run(n, 1, s); return n.want; };
+    expect([at(0), at(1)]).toEqual([11, 11]);
+    for (let d = 2; d < 6; d++) expect(at(d)).toBeLessThan(at(d - 1));
+    expect(at(20)).toBe(at(5));
+    expect(at(20)).toBeGreaterThanOrEqual(3);
+  });
+  test('in the first fight too', () => {
+    const n = new Night(), s = scene();
+    run(n, 8, s); s.killed = 1; run(n, 1, s);
+    expect(n.left).toBe(3);
+    n.died();
+    expect(n.left).toBe(3);
+    n.died();
+    expect(n.left).toBe(2);
+    for (let i = 0; i < 9; i++) n.died();
+    expect(n.left).toBe(1);
+  });
+  test('and a round for its own sake', () => {
+    const n = new Night(), s = scene();
+    n.free(); run(n, 5, s);
+    const whole = n.left!;
+    n.died(); n.died(); n.died();
+    expect(n.left).toBeLessThan(whole * 0.6);
+  });
+});
+
 describe('the night', () => {
   test('goes from the label to one\'s own phone, one goal at a time', () => {
     const n = new Night(), s = scene();

@@ -935,7 +935,7 @@ export class Hunt implements Stand {
     const { hands, holds, body, marks, me, stage } = this, { feet } = stage.player;
     for (const d of hands) if (!d.holding || !d.able || d.distance(feet) > 1.7) { d.holding = false; hands.delete(d); }
     if (away) { for (const d of hands) d.holding = false; hands.clear(); }
-    if (!hands.size) return;
+    if (!hands.size) { this.let(); return; }
     for (const d of hands) { d.walker.yaw += Math.atan2(Math.sin(Math.atan2(feet.x - d.walker.x, feet.z - d.walker.z) - d.walker.yaw), Math.cos(Math.atan2(feet.x - d.walker.x, feet.z - d.walker.z) - d.walker.yaw)) * Math.min(1, dt * 8); }
     this.bite -= dt;
     if (this.bite <= 0) {
@@ -960,9 +960,13 @@ export class Hunt implements Stand {
       d.reels = Math.max(d.reels, 0.8);
     }
     hands.clear();
+    this.let();
     this.sounds.play('whoosh');
     this.breath = Math.max(this.breath, 0.5);
   }
+
+  /** Nobody has hold of one any more, and the line that said so goes. */
+  private let(): void { for (const line of [text.jakt.held, text.jakt.heldTouch]) this.stage.hud.clearCaption(line); }
 
   /** How long the arms have been where they are, and what the others make of it. */
   private learn(dt: number): void {
@@ -1450,14 +1454,14 @@ export class Hunt implements Stand {
     this.put(x, z, player.yaw);
   }
 
-  /** Nobody gets into the canal, whatever they jump off or drive: along the edge, or back to where they last stood dry. */
+  /** Nobody gets into the canal, whatever they jump off or drive, nor in between the houses, where nobody can follow: along the edge, or back to where they last stood right. */
   private ashore(): void {
     const { player } = this.stage, { feet } = player, { ground, dry } = this;
     // Not over the railing either, to stand on the edge.
-    const edge = (x: number, z: number) => EDGE.some(([a, b]) => ground.wet(x + a, z + b));
+    const edge = (x: number, z: number) => EDGE.some(([a, b]) => ground.wet(x + a, z + b)) || ground.astray(x, z);
     if (edge(feet.x, feet.z)) {
       const near = dry && Math.hypot(feet.x - dry[0], feet.z - dry[1]) < 3 ? dry : null;
-      const c = near || !ground.wet(feet.x, feet.z) ? -1 : ground.nearest(feet.x, feet.z, 12);
+      const c = near || !(ground.wet(feet.x, feet.z) || ground.astray(feet.x, feet.z)) ? -1 : ground.nearest(feet.x, feet.z, 12);
       if (!near && c < 0) { this.dry = [feet.x, feet.z]; return; }
       const to = near ? [[feet.x, near[1]], [near[0], feet.z], near].find(([x, z]) => !edge(x, z)) ?? near : ground.at(c);
       if (this.driving) this.driving.met(0);

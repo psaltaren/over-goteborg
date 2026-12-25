@@ -334,7 +334,7 @@
     "punch": "Punch",
     "guard": "Guard",
     "held": "Someone has hold of you. Press Q again and again to tear loose.",
-    "heldTouch": "Someone has hold of you. Tap Punch again and again to tear loose.",
+    "heldTouch": "Someone has hold of you. Tap Tear again and again.",
     "loose": "You tear yourself loose.",
     "hidden": "Hidden",
     "seen": "You are seen",

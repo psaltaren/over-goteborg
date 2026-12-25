@@ -109,6 +109,13 @@ export class Ground {
 
   open(x: number, z: number): boolean { return this.kind(x, z) !== SHUT; }
 
+  /** In between the houses, where the walls leave a gap that is no way anywhere: nothing open beside it either. */
+  astray(x: number, z: number): boolean {
+    if (this.cell(x, z) < 0) return false;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (this.cell(x + a, z + b) < 0 || this.open(x + a, z + b)) return false;
+    return true;
+  }
+
   /** The nearest place with nothing but open ground for `room` meters around: to stand something large on, off the tracks. */
   berth(x: number, z: number, room: number, reach: number): Pt | null {
     let best: Pt | null = null, off = reach;

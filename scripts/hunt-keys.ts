@@ -27,7 +27,7 @@ async function look(tag: string, touch: boolean, wide = false): Promise<void> {
     const press = async () => { if (touch) await page.tap('.hunt-ask'); else await page.keyboard.press('KeyH'); await rest(250); };
     const run = async (body: string) => { await page.evaluate(`(() => { const { hunt, player } = __us; ${body} })()`); await rest(500); };
     /** What of the picture it lies over. */
-    const over = () => page.evaluate(`(() => { const all = [...document.querySelectorAll('.hunt-keys, .hunt-ask, .hunt-mute:not(.hunt-ask), .hunt-side > *, .hunt-gun, .hunt-stars, .hud-status, .hunt-buttons button, .touch-controls button, .touch-controls .touch-stick, .hud-caption.is-visible')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).opacity !== '0' && e.textContent.trim() !== '');
+    const over = () => page.evaluate(`(() => { const all = [...document.querySelectorAll('.hunt-keys, .hunt-ask, .hunt-mute:not(.hunt-ask), .hunt-side > *, .hunt-gun, .hunt-stars, .hud-status, .hunt-buttons button, .touch-controls button, .touch-controls .touch-stick, .hud-caption.is-on')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).opacity !== '0' && e.textContent.trim() !== '');
       const mine = all.filter((e) => e.matches('.hunt-keys, .hunt-ask')), hit = []; for (const a of mine) for (const b of all) { if (a === b) continue; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) hit.push(a.className + ' / ' + b.className); }
       return hit; })()`) as Promise<string[]>;
     const snap = (n: string) => page.screenshot({ path: `${OUT}/${tag}-${n}.jpg`, type: 'jpeg', quality: 85 });
@@ -47,6 +47,14 @@ async function look(tag: string, touch: boolean, wide = false): Promise<void> {
     want('the pistol and the phones are there once one has them', JSON.stringify(armed).includes('Sikta') && (touch || (JSON.stringify(armed).includes('Ladda') && JSON.stringify(armed).includes('Kasta'))), armed);
     await snap('armed');
     want('and that lies over nothing', (await over()).length === 0, await over());
+    // The longest line there is, in every width of window the game is played in.
+    for (const width of touch ? [] : [800, 960, 1100, 1240, 1280, 1440]) {
+      await page.setViewport({ width, height: 720 });
+      await run("hunt.stage.hud.say('Mira kastar en kofot till dig. Håll in musknappen för ett tungt slag uppifrån, och släpp när den är nära.', 9);");
+      const line = await page.evaluate("(() => { const r = document.querySelector('.hud-caption.is-on').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()");
+      want(`a long line beside it in ${width}`, line === true && (await over()).length === 0, await over());
+    }
+    if (!touch) await page.setViewport({ width: 1280, height: 720 });
     await press();
     want('put away', (await list()).length === 0, await list());
     await open();

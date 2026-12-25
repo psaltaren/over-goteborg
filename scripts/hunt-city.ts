@@ -10,7 +10,8 @@ const TOUCH = process.argv.includes('--touch'), OUT = `shots/hunt/city${TOUCH ? 
 mkdirSync(OUT, { recursive: true });
 const TOOLS = `(() => {
   const { hunt, player } = __us, f = player.feet, h = hunt.horde, T = window.__m = { ends: [], cries: 0, says: [] };
-  T.step = (s, each, rate = 60) => { for (let i = 0; i < Math.round(s * rate); i++) { hunt.crowd?.clear(); each?.(i); __us.step(1 / rate, rate); } };
+  // Nobody about but them, and no cars: one of those ran over whoever was on its way to the phone, one time in ten.
+  T.step = (s, each, rate = 60) => { hunt.traffic.most = 0; for (let i = 0; i < Math.round(s * rate); i++) { hunt.crowd?.clear(); for (const c of [...hunt.traffic.cars]) if (!c.parked) hunt.traffic.remove(c); each?.(i); __us.step(1 / rate, rate); } };
   T.home = (x = 66, z = -306, yaw = 0.6) => { hunt.guardKey = hunt.aimKey = false; hunt.arms.stop(); player.setTouchMovement(0, 0); player.setTouchRunning(false); player.teleport(f.clone().set(x, 18.35, z), yaw); player.pitch = 0; hunt.body.health = 100; hunt.whole = 100; hunt.breath = 1; hunt.wanted.clear(); h.clear(); h.lures.length = 0; h.wait = 1e9; hunt.lab = false; if (hunt.crowd) hunt.crowd.most = 0; hunt.phones = 0; T.step(1); T.ends = []; T.cries = 0; };
   T.one = (far, kind = 'plain', side = 0) => { const s = Math.sin(player.yaw), c = Math.cos(player.yaw), d = h.add([f.x - s * far + c * side, f.z - c * far - s * side], kind); d.walker.yaw = player.yaw; return d; };
   T.off = (d) => { const p = d.doll ? d.doll.middleOfHips : d.person.root.position; return Math.hypot(p.x - f.x, p.z - f.z); };
@@ -47,7 +48,7 @@ try {
   const hush = await run<{ cries: number; cry: number | null }>(`T.home(); const c = T.one(10, 'caller'); T.one(20, 'plain', 3); T.one(22, 'plain', -3); c.mind.rouse([f.x, f.z], 0); let n = 0; while (c.cry === null && n++ < 400) T.step(1 / 60); const was = c.cry; c.hit('chest', [c.walker.x, c.y + 1.3, c.walker.z], [0, 0, 1], 0, 20, 'light', false); T.step(1.5); return { began: was !== null, cries: T.cries, cry: c.cry };`);
   want('struck while it looks up, it calls no one', hush.cries === 0, hush);
 
-  const lure = await run<{ near: number[]; player: number; left: number; rest: number }>(`T.home(); hunt.phones = 2; const all = [T.one(9, 'plain', 1), T.one(10, 'runner', -2), T.one(11, 'heavy', 2)]; for (const d of all) d.mind.rouse([f.x, f.z], 0); player.yaw += 1.2; hunt.toss(); T.step(9, () => { hunt.body.health = 100; }); const l = h.lures[0]; const near = all.map((d) => l ? +Math.hypot(d.walker.x - l.p.x, d.walker.z - l.p.z).toFixed(1) : -1); const min = Math.min(...all.map(T.off)); const flew = l ? Math.hypot(l.p.x - f.x, l.p.z - f.z) : 0; T.step(8); return { near, flew: +flew.toFixed(1), player: +min.toFixed(1), left: hunt.phones, rest: h.lures.length };`);
+  const lure = await run<{ near: number[]; player: number; left: number; rest: number }>(`T.home(); hunt.phones = 2; const all = [T.one(9, 'plain', 1), T.one(10, 'runner', -2), T.one(11, 'heavy', 2)]; for (const d of all) d.mind.rouse([f.x, f.z], 0); player.yaw += 1.2; hunt.toss(); T.step(10, () => { hunt.body.health = 100; }); const l = h.lures[0]; const near = all.map((d) => l ? +Math.hypot(d.walker.x - l.p.x, d.walker.z - l.p.z).toFixed(1) : -1); const min = Math.min(...all.map(T.off)); const flew = l ? Math.hypot(l.p.x - f.x, l.p.z - f.z) : 0; T.step(8); return { near, flew: +flew.toFixed(1), player: +min.toFixed(1), left: hunt.phones, rest: h.lures.length };`);
   want('they go where the phone rings', lure.near.every((n, i) => n >= 0 && n < (i === 2 ? 7 : 2.5)) && lure.left === 1 && lure.rest === 0, lure);
 
   // A tram, and a phone between its rails.

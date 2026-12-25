@@ -10,6 +10,23 @@ const senses = (more: Partial<Senses> = {}): Senses => ({ x: 0, z: 0, yaw: 0, pl
 /** Walks one about by itself for so many seconds. */
 const walk = (u: Undead, seconds: number, s: Senses) => { for (let i = 0; i < seconds * 30; i++) { const go = u.think(1 / 30, s); if (!go) continue; const dx = go.to[0] - s.x, dz = go.to[1] - s.z, d = Math.hypot(dx, dz); if (d > go.near) { s.x += (dx / d) * go.speed / 30; s.z += (dz / d) * go.speed / 30; s.yaw = Math.atan2(dx, dz); } } return s; };
 
+describe('in between the houses', () => {
+  // Open but for a block with a gap in it a meter wide, which the map does not know.
+  const kinds = new Uint8Array(400).fill(1);
+  for (let i = 5; i < 15; i++) for (let j = 5; j < 15; j++) kinds[i * 20 + j] = 0;
+  const g = new Ground({ x0: 0, z0: 0, w: 20, h: 20, runs: '', points: [], drive: [] }, kinds);
+  test('beside a wall is right, and farther in is not', () => {
+    expect(g.astray(3.5, 10)).toBe(false);
+    expect(g.astray(5.4, 10)).toBe(false);
+    expect(g.astray(6.6, 10)).toBe(true);
+    expect(g.astray(10, 10)).toBe(true);
+  });
+  test('off the map there is nothing to be sure of', () => {
+    expect(g.astray(-3, 10)).toBe(false);
+    expect(g.astray(25, 25)).toBe(false);
+  });
+});
+
 describe('the kinds', () => {
   test('one light blow more or less: the runner falls to what the plain one stands, and the heavy to neither', () => {
     const takes = (kind: Kind) => { const w = new Wounds(KINDS[kind].takes); let n = 0; while (!w.dead && n < 20) { w.take('head', 45, 'light'); n++; } return n; };

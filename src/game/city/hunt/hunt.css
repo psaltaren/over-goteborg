@@ -86,8 +86,9 @@
 .is-touch .hunt-stars { top: 118px; right: 14px; }
 .is-touch .hunt-side { top: 80px; left: 12px; gap: 5px; max-width: calc(100% - 150px); }
 .is-touch .hunt-eye { left: 16px; bottom: 200px; transform: none; }
-/* Between the stick and the buttons there is room for a narrow line. */
-.is-touch .hud-caption { left: 12px; right: auto; bottom: 244px; max-width: calc(100% - 194px); transform: none; text-align: left; }
+/* What is told stands where the phone's message comes, or below it, never over the player's back. */
+.is-touch .hud-caption { left: 12px; right: auto; top: 200px; bottom: auto !important; max-width: calc(100% - 24px); transform: none; text-align: left; }
+@media (min-height: 501px) { .is-touch:has(.hunt-phone.is-on) .hud-caption { top: 300px; max-width: calc(100% - 104px); } }
 .is-touch .hunt-turbo { left: auto; right: 16px; bottom: 178px; --at: none; }
 .hunt-dead.is-taken { background: #050a1cc4; }
 .hunt-dead.is-taken h2 { font-size: clamp(64px, 17vw, 150px); font-weight: 800; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 60px #2f7bffb0, 0 0 8px #0008; }
@@ -171,10 +172,10 @@
 .is-touch .hunt-life { padding-left: 10px; }
 .is-touch .hunt-goal { font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .hunt-wave u { animation: none; transform: scaleY(0.7); } .hunt-phone { transition: none; } .hunt-life.is-low, .hunt-turbo.is-ready { animation: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
-/* A small phone upright: two rows, and the line lower. */
-@media (min-height: 501px) and (max-height: 640px) { .is-touch .hunt-side { gap: 2px; } .hunt-buttons { grid-template: 'sneak aim guard' 60px 'toss strike strike' 84px / 60px 60px 60px; gap: 8px; } .hunt-buttons button { width: 60px; height: 60px; } .hunt-buttons .is-strike { justify-self: end; } .is-touch .hunt-phone { top: 170px; padding: 5px 12px 6px; } .is-touch .hunt-phone p { font-size: 15px; line-height: 1.35; } .is-touch .hud-caption { bottom: 168px; max-width: calc(100% - 232px); } }
+/* A small phone upright: two rows, and what is told in the goal's place while someone calls. */
+@media (min-height: 501px) and (max-height: 640px) { .is-touch .hunt-side { gap: 2px; } .hunt-buttons { grid-template: 'sneak aim guard' 60px 'toss strike strike' 84px / 60px 60px 60px; gap: 8px; } .hunt-buttons button { width: 60px; height: 60px; } .hunt-buttons .is-strike { justify-self: end; } .is-touch .hunt-phone { top: 170px; padding: 5px 12px 6px; } .is-touch .hunt-phone p { font-size: 15px; line-height: 1.35; } .is-touch .hud-caption { top: 170px; font-size: 15px; } .is-touch:has(.hunt-phone.is-on) .hud-caption { top: 82px; max-width: calc(100% - 110px); } .is-touch:has(.hunt-phone.is-on):has(.hud-caption.is-on) :is(.hunt-goal, .hunt-task) { visibility: hidden; } }
 /* A phone on its side has less height: the same, lower and wider. */
-@media (max-height: 500px) { .is-touch .hud-caption { left: 50%; bottom: 24px; max-width: calc(100% - 460px); transform: translateX(-50%); } .is-touch .hunt-held { top: 55%; } .is-touch .hunt-phone { top: 8px; left: 212px; width: calc(100% - 410px); padding: 6px 12px 7px; transform: translateY(-260px); } .is-touch .hunt-phone p { font-size: 14px; line-height: 1.35; } .is-touch .hunt-gun { top: auto; right: 226px; bottom: 84px; } .hunt-buttons { grid-template: 'sneak aim guard' 60px 'toss strike strike' 84px / 60px 60px 60px; gap: 8px; bottom: 78px; } .hunt-buttons button { width: 60px; height: 60px; } .hunt-buttons .is-strike { justify-self: end; } .is-touch .hunt-eye { left: 154px; bottom: 28px; } .is-touch .hunt-turbo { bottom: 84px; } .is-touch .hunt-stars { top: 70px; right: 130px; } .is-touch .touch-walk { grid-template-columns: none; grid-auto-flow: column; max-width: none; } .is-touch .touch-walk [data-action='use'] { grid-column: auto; } }
+@media (max-height: 500px) { .is-touch .hud-caption { left: 50%; top: auto; bottom: 24px !important; max-width: calc(100% - 460px); transform: translateX(-50%); } .is-touch .hunt-held { top: 55%; } .is-touch .hunt-phone { top: 8px; left: 212px; width: calc(100% - 410px); padding: 6px 12px 7px; transform: translateY(-260px); } .is-touch .hunt-phone p { font-size: 14px; line-height: 1.35; } .is-touch .hunt-gun { top: auto; right: 226px; bottom: 84px; } .hunt-buttons { grid-template: 'sneak aim guard' 60px 'toss strike strike' 84px / 60px 60px 60px; gap: 8px; bottom: 78px; } .hunt-buttons button { width: 60px; height: 60px; } .hunt-buttons .is-strike { justify-self: end; } .is-touch .hunt-eye { left: 154px; bottom: 28px; } .is-touch .hunt-turbo { bottom: 84px; } .is-touch .hunt-stars { top: 70px; right: 130px; } .is-touch .touch-walk { grid-template-columns: none; grid-auto-flow: column; max-width: none; } .is-touch .touch-walk [data-action='use'] { grid-column: auto; } }
 
 @media (max-height: 500px) { .is-touch .hunt-keys { left: 340px; top: 10px; max-width: calc(100% - 540px); padding: 7px 12px; gap: 3px; font-size: 12px; } }
 
@@ -184,3 +185,7 @@
 .hunt::before { top: 0; transform-origin: top; }
 .hunt::after { bottom: 0; transform-origin: bottom; }
 .hunt-outro .hunt::before, .hunt-outro .hunt::after { transform: none; }
+/* On an upright phone they share a place, and what is told now goes before the list. */
+@media (min-height: 501px) { .is-touch:has(.hud-caption.is-on) .hunt-keys { opacity: 0; } }
+/* In a narrow window the list of keys reaches the middle, where the line is: beside it, then. */
+@media (max-width: 1240px) { .game:not(.is-touch):has(.hunt-keys:not([hidden])) .hud-caption { left: 329px; max-width: calc(100% - 353px); transform: none; } }

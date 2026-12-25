@@ -63,7 +63,7 @@ async function thumbs(name: string, width: number, height: number): Promise<void
   want('the stick comes to the thumb and goes home', floats.ahead > 0.5 && Math.hypot(near.x - low.x, near.y - low.y) < 2 && Math.hypot(home.x - stick.x, home.y - stick.y) < 2, { floats, near, home });
 
   /** What lies over what, or off the screen. */
-  const over = () => page.evaluate(`(() => { const all = [...document.querySelectorAll('.hunt-mute, .hunt-side > *, .hunt-gun, .hunt-stars, .hunt-eye, .hunt-turbo, .hunt-phone.is-on, .hud-status, .hunt-buttons button, .touch-controls button, .touch-stick, .hud-caption.is-visible')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).opacity !== '0').map((e) => [e.className || e.dataset.action, e.getBoundingClientRect()]).filter(([, r]) => r.width);
+  const over = () => page.evaluate(`(() => { const all = [...document.querySelectorAll('.hunt-mute, .hunt-side > *, .hunt-gun, .hunt-stars, .hunt-eye, .hunt-turbo, .hunt-phone.is-on, .hud-status, .hunt-buttons button, .touch-controls button, .touch-stick, .hud-caption.is-on')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).opacity !== '0' && getComputedStyle(e).visibility !== 'hidden').map((e) => [e.className || e.dataset.action, e.getBoundingClientRect()]).filter(([, r]) => r.width);
     return all.flatMap(([n, r], i) => [...(r.top < 0 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight ? [n + ' off the screen'] : []), ...all.slice(i + 1).filter(([, q]) => r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([m]) => n + ' over ' + m)]); })()`) as Promise<string[]>;
   const shown = () => page.$$eval('.hunt-buttons button', (b) => b.filter((x) => !(x as HTMLElement).hidden).map((x) => x.className.split(' ')[0].slice(3)));
   const look = async (what: string, buttons: string[]) => {
@@ -80,12 +80,22 @@ async function thumbs(name: string, width: number, height: number): Promise<void
   await run2('evening.rider.use(); step(0.3);');
   await look('scooter', []);
   await run2("evening.rider.use(); step(0.3); hunt.arms.gun.give(8); hunt.arms.hasBar = true; hunt.phones = 2; hunt.panel.setStars(3, false); hunt.panel.setTask('Ett litet uppdrag på vägen'); hunt.stage.hud.say(hunt.stage.touchMode ? 'Mira kastar en kofot till dig. Håll in Slå för ett tungt slag uppifrån.' : '', 9); player.teleport(f.clone().set(66, 18.35, -306), 0.6); step(0.2); const p = document.querySelector('.hunt-phone'); p.classList.add('is-on'); p.querySelector('p').textContent = 'Kväll, Elias. Ett bud till, sedan är du klar. Paketet står vid entrén.';");
+  // The line lies over nobody's back: the player is seen from the hat to the shoes between it and the edge below.
+  const seen = (await run2(`const c = document.querySelector('.hud-caption').getBoundingClientRect(), p = document.querySelector('.hunt-phone').getBoundingClientRect(), at = f.clone(); at.y += 1.45; at.project(player.camera); const y = (1 - at.y) / 2 * innerHeight, x = (at.x + 1) / 2 * innerWidth; return { chest: Math.round(y), across: Math.round(x), line: [Math.round(c.top), Math.round(c.bottom)], call: Math.round(p.bottom) };`)) as { chest: number; line: number[] };
+  want('what is told does not lie over the player', seen.line[1] < seen.chest || seen.line[0] > seen.chest + 60, seen);
   await look('armed', ['sneak', 'strike', 'aim', 'guard', 'toss']);
   // Up with the pistol, someone a little beside the sight: it is drawn there, and a drag on the button still turns.
   // Nobody passing, on foot or in a car: one who bumps into the player moves the aim.
   const drawn = (await run2(`hunt.traffic.most = 0; hunt.traffic.cars.length = 0; const only = step; step = (t) => { for (let i = 0; i < t * 10; i++) { hunt.crowd.clear(); only(0.1); } }; const y = player.yaw, turned = [], off = [], went = [], others = []; for (const by of [-0.1, 0.06]) { hunt.aimKey = false; h.clear(); player.yaw = y; player.pitch = 0; step(0.5); hunt.aimKey = true; step(0.8); const d = h.add([f.x - Math.sin(y + by) * 9, f.z - Math.cos(y + by) * 9]), at = d.person.root.position, x0 = at.x, z0 = at.z; d.mind.think = () => null; d.attack = () => null; step(1.2); went.push(+Math.hypot(at.x - x0, at.z - z0).toFixed(2)); others.push(h.all.filter((o) => !o.dead).length); turned.push(+(player.yaw - y).toFixed(3)); const s = Math.sin(player.yaw), c = Math.cos(player.yaw), r = hunt.rear; off.push(+Math.abs((at.x - r.x) * c - (at.z - r.z) * s).toFixed(2)); } return { turned, off, went, others, label: document.querySelector('.is-strike').textContent };`)) as { turned: number[]; off: number[]; label: string };
   want('the pistol is drawn onto them, and the button fires', drawn.off.every((o) => o < 0.2) && Math.max(...drawn.turned.map(Math.abs)) > 0.03 && drawn.label === 'Skjut', drawn);
   await look('aiming', ['sneak', 'strike', 'aim', 'guard', 'toss']);
+  // Held: the button and the line say the same, and the line goes with the hold.
+  await run2("hunt.aimKey = false; h.clear(); step(0.6); player.pitch = 0; const d = h.add([f.x - Math.sin(player.yaw) * 0.9, f.z - Math.cos(player.yaw) * 0.9]); d.mind.rouse([f.x, f.z], 1.5); for (let i = 0; i < 40 && !hunt.hands.size; i++) step(0.1); step(0.2);");
+  const hold = (await run2("return { held: hunt.hands.size, label: document.querySelector('.hunt-buttons .is-strike').textContent, line: document.querySelector('.hud-caption.is-on')?.textContent ?? '' };")) as { held: number; label: string; line: string };
+  want('held, the line names the button', hold.held === 1 && hold.line.includes(hold.label), hold);
+  await look('held', ['strike']);
+  const free = (await run2("for (let i = 0; i < 40 && hunt.hands.size; i++) { hunt.body.health = 100; hunt.attack(); step(0.1); } h.clear(); step(0.1); return { held: hunt.hands.size, line: document.querySelector('.hud-caption.is-on')?.textContent ?? '' };")) as { held: number; line: string };
+  want('loose, the line is gone', !free.held && !free.line, free);
   const strike = await middle('.hunt-buttons .is-strike'), yaw = (await run2('return player.yaw;')) as number;
   await send('touchStart', [{ ...strike, id: 5 }]);
   await send('touchMove', [{ x: strike.x - 60, y: strike.y, id: 5 }]);

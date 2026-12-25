@@ -24,3 +24,6 @@ public/audio/*.mp3
 
 # Renderings of the pages (render.py)
 .sida-fran-bild/
+
+# What people trying the game out did (hunt/diary.ts): stays on this computer
+playtest/

@@ -130,6 +130,42 @@ describe('the cars nose to nose', () => {
   }, 30_000);
 });
 
+describe('someone who stands in the street', () => {
+  test('is driven round, and not over', () => {
+    // Before the station, where the evening begins.
+    const t = new Traffic(streets, 14, chance(3)), w = world(66, -306, { souls: [{ x: 66, z: -306, seen: 1 }], visible: () => true });
+    let near = Infinity, longest = 0, by = 0;
+    const was = new Map<number, boolean>();
+    for (let s = 0; s < 300; s += DT) {
+      t.update(DT, w);
+      for (const c of t.cars) {
+        longest = Math.max(longest, c.still);
+        near = Math.min(near, Math.max(0, Math.hypot(c.x - 66, c.z + 306)));
+        const far = Math.hypot(c.x - 66, c.z + 306) > 8, west = c.x > 66;
+        if (far && was.has(c.id) && was.get(c.id) !== west && Math.hypot(c.x - 66, c.z + 306) < 14) by++;
+        if (far) was.set(c.id, west);
+      }
+    }
+    expect(by).toBeGreaterThan(4);
+    expect(near).toBeGreaterThan(1.5);
+    expect(longest).toBeLessThan(25);
+  });
+});
+
+describe('cars left at the kerb', () => {
+  test('stand out of the way: off the lanes, the rails and the walls, and the street goes on past them', () => {
+    const t = new Traffic(streets, 10, chance(5)), w = world(700, -540);
+    t.kerbs = 8;
+    let longest = 0;
+    for (let s = 0; s < 120; s += DT) { t.update(DT, w); for (const c of t.cars) if (!c.kerb) longest = Math.max(longest, c.still); }
+    const stood = t.cars.filter((c) => c.kerb);
+    expect(stood.length).toBe(8);
+    for (const c of stood) for (const [x, z] of corners(c.foot, 1)) expect([SHUT, TRACK]).not.toContain(streets.ground.kind(x, z));
+    expect(t.cars.length - stood.length).toBe(10);
+    expect(longest).toBeLessThan(25);
+  });
+});
+
 describe('the car one drives', () => {
   test('gets up speed, turns only as it rolls, and stops at a wall', () => {
     const d = new Driving(0);

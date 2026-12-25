@@ -3,6 +3,7 @@
 // builder (`world/streetOsm.ts`), with quay walls where the ground meets the water and no road crosses it. `CityWorld`
 // builds the squares near the player and takes the far ones down.
 
+import { layCanal, type Way } from './canal';
 import type { Group, Mesh, MeshBasicMaterial } from 'three';
 import { rgb } from '../gfx/color';
 import type { Physics, StaticCollider } from '../physics';
@@ -181,6 +182,8 @@ export class Tiles {
   /** The tram tracks to lay in each square: not known yet (undefined), or none to be had (null, offline). */
   private rails: Rails | null | undefined = undefined;
 
+  /** The water a good meter down, with quays and bridges (`canal.ts`): the hunt's. */
+  sunk = false;
   /** The look the squares are built in, one for each square (the evening's, `evening/houses.ts`): plain without. */
   look: ((seed: number) => StreetLook & { shop(x: number, z: number): void; finish(s: Section): () => void }) | null = null;
 
@@ -218,14 +221,19 @@ export class Tiles {
     // The whole city is paved between its houses: the parks, squares and water come as areas of their own. One base for
     // every square, so no seam shows where a square that reads as suburb meets one that reads as city.
     const look = this.look?.(seed);
-    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, { ...squarePlace(rect, seed), look, posts: file.lamps && unpack(file.lamps, 0, file.lamps.length / 2).map(([x, z]) => [x + cx, z + cz]) });
+    const built = yield* streetOsmSteps(s, this.physics, { ...file, entrance: null, urban: true }, { ...squarePlace(rect, seed), sunk: this.sunk, look, posts: file.lamps && unpack(file.lamps, 0, file.lamps.length / 2).map(([x, z]) => [x + cx, z + cz]) });
     yield;
     const real = file.houses ? yield* houseSteps(s, this.physics, file.houses, cx, cz, this.phone, look ? (x, z) => look.shop(x, z) : null) : null;
     const furniture = key === SQUARE_TILE && known !== 'failed' ? layDrottningtorget(s, this.physics, letters[0]) : [];
     if (known !== 'failed') furniture.push(...laySights(s, this.physics, key, this.phone, !!look));
     yield;
     const quay: StaticCollider[] = [];
-    for (const [a, b] of quayWalls(file)) {
+    if (this.sunk) {
+      const areas = file.areas.filter((a) => a[0] === WATER).map((area) => { const rings: Pt[][] = []; for (let at = 1; at < area.length; at += 1 + 2 * area[at]) rings.push(unpack(area, at + 1, area[at])); return rings; });
+      const ways: Way[] = file.roads.map((r) => ({ line: unpack(r, 3, (r.length - 3) / 2), half: r[1] / 20 }));
+      for (const line of this.rails?.lines(rect) ?? []) ways.push({ line: line.map(([x, z]): Pt => [x - cx, z - cz]), half: 1.4 });
+      quay.push(...(yield* layCanal(s, this.physics, areas, ways, cx, cz, STREET_Y, TILE / 2)));
+    } else for (const [a, b] of quayWalls(file)) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 0.2) continue;
       const centre = { x: cx + (a[0] + b[0]) / 2, y: STREET_Y + (QUAY.up - QUAY.down) / 2, z: cz + (a[1] + b[1]) / 2 };

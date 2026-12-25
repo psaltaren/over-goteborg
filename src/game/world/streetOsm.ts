@@ -68,6 +68,8 @@ export interface StreetPlace {
   inflate: number;
   /** A number of the street's own, for the choices made by chance. */
   seed: number;
+  /** Leaves a hole in the ground where the water is, for `city/canal.ts` to fill. */
+  sunk?: boolean;
   /** Builds the walls and the lamps' light its own way, instead of the plain facades below (the city's evening look). */
   look?: StreetLook;
 }
@@ -112,6 +114,8 @@ const PLINTH = (p: Vector3): RGB => mix(rgb(0x6c665e), rgb(0x857e74), fbm3(p.x *
 const GRASS = (p: Vector3): RGB => mix(rgb(0x4d6a34), rgb(0x7a8f48), fbm3(p.x * 0.05, 0, p.z * 0.05, 3, 311) * 0.8 + fbm3(p.x * 0.6, 0, p.z * 0.6, 1, 312) * 0.25);
 const WOOD = (p: Vector3): RGB => mix(rgb(0x2e4a26), rgb(0x46603a), fbm3(p.x * 0.08, 0, p.z * 0.08, 3, 313));
 const WATER = (p: Vector3): RGB => mix(rgb(0x5a7c98), rgb(0x9ab4c8), fbm3(p.x * 0.02, 0, p.z * 0.03, 3, 501) * 0.7 + fbm3(p.x * 0.3, 0, p.z * 0.1, 2, 502) * 0.3);
+/** The water's own colour, for whoever lays it lower down (`city/canal.ts`). */
+export const waterPaint = WATER;
 const GRAVEL = (p: Vector3): RGB => mix(rgb(0xa89c86), rgb(0xc2b8a2), fbm3(p.x * 0.5, 0, p.z * 0.5, 2, 604));
 const SAND = (p: Vector3): RGB => mix(rgb(0xd2c29a), rgb(0xe2d6b2), fbm3(p.x * 0.5, 0, p.z * 0.5, 2, 605));
 /** By area kind (see the file's `format`): paint and height. */
@@ -306,7 +310,8 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
     b.gridQuad(new Vector3(x0, y, z0), new Vector3(x0, y, z1), new Vector3(x1, y, z1), new Vector3(x1, y, z0), paint, cell);
   };
   const yb = G + LAYER.base;
-  if (!keepClear.length) flat(s.lit, X0, X1, Z0, Z1, yb, base, 12);
+  if (at.sunk) { /* Laid below, once it is known where the water is. */ }
+  else if (!keepClear.length) flat(s.lit, X0, X1, Z0, Z1, yb, base, 12);
   else {
     flat(s.lit, X0, X1, Z0, hole.z0, yb, base, 12);
     flat(s.lit, X0, X1, hole.z1, Z1, yb, base, 12);
@@ -318,7 +323,29 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
    * A triangle of the ground, less what lies under the square (`hole`): hidden under its paving, but in plain view down
    * the well of its stairs, or across the hall out of a door.
    */
+  const wells: Array<{ t: Vector2[]; x0: number; x1: number; z0: number; z1: number }> = [];
+  if (at.sunk) for (const area of file.areas) {
+    if (area[0] !== 2) continue;
+    const [outer, ...holes] = areaRings(area, laid), all = [outer, ...holes].flat();
+    if (outer.length < 3) continue;
+    for (const [i, j, k] of ShapeUtils.triangulateShape(outer, holes)) {
+      const t = [all[i], all[j], all[k]], xs = t.map((p) => p.x), zs = t.map((p) => p.y);
+      if (Math.abs(ShapeUtils.area(t)) > 1e-4) wells.push({ t, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+    }
+  }
+  /** The roads go over the water; whatever else there is stops at the quay. */
+  let bridges = false;
   const groundTri = (a: Vector3, b: Vector3, c: Vector3, paint: (p: Vector3) => RGB) => {
+    if (wells.length && !bridges) {
+      const [x0, x1, z0, z1] = [Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x), Math.min(a.z, b.z, c.z), Math.max(a.z, b.z, c.z)];
+      const met = wells.filter((w) => w.x0 < x1 && w.x1 > x0 && w.z0 < z1 && w.z1 > z0);
+      if (met.length) {
+        let left = [[a, b, c]];
+        for (const w of met) left = left.flatMap((p) => less(p, w.t));
+        for (const p of left) for (let i = 1; i + 1 < p.length; i++) s.lit.tri(p[0], p[i], p[i + 1], paint);
+        return;
+      }
+    }
     if (!hits(hole, Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x), Math.min(a.z, b.z, c.z), Math.max(a.z, b.z, c.z))) {
       s.lit.tri(a, b, c, paint);
       return;
@@ -356,15 +383,22 @@ export function* streetOsmSteps(s: Section, physics: Physics, file: StreetFile, 
     }
   };
 
+  if (at.sunk) for (let x = X0; x < X1 - 0.01; x += 12.5) for (let z = Z0; z < Z1 - 0.01; z += 12.5) {
+    const [x1, z1] = [Math.min(X1, x + 12.5), Math.min(Z1, z + 12.5)], p = [new Vector3(x, yb, z), new Vector3(x, yb, z1), new Vector3(x1, yb, z1), new Vector3(x1, yb, z)];
+    groundTri(p[0], p[1], p[2], base);
+    groundTri(p[0], p[2], p[3], base);
+  }
   yield;
   // Parks, woods, water and squares.
   for (const area of file.areas) {
+    if (at.sunk && area[0] === 2) continue;
     const [paint, dy] = GROUNDS[area[0]] ?? GROUNDS[0];
     polygon(areaRings(area, laid), G + dy, paint);
   }
 
   yield;
   // Roads, pedestrian streets and paths: a strip along each, overlapping at the bends.
+  bridges = true;
   const roadPaint = [ASPHALT, PAVING, GRAVEL];
   const roadY = [LAYER.road, LAYER.pedestrian, LAYER.path];
   const roads = file.roads.map((road) => ({ kind: road[0], width: road[1] / 10, name: road[2], line: points(road, 3, (road.length - 3) / 2, laid) }));
@@ -617,6 +651,28 @@ function cutOut(poly: Vector3[], r: Rect): Vector3[][] {
   };
   const between = clip(clip(poly, (v) => v.x - r.x0), (v) => r.x1 - v.x);
   return [clip(poly, (v) => r.x0 - v.x), clip(poly, (v) => v.x - r.x1), clip(between, (v) => r.z0 - v.z), clip(between, (v) => v.z - r.z1)].filter((p) => p.length >= 3);
+}
+
+/** What is left of a flat convex piece outside a triangle, as convex pieces wound the same way. */
+export function less(poly: Vector3[], t: Vector2[]): Vector3[][] {
+  const turn = Math.sign(ShapeUtils.area(t)) || 1, out: Vector3[][] = [];
+  let rest = poly;
+  for (let e = 0; e < 3 && rest.length > 2; e++) {
+    const p = t[e], q = t[(e + 1) % 3], side = (v: Vector3) => ((q.x - p.x) * (v.z - p.y) - (q.y - p.y) * (v.x - p.x)) * turn;
+    const cut = (sign: number): Vector3[] => {
+      const got: Vector3[] = [];
+      rest.forEach((b, i) => {
+        const a = rest[(i + rest.length - 1) % rest.length], sa = side(a) * sign, sb = side(b) * sign;
+        if (sa > 0 !== sb > 0 && sa !== sb) got.push(a.clone().lerp(b, sa / (sa - sb)));
+        if (sb > 0) got.push(b);
+      });
+      return got;
+    };
+    const outside = cut(-1);
+    if (outside.length > 2 && Math.abs(ShapeUtils.area(outside.map((v) => new Vector2(v.x, v.z)))) > 1e-5) out.push(outside);
+    rest = cut(1);
+  }
+  return out;
 }
 
 /** A ring moved out by `by` at every corner (mitred, and never more than twice as far at a sharp one). */

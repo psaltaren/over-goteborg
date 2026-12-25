@@ -1,6 +1,7 @@
 // All of them together: where they come from, what they hear, whose turn it is, what runs into them, and what has come
 // off. What strikes them (a bar, a bullet, a bonnet) is told here, and here it is decided what comes of it.
 
+import { WATER_DOWN } from '../geo';
 import { Color, Matrix4, Quaternion, Vector3, type Camera, type Group } from 'three';
 import { inFootprint, type Footprint } from '../aside';
 import type { Pt } from '../geo';
@@ -168,9 +169,11 @@ export class Horde {
   private drown(d: Dead): void {
     if (!d.doll || d.sunk) { if (d.sunk && d.over > 1.6) d.over = 200; return; }
     const h = d.doll.middleOfHips, { ground, around, sounds } = this.yard;
-    if (!ground.wet(h.x, h.z)) return;
-    const top = around.height(h.x, h.z);
-    if (h.y > top - 0.05) return;
+    if (!d.drops && !ground.wet(h.x, h.z)) return;
+    // The water stands a good way down.
+    const top = around.height(h.x, h.z) - WATER_DOWN;
+    if (h.y < top + WATER_DOWN - 0.05) d.drops = true;
+    if (h.y > top + 0.1) return;
     d.sunk = true;
     const was = d.dead;
     d.wounds.dead = true;

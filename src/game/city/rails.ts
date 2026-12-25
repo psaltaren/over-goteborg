@@ -98,6 +98,9 @@ export class Rails {
     }
   }
 
+  /** The tracks' lines that may reach into a square, for the bridges under them. */
+  lines(rect: Rect): Pt[][] { return this.tracks.filter((t) => meets(t.box, rect)).map((t) => t.pts); }
+
   /** Where a link's poles stand: one every `TRAM_POLES.every` meters, on the side away from other tracks. */
   private placePoles(l: Link, index: TrackIndex): void {
     const { every, keep, out } = TRAM_POLES;

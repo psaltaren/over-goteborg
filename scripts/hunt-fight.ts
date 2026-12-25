@@ -18,6 +18,8 @@ const TOOLS = `(() => {
     all.forEach((a, i) => { m = Math.min(m, Math.hypot(a.walker.x - f.x, a.walker.z - f.z)); all.slice(i + 1).forEach((b) => { m = Math.min(m, Math.hypot(a.walker.x - b.walker.x, a.walker.z - b.walker.z)); }); }); return m; };
   T.put = (a, d) => { const x = f.x - Math.sin(player.yaw) * d, z = f.z - Math.cos(player.yaw) * d; a.walker.x = x; a.walker.z = z; a.walker.speed = 0; };
   T.step = (s, each) => { for (let i = 0; i < s * 30; i++) { each?.(i); __us.step(1 / 30, 30); T.least = Math.min(T.least, T.gap()); if (!T.law) hunt.crowd.clear(); } };
+  // The street before the station has cars in it since 25 December: these scenes are about blows.
+  hunt.traffic.most = hunt.traffic.kerbs = 0; hunt.traffic.cars.length = 0;
   T.stop = () => { player.setTouchMovement(0, 0); player.setTouchRunning(false); };
   T.home = () => { T.stop(); player.teleport(f.clone().set(66, 18.35, -306), 0.6); hunt.body.health = 100; hunt.wanted.clear(); T.step(0.5); };
   // Seen from the side, both of them in the picture.
@@ -54,6 +56,8 @@ try {
   want('running into someone knocks them down', ran.fell && ran.least > 0.6, ran);
 
   // Blow for blow with someone who does not take it.
+  // Whoever was run down there may be up again and angry by now: this is between two.
+  await run(`for (const m of hunt.crowd.minds) { m.actor.fighter.calm(); m.actor.fighter.rouse = () => {}; } T.home();`);
   const fought = await run<{ wound: boolean }>(`T.home(); const m = T.someone(); T.put(m.actor, 1); m.actor.fighter.grit = 3; m.actor.fighter.left = 3; T.face(m.actor); T.step(0.2, () => { m.rest = 9; }); hunt.punch(); window.__m = m; T.crimes = 0; return { wound: true };`);
   await new Promise((r) => setTimeout(r, 260));
   await run('T.step(0.1)');

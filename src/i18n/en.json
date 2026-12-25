@@ -143,6 +143,10 @@
         "Sound on and off"
       ],
       [
+        "H",
+        "Show or hide the controls in the game"
+      ],
+      [
         "Esc",
         "Pause"
       ]

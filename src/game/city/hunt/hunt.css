@@ -111,6 +111,16 @@
 .hunt-call { padding: 5px 10px 7px; gap: 4px; font-size: 13px; transform: translate(-50%, -100%); }
 .hunt-call i { width: 92px; height: 5px; }
 .hunt-call b { background: #ff8a4a; transform: scaleX(var(--done, 0)); }
+/* What the keys do right now, for as long as one wants it there. */
+.hunt-keys { position: absolute; left: 24px; bottom: 24px; display: grid; gap: 5px; margin: 0; padding: 10px 14px 11px; border-radius: 4px; background: #06070cc7; font-size: 14px; }
+.hunt-keys[hidden] { display: none; }
+.hunt-keys div { display: grid; grid-template-columns: 92px auto; gap: 10px; align-items: center; }
+.hunt-keys dt { display: flex; gap: 4px; }
+.hunt-keys dd { margin: 0; color: #e6e8ee; }
+.is-touch .hunt-keys { left: 12px; top: 196px; bottom: auto; max-width: calc(100% - 184px); }
+.is-touch .hunt-keys kbd { display: inline-block; }
+.is-touch .hunt-keys div { grid-template-columns: 58px auto; }
+.hud .hud-help { display: none; }
 /* All of it as the start page has it: heavy white capitals, amber for where, red for danger, and black behind. */
 .hud-status { left: 24px; top: 20px; transform: none; min-width: 0; padding: 0 0 0 14px; border: 0; border-left: 3px solid #c8232c; border-radius: 0; background: none; box-shadow: none; text-align: left; color: #fff; text-shadow: 0 1px 10px #000, 0 0 2px #000; }
 .hud.is-city .hud-status { padding-left: 14px; }
@@ -134,11 +144,16 @@
 .hunt-phone.is-mira { border-top-color: #ffd45e; }
 .hunt-mute, .hunt-gun, .hunt-eye, .hunt-turbo, .hunt-held, .hunt-call, .hunt-grade { border-radius: 4px; background: #06070cd9; }
 .hunt-mute { right: 24px; }
-.hunt-stars { right: 128px; top: 27px; }
+.hunt-ask, .hunt-ask[aria-pressed='false'] { right: 118px; color: #ffffff8c; }
+.hunt-ask[aria-pressed='true'] { color: #ffd45e; }
+.is-touch .hunt-ask { right: 140px; }
+.hunt-stars { right: 222px; top: 27px; }
 .hunt-turbo b, .hunt-held b { background: #ffd45e; }
 .hunt-eye.is-seen { background: #a51d1d; }
 .is-touch .hud-status { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); padding-left: 10px; }
 .is-touch .hud-title { font-size: 16px; }
+/* Upright there is one line for the place, beside three buttons. */
+@media (max-width: 500px) { .is-touch .hud-status { max-width: calc(100% - 206px); } .is-touch .hud-title { overflow: hidden; font-size: 13px; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; } }
 .is-touch .hud-line { font-size: 11px; }
 .is-touch .hunt-side { top: 62px; }
 .is-touch .hunt-life { padding-left: 10px; }
@@ -146,6 +161,8 @@
 @media (prefers-reduced-motion: reduce) { .hunt-wave u { animation: none; transform: scaleY(0.7); } .hunt-phone { transition: none; } .hunt-life.is-low, .hunt-turbo.is-ready { animation: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
 /* A phone on its side has no height for a column: a row, beside the game's own buttons. */
 @media (max-height: 500px) { .is-touch .hud-caption { bottom: 112px; } .is-touch .hunt-held { top: 55%; } .hunt-buttons button:nth-child(5) { grid-area: auto; } .is-touch .hunt-phone { top: 78px; left: auto; right: 104px; width: 290px; transform: translateY(-260px); } .is-touch .hunt-buttons { grid: 64px / auto-flow; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }
+
+@media (max-height: 500px) { .is-touch .hunt-keys { left: 340px; top: 10px; max-width: calc(100% - 540px); padding: 7px 12px; gap: 3px; font-size: 12px; } }
 
 /* How it ended, seen before it is told: two dark edges, and nothing else over the picture. */
 .hunt-outro .hud > :not(.pause), .hunt-outro .hunt > :not(.hunt-card), .hunt-outro .touch-controls { opacity: 0 !important; transition: opacity 0.5s; pointer-events: none; }

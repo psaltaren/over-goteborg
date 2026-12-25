@@ -11,7 +11,7 @@ export const BLOW = { reach: 1.45, wind: 0.42, damage: 11, guarded: 2 } as const
 /** How near one has to be still for it to land: a fist, and a baton. A step back is enough. */
 export const LANDS = { fist: 1.12, baton: BLOW.reach } as const;
 /** So many blows and someone goes down. */
-export const GRIT = { passer: 3, police: 4, mira: 4 } as const;
+export const GRIT = { passer: 5, police: 5, mira: 4 } as const;
 
 /** Someone standing somewhere; `firm` ones give way less (0 gives way fully, 1 not at all). */
 export interface Bodied { x: number; z: number; firm: number }
@@ -71,13 +71,21 @@ export class Fighter {
   /** Struck: true if that was one too many. Some hit back, and the rest had enough at once. */
   struck(brave: number): boolean {
     this.left--;
-    this.wind = null;
+    // With the arm already back, someone angry often lets go all the same.
+    this.through = this.wind !== null && this.angry > 0 && this.left > 0 && this.random() < 0.8;
+    if (!this.through) this.wind = null;
+    // Once angry they are quicker back at it.
+    const was = this.angry > 0;
     this.rest = 0.55;
     if (this.left <= 0) { this.left = this.grit; this.angry = 0; return true; }
     if (this.angry <= 0 && this.random() < brave) this.angry = 14;
-    else if (this.angry > 0) this.angry = 14;
+    else if (was) this.angry = 14;
+    if (this.angry > 0) this.rest = 0.05;
     return false;
   }
+
+  /** Took the last blow without stopping. */
+  through = false;
 
   /** Between two blows. */
   get resting(): boolean { return this.rest > 0.25; }

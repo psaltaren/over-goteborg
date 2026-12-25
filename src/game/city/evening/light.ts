@@ -6,7 +6,7 @@
 // alpha, which the wet streets are drawn from afterwards (`post.ts`).
 
 import { CanvasTexture, Color, LinearFilter, NoColorSpace, Vector3, Vector4, type Material } from 'three';
-import { STREET_Y } from '../geo';
+import { STREET_Y, WATER_DOWN } from '../geo';
 import { SHOP_ROW, ROWS } from '../real/sheet';
 import { AIR, LIT_WINDOWS } from './style';
 
@@ -204,7 +204,8 @@ const BODY: Record<Kind, string> = {
   open: /* glsl */ `
 vec3 eveUp = normalize(cross(dFdx(vEve), dFdy(vEve)));
 float eveFlat = step(0.92, abs(eveUp.y)) * step(vEve.y, ${(STREET_Y + 0.4).toFixed(2)});
-bool eveWater = eveFlat > 0.5 && outgoingLight.b > outgoingLight.r * 1.45 && vEve.y < ${(STREET_Y - 0.05).toFixed(2)};
+// Painted on the ground it is told by its colour; laid down between its quays, by where it lies.
+bool eveWater = eveFlat > 0.5 && ((outgoingLight.b > outgoingLight.r * 1.45 && vEve.y < ${(STREET_Y - 0.05).toFixed(2)}) || abs(vEve.y - ${(STREET_Y - WATER_DOWN).toFixed(2)}) < 0.04);
 bool eveGrass = outgoingLight.g > outgoingLight.r * 1.18;
 float eveLit = dot(outgoingLight, vec3(0.333)), eveJoint = 0.0;
 if (uGrit > 0.5) {

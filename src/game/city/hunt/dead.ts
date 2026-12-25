@@ -45,6 +45,8 @@ export class Dead extends Actor {
   holding = false;
   /** Seconds since it died for good. */
   over = 0;
+  /** Past the edge of the quay and on the way down: nothing there to land on any more. */
+  drops = false;
   /** What it turns its head to. */
   look: Pt | null = null;
   private rest = 0;
@@ -117,7 +119,7 @@ export class Dead extends Actor {
   get marksBloody(): boolean { return this.marks.bloody; }
   get phoneShown(): boolean { return this.lit || this.loot; }
   protected override passes(x: number, z: number): boolean { return this.ground.open(x, z) || this.ground.wet(x, z); }
-  protected override depth(x: number, z: number): number { return this.around.height(x, z) - (this.ground.wet(x, z) ? 4 : 0); }
+  protected override depth(x: number, z: number): number { return this.around.height(x, z) - (this.drops || this.ground.wet(x, z) ? 4 : 0); }
 
   phone(out: Vector3): Vector3 { return out.setFromMatrixPosition(this.phoneAt); }
 

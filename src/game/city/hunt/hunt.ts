@@ -19,7 +19,7 @@ import { inRooms } from '../grandCentral';
 import type { DrawnTram, Trams } from '../trams';
 import type { CityWorld } from '../world';
 import { PICKUP } from '../evening/delivery';
-import { Actor, type Around } from './actor';
+import { Actor, type Around, OUT } from './actor';
 import { Arms } from './arms';
 import { Aid, HALL } from './aid';
 import { Body, type Blow, type Cause } from './body';
@@ -32,6 +32,8 @@ import { Habits } from './habits';
 import { Horde } from './horde';
 import { NOTICES } from './fiction';
 import { LOUD } from './gun';
+import { Diary, player as tester, post } from './diary';
+import { working, type Key } from './keys';
 import { BACK, DEEDS, DULL, ENDS, endOf, kept, seen, told, type Tale } from './deeds';
 import { CAR_AT, Night, STATION, type NightBeat, type Note } from './night';
 import type { V3 } from './impact';
@@ -84,18 +86,26 @@ const UP = new Vector3(0, 1, 0);
 const CHEER = 5;
 /** How often the one in the raincoat catches a blow. */
 const COAT = 0.65;
-const SOUND = 'over-goteborg:jakt-ljud';
+const SOUND = 'over-goteborg:jakt-ljud', KEYS = 'over-goteborg:jakt-kontroller';
 /** A tram slower than this only makes one step aside, as in the city without the hunt. */
 const DEADLY = 2.2;
 
-const SAVED = 'over-goteborg:jakt-etapp', BEST = 'over-goteborg:jakt-rekord', BURSTS = 'over-goteborg:jakt-turbo', GRADES = 'over-goteborg:jakt-betyg', SEEN = 'over-goteborg:jakt-slut';
+/** Whoever tries it out (`&prov=2`, only with the dev server) has a place and ends of their own. */
+const WHO = import.meta.env.DEV ? tester(location.search) : null, OWN = WHO ? `prov-${WHO}-` : '';
+const SAVED = `over-goteborg:jakt-${OWN}etapp`, BEST = `over-goteborg:jakt-${OWN}rekord`, BURSTS = `over-goteborg:jakt-${OWN}turbo`, GRADES = `over-goteborg:jakt-${OWN}betyg`, SEEN = `over-goteborg:jakt-${OWN}slut`;
 /** Seconds the picture stays with how it ended, before it is told. */
 const OUTRO = 7.5;
 /** So many phones fit in the pockets; thrown so fast, along and up. */
 const POCKETS = 3, THROW = { fast: 12.5, up: 3.4 };
 /** The burst has been used so often: how need not be said again. */
 const LEARNT = 2;
-const SPOT = new Matrix4();
+/** How many cars drive about at once: with more they wait for each other at the roundabout before the station. */
+const CARS = { phone: 7, desk: 14 };
+/** Round someone's feet, for how near the water they may come. */
+const EDGE: Pt[] = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]];
+/** A tram on board: so many times the timetable's pace. */
+const HASTE = 2.4;
+const SPOT = new Matrix4(), ASHORE = new Vector3();
 const EYE = new Vector3(), CHEST = new Vector3(), AIM = new Vector3();
 const over = (s: Story): boolean => s.chapter === 'done' || s.chapter === 'label' || s.chapter === 'lost';
 
@@ -256,6 +266,10 @@ export class Hunt implements Stand {
     // The sound's own button, kept as it was left.
     const { soundButton } = stage.hud;
     this.panel.mute(() => soundButton.click());
+    // The list of the keys in place of the ordinary game's line of them: on until put away, and kept as it was left.
+    try { this.listing = (localStorage.getItem(KEYS) ?? (stage.touchMode ? 'off' : 'on')) === 'on'; } catch { /* As it comes. */ }
+    stage.hud.toggleHelp = () => { this.listing = !this.listing; try { localStorage.setItem(KEYS, this.listing ? 'on' : 'off'); } catch { /* This time only. */ } this.keyed(); };
+    this.panel.ask(() => stage.hud.toggleHelp());
     try { if (localStorage.getItem(SOUND) === 'off' && soundButton.getAttribute('aria-pressed') !== 'false') window.setTimeout(() => soundButton.click()); } catch { /* On. */ }
     // After the game itself has turned it.
     soundButton.addEventListener('click', () => window.setTimeout(() => this.kept()));
@@ -303,17 +317,18 @@ export class Hunt implements Stand {
     this.mira = new Actor(this.group, mira(), this.ground, this.marks, this.sounds, { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() }, ...PICKUP);
     // Oilskin: the rain runs off it.
     this.mira.roofed = true;
-    this.models = new CarModels(this.group, stage.touchMode ? 8 : 14, this.marks);
-    this.traffic = new Traffic(new Streets(this.ground), stage.touchMode ? 5 : 10);
+    this.models = new CarModels(this.group, stage.touchMode ? 10 : 24, this.marks);
+    this.traffic = new Traffic(new Streets(this.ground), stage.touchMode ? CARS.phone : CARS.desk);
+    this.traffic.kerbs = stage.touchMode ? 3 : 8;
     // The others come as they are loaded: nobody waits for them.
     void people(['man1', 'kvinna1', 'man2', 'kvinna2', 'polis']).then((makers) => {
-      const around: Around = { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() };
+      const around: Around = { height: (x, z) => this.lies(x, z), boxes: () => this.boxes() };
       this.crowd = new Crowd({ group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => stage.lights.levelAt(x, z), blow: (by) => this.hurtBy(by), rain: () => uniforms.uWet.value > 0.3, calls: (by) => this.calls(by) }, makers.slice(0, 4), () => uniform(makers[4]()), stage.touchMode ? 3 : 9);
       this.crowd.mark = (low, out = AIM) => this.me.bones.get(low ? 'spine_02' : 'head')!.getWorldPosition(out);
       this.crowd.over = (car, at) => this.rolled(car, at);
     });
     void people(stage.touchMode ? ['man1', 'kvinna1', 'man2'] : ['man1', 'kvinna1', 'man2', 'kvinna2']).then((makers) => {
-      const around: Around = { height: (x, z) => (this.inside ? this.deep(x, z) : stage.rider.groundAt(x, z)), boxes: () => this.boxes() };
+      const around: Around = { height: (x, z) => (this.inside ? this.deep(x, z) : this.lies(x, z)), boxes: () => this.boxes() };
       this.horde = new Horde({ ran: (car, speed) => { this.sounds.play('hit', undefined, Math.min(1, Math.abs(speed) / 9)); car.wear.ran(speed); if (car === this.car && this.driving) { this.driving.speed *= 0.88; stage.player.lurch(0.35); } }, over: (car, at) => this.rolled(car, at), cried: () => this.stage.player.lurch(0.18), died: (d, how) => { if (this.tasks.died(how)) this.rewarded(); const at = d.doll?.middleOfHips ?? d.person.root.position; if (how !== 'canal') (this.inside ? this.below : this.aid).killed(at.x, at.z, this.body.health); }, group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => (this.inside ? 1 : stage.lights.levelAt(x, z)), sees: (a) => this.sight(EYE.set(a.walker.x, a.y + (a.crawling ? 0.5 : 1.55), a.walker.z), CHEST.set(stage.player.feet.x, stage.player.feet.y + (this.sneaking ? 0.75 : 1.35), stage.player.feet.z)) > 0.98 }, makers, stage.touchMode ? 6 : 14);
       if (this.lab) this.practise();
     });
@@ -347,10 +362,35 @@ export class Hunt implements Stand {
     if (stage.touchMode) this.panel.thrower = this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => { if (this.arms.aiming) this.shoot(); else this.attack(); }, release: () => this.arms.release() }, { label: text.jakt.aim, press: () => (this.aimKey = !this.aimKey) }, { label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }, { label: text.jakt.toss, press: () => this.toss() }]).at(-1)!;
     let saved: number | null = null;
     try { const s = localStorage.getItem(SAVED); saved = s === null ? null : Number(s[0]); this.tale = told(s ?? ''); this.record = Number(localStorage.getItem(BEST)) || 0; } catch { /* From the start. */ }
+    if (import.meta.env.DEV && WHO) this.diary = this.write(WHO, saved);
     const place = saved === null ? null : text.jakt.places[saved] ?? null;
     if (!stage.debug) this.panel.warn(place, (blood, on) => { this.marks.bloody = blood; stage.hud.resumeButton.click(); if (on && saved !== null) this.resume(saved, this.tale); });
     this.marks.bloody = this.panel.blood || stage.debug;
     return this;
+  }
+
+  /** What someone trying it out does, kept on this computer (`diary.ts`). */
+  private write(who: string, from: number | null): Diary | null {
+    // Nothing of it in a build.
+    if (!import.meta.env.DEV) return null;
+    const diary = new Diary(() => performance.now() / 1000, post(who));
+    diary.begin({ at: new Date().toLocaleString('sv-SE').slice(0, 16), touch: this.stage.touchMode, size: `${innerWidth}x${innerHeight}`, build: __BUILD__, from });
+    window.addEventListener('pagehide', () => diary.away());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) diary.away(); });
+    return diary;
+  }
+  /** How much faster the city's clock goes: a tram one rides skips the timetable's slack, eased in and out. */
+  haste = 1;
+  private diary: Diary | null = null;
+  /** Times the police have had one, for the diary. */
+  private arrests = 0;
+  private noted(): void {
+    if (!import.meta.env.DEV) return;
+    const { night, story, body, horde } = this, { feet } = this.stage.player;
+    this.diary!.watch({
+      stretch: night ? (night.act === 'wave' ? `wave ${night.wave}` : night.act) : story.chapter, x: feet.x, z: feet.z, health: body.health, dead: body.dead ? body.why : null,
+      arrests: this.arrests, caught: this.caught, tale: night ? this.tale.deed : null, end: this.finale, kills: horde?.killed ?? 0, busy: this.panel.asking || !!this.outro || this.waking,
+    });
   }
 
   /** A phone out of the pocket, and away: they go where it rings. */
@@ -1037,8 +1077,8 @@ export class Hunt implements Stand {
       if (countered || blow === 'over' || blow === 'leap') other.fighter.left = Math.max(1, other.fighter.left - 1);
       const fist = blow === 'punch' ? this.me.fists.punch : undefined, k = fist ? 1.3 : 2.6, head = other.person.bones.get('head')!.getWorldPosition(new Vector3());
       // By a fist they fold where they stand; nobody flies from one.
-      if (other.fighter.struck(police ? 1 : 0.6)) other.strike({ x: way.x * k, y: fist ? 0.25 : 1.4, z: way.z * k, damage: 25, low: false }, 9, fist ? head : undefined);
-      else other.stagger(way, police ? 0.9 : 0.5, true, fist);
+      if (other.fighter.struck(police ? 1 : 0.85)) other.strike({ x: way.x * k, y: fist ? 0.25 : 1.4, z: way.z * k, damage: 25, low: false }, OUT, fist ? head : undefined);
+      else other.stagger(way, other.fighter.through ? 0 : police ? 0.9 : other.fighter.angry > 0 ? 0.28 : 0.5, true, fist);
       this.landed(fist === 'jab' ? 0.035 : 0.06);
       this.stage.player.lurch(fist === 'jab' ? 0.07 : 0.14);
       this.crowd?.stir(feet.x, feet.z, other);
@@ -1124,7 +1164,7 @@ export class Hunt implements Stand {
     if (!crowd || (this.night && what !== 'police' && what !== 'escape') || !wanted.fresh(what)) return;
     if (what === 'escape' || crowd.police.some((a) => a !== to && !a.helpless && this.sees(a)) || (to && crowd.police.includes(to) && !to.helpless)) { this.report(what); return; }
     // The nearest who saw it, or heard the shot; the one it was done to as well, if they can still stand.
-    let who: Actor | null = null, best = what === 'shots' ? 48 : 30;
+    let who: Actor | null = null, best = what === 'shots' ? 40 : 26;
     for (const { actor: a } of crowd.minds) {
       const far = a.distance(feet), w = a.walker;
       if (far >= best || a.helpless || a.fighter.angry > 0) continue;
@@ -1163,7 +1203,7 @@ export class Hunt implements Stand {
     // Nobody rings with the one they ring about beside them: some way off first.
     if (!witness.time && far < 4.5 && there && !who.helpless && who.reels <= 0 && who.fighter.angry <= 0) { crowd!.alarm(feet.x, feet.z, far + 0.5); return; }
     if (!witness.time) this.rings(who);
-    const told = witness.update(dt, there && !who.helpless && who.reels <= 0 && who.fighter.angry <= 0 && (away || far > 1.7));
+    const told = witness.update(dt, there && !who.helpless && who.reels <= 0 && who.fighter.angry <= 0 && (away || far > 1.7), !away && far < 5);
     if (told) {
       who.person.pose = null;
       crowd!.caller = null;
@@ -1287,6 +1327,7 @@ export class Hunt implements Stand {
       this.horde?.clear();
       this.habits.clear();
       this.score.arrest();
+      this.arrests++;
       // The pistol lies in their car again, and one stands where one set out to fetch it.
       const again = night?.taken() ?? false, home = !night && this.story.chapter === 'done';
       if (again) {
@@ -1368,6 +1409,25 @@ export class Hunt implements Stand {
     this.put(x, z, player.yaw);
   }
 
+  /** Nobody gets into the canal, whatever they jump off or drive: along the edge, or back to where they last stood dry. */
+  private ashore(): void {
+    const { player } = this.stage, { feet } = player, { ground, dry } = this;
+    // Not over the railing either, to stand on the edge.
+    const edge = (x: number, z: number) => EDGE.some(([a, b]) => ground.wet(x + a, z + b));
+    if (edge(feet.x, feet.z)) {
+      const near = dry && Math.hypot(feet.x - dry[0], feet.z - dry[1]) < 3 ? dry : null;
+      const c = near || !ground.wet(feet.x, feet.z) ? -1 : ground.nearest(feet.x, feet.z, 12);
+      if (!near && c < 0) { this.dry = [feet.x, feet.z]; return; }
+      const to = near ? [[feet.x, near[1]], [near[0], feet.z], near].find(([x, z]) => !edge(x, z)) ?? near : ground.at(c);
+      if (this.driving) this.driving.met(0);
+      player.carry(ASHORE.set(to[0] - feet.x, 0, to[1] - feet.z));
+    }
+    this.dry = [feet.x, feet.z];
+  }
+  private dry: Pt | null = null;
+  /** The ground under those who walk and fall; by the water it is the quay, not the top of its railing. */
+  private lies(x: number, z: number): number { const y = this.stage.rider.groundAt(x, z); return y > STREET_Y + 0.2 && EDGE.some(([a, b]) => this.ground.wet(x + a * 2.5, z + b * 2.5)) ? STREET_Y : y; }
+
   /** The cars, those who walk, and the police. */
   private street(dt: number, now: { aboard: boolean; under: boolean; daylight: number }): void {
     const { stage, traffic, crowd, body, wanted, out, story } = this, { player, trams, rider } = stage, { feet } = player;
@@ -1381,7 +1441,7 @@ export class Hunt implements Stand {
     if (this.car && this.driving) this.wheel(this.car, this.driving);
     if (this.night) {
       // Whoever drove has run: the cars stand where they were left.
-      traffic.most = stage.touchMode ? 4 : 7;
+      traffic.most = stage.touchMode ? 5 : 10;
       for (const c of traffic.cars) if (!c.parked && c !== this.car && Math.random() < dt * 0.5) traffic.leave(c);
     }
     traffic.update(dt, out);
@@ -1510,6 +1570,9 @@ export class Hunt implements Stand {
     uniforms.uIndoor.value += ((this.inside ? 1 : 0) - uniforms.uIndoor.value) * Math.min(1, real * 3);
     this.sunken = now.under;
     const here = { aboard: now.aboard, under: now.under && !this.inside };
+    if (import.meta.env.DEV && this.diary) this.noted();
+    if (!now.under && !now.aboard) this.ashore();
+    this.haste = now.aboard ? Math.min(HASTE, this.haste + dt * 0.9) : Math.max(1, this.haste - dt * 3);
     this.stop = Math.max(0, this.stop - real);
     this.hold2 = Math.max(0, this.hold2 - real);
     this.tempo = body.tempo * (this.stop > 0 ? 0.06 : 1);
@@ -2164,7 +2227,7 @@ export class Hunt implements Stand {
     this.cell.visible = false;
     this.about = false;
     this.horde?.clear();
-    this.traffic.most = this.stage.touchMode ? 5 : 10;
+    this.traffic.most = this.stage.touchMode ? CARS.phone : CARS.desk;
     if (this.crowd) this.crowd.most = this.stage.touchMode ? 3 : 9;
   }
 
@@ -2223,6 +2286,7 @@ export class Hunt implements Stand {
 
   /** What the player is told by the picture's edge, the heart and the line under the clock. */
   private show(): void {
+    this.keyed();
     const { hunter, mira, body, story, panel } = this, { feet } = this.stage.player;
     if (this.night) { this.shows(this.night); return; }
     const hunted = this.about && !over(story) && (hunter.mood === 'chase' || hunter.mood === 'search');
@@ -2256,6 +2320,25 @@ export class Hunt implements Stand {
     const m = to ? String(Math.round(Math.hypot(to[0] - feet.x, to[1] - feet.z) / 5) * 5) : '', n = String(night.left ?? 0), w = String(night.wave);
     const goal = { call: t.goalCall, first: t.goalFirst, brunn: t.goalBrunn, station: t.goalStation, wave: t.goalWave, strike: t.goalStrike, quiet: t.goalQuiet, answer: t.goalAnswer, over: '', free: t.goalRound, rest: t.goalRest.replace('{w}', String(night.wave + 1)) }[night.act];
     panel.setGoal(goal.replace('{m}', m).replace('{n}', n).replace('{w}', w).replace('{r}', String(this.record)));
+  }
+
+  private listing = false;
+  /** What the keys do right now, if one wants to see it. */
+  private keyed(): void {
+    const { stage, arms, panel } = this, { touchMode } = stage, t = text.jakt, help = keyName(settings.key('help'));
+    if (!this.listing) { panel.setKeys(null, help); return; }
+    const name = (k: Key): string => {
+      if (k === 'walk') return touchMode ? t.keysOn.stick : (['forward', 'left', 'back', 'right'] as const).map((a) => keyName(settings.key(a))).join('');
+      if (k === 'left') return t.keysOn.left;
+      if (k === 'right') return touchMode ? t.aim : t.keysOn.right;
+      if (k === 'punch' && touchMode) return t.punch;
+      if (k === 'C' && touchMode) return t.sneak;
+      if (k === 'run' && touchMode) return t.keys.run;
+      return k === 'run' || k === 'jump' || k === 'use' || k === 'punch' ? keyName(settings.key(k)) : k;
+    };
+    const rows = working({ on: this.driving ? 'car' : stage.rider.scooter ? 'scooter' : 'foot', held: !!this.grip || !!this.cuffs || this.hands.size > 0, armed: arms?.gun.owned ?? false, phones: this.phones > 0, touch: touchMode })
+      .map(([keys, does]): [string[], string] => [(touchMode ? keys.filter((k) => k !== 'left') : keys).map(name), t.keys[does]]);
+    panel.setKeys(touchMode ? rows : [...rows, [[help], t.keys.hide]], help);
   }
 
   /** Whether the sound is on, for the button and the next time. */

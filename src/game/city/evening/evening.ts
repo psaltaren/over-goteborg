@@ -42,6 +42,7 @@ export class Evening {
     this.lights = new LightMap(phone ? 512 : 1024);
     const sheet = facadeSheet(phone);
     setOpenPatch((m, layer) => lit(m, layer === 'ground' ? 'open' : layer === sheet ? 'facade' : 'plain'));
+    tiles.sunk = grim;
     tiles.look = (seed) => new EveningHouses(seed, this.lights);
     // The big letters on the houses throw their colour on the street and the wall behind them.
     this.lights.add(LETTERING.map((l, i) => {

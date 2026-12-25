@@ -17,6 +17,8 @@ const TOOLS = `(() => {
   T.put = (a, d, side = 0) => { const s = Math.sin(player.yaw), c = Math.cos(player.yaw); a.walker.x = f.x - s * d + c * side; a.walker.z = f.z - c * d - s * side; a.walker.speed = 0; if (!a.doll) a.person.root.position.set(a.walker.x, a.y, a.walker.z); };
   T.face = (a) => { player.yaw = Math.atan2(-(a.walker.x - f.x), -(a.walker.z - f.z)); hunt.me.root.rotation.y = player.yaw + Math.PI; };
   T.free = () => { for (const a of crowd.police) a.remove(); crowd.police.length = 0; };
+  // Cars come by here since 25 December, and one that hits the player ends the scene: scripts/hunt-folk.ts and hunt-streets.ts have the traffic.
+  hunt.traffic.most = hunt.traffic.kerbs = 0; hunt.traffic.cars.length = 0;
   T.home = () => { hunt.quiet(); hunt.wanted.clear(); T.free(); hunt.guardKey = false; hunt.guardFor = 0; hunt.counter = 0; player.setTouchMovement(0, 0); player.setTouchRunning(false); player.teleport(f.clone().set(66, 18.35, -306), 0.6); hunt.body.health = 100; hunt.breath = 1; for (const m of crowd.minds) { m.scared = 0; m.actor.fighter.calm(); } T.step(0.4); };
   // So many officers, brought here from where they came into the street.
   T.police = (n) => { hunt.wanted.heat = [0, 1, 3, 6][n]; hunt.wanted.unseen = 0; T.step(20, () => { hunt.wanted.unseen = 0; for (const [i, a] of crowd.police.entries()) T.put(a, 9 + i * 2, i * 3); return crowd.police.length < n; }); return crowd.police; };
@@ -63,8 +65,8 @@ try {
   want('the button turns the sound off and on, and is remembered', off === 'false,off' && on === 'true,on', { off, on });
 
   // Someone saw it: nothing until they have rung.
-  const rung = await run<{ rings: boolean; before: number; after: number; took: number }>(`T.home(); const [a, b] = T.someone(); T.put(a.actor, 1); T.put(b.actor, 9, 3); b.rest = 9; hunt.crime('hit', a.actor); const rings = !!hunt.witness.who, before = hunt.wanted.stars; const took = T.step(9, () => !hunt.wanted.stars); return { rings, before, after: hunt.wanted.stars, took };`);
-  want('a star once someone has rung, not before', rung.rings && rung.before === 0 && rung.after === 1 && rung.took > 4, rung);
+  const rung = await run<{ rings: boolean; before: number; after: number; took: number }>(`T.home(); const [a, b] = T.someone(); T.put(a.actor, 1); T.put(b.actor, 9, 3); b.rest = 9; hunt.crime('hit', a.actor); const rings = !!hunt.witness.who, before = hunt.wanted.stars; const took = T.step(20, () => !hunt.wanted.stars); return { rings, before, after: hunt.wanted.stars, took };`);
+  want('a star once someone has rung, not before', rung.rings && rung.before === 0 && rung.after === 1 && rung.took > 10, rung);
   await run(`T.home(); const [a, b] = T.someone(); T.put(b.actor, 7, 0.5); b.rest = 9; for (const m of T.someone().slice(2)) T.put(m.actor, 34, 8); T.put(a.actor, 33); hunt.crime('hit', a.actor); T.step(2); T.face(hunt.witness.who ?? b.actor); T.step(0.1);`);
   await new Promise((r) => setTimeout(r, 200));
   await picture('2-rings');
@@ -97,10 +99,12 @@ try {
     const blow = (first) => { o.fighter.left = 9; o.fighter.calm(); o.reels = 0; hunt.counter = first ? 1 : 0; T.put(o, 1); T.face(o); o.walker.yaw = Math.atan2(f.x - o.walker.x, f.z - o.walker.z); const was = o.fighter.left; hunt.land(); return was - o.fighter.left; };
     for (let i = 0; i < n; i++) { if (blow(false) > 0) landed++; if (blow(true) >= 2) open++; } return { landed: landed / n, open: open / n };`);
   want('about every other blow is turned aside, none after a parry', blows.landed > 0.25 && blows.landed < 0.75 && blows.open === 1, blows);
-  const parried = await run<{ parries: number; reels: number }>(`T.home(); const [o] = T.police(1); T.put(o, 1.1); T.face(o); o.walker.yaw = Math.atan2(f.x - o.walker.x, f.z - o.walker.z); hunt.cuffs = hunt.officer = null; const was = hunt.parries; hunt.guardFor = 0; hunt.guardKey = true; hunt.guardFor = 0.3; hunt.upFor = 0; hunt.hurtBy(o); hunt.guardKey = false; return { parries: hunt.parries - was, reels: o.reels };`);
+  const parried = await run<{ parries: number; reels: number }>(`T.home(); const [o] = T.police(1); T.put(o, 1.1); T.face(o); o.walker.yaw = Math.atan2(f.x - o.walker.x, f.z - o.walker.z); hunt.cuffs = hunt.officer = null; const was = hunt.parries; hunt.guardFor = 0; hunt.guardKey = true; hunt.guardFor = 0.3; hunt.upFor = 0; const state = { guarding: hunt.guarding, driving: !!hunt.driving, waking: hunt.waking, down: !!hunt.body.down, rising: !!hunt.body.rising, lawful: hunt.lawful(o), turn: +(hunt.me.root.rotation.y - o.walker.yaw).toFixed(2) }; hunt.hurtBy(o); hunt.guardKey = false; return { parries: hunt.parries - was, reels: o.reels, ...state };`);
   want('the baton met in time leaves them open', parried.parries === 1 && parried.reels > 0, parried);
-  const down = await run<{ down: boolean; pieces: number; up: number }>(`T.home(); const [o] = T.police(1); T.put(o, 1); T.face(o); for (let i = 0; i < 12 && !o.doll; i++) { hunt.counter = 1; o.reels = 0; T.put(o, 1); T.face(o); hunt.land(); T.step(0.1); } const down = !!o.doll, up = T.step(15, () => { hunt.wanted.unseen = 0; return !!o.doll; }); return { down, up, pieces: 0 };`);
-  want('knocked down, and up again after a while', down.down && down.up > 1 && down.up < 14, down);
+  const down = await run<{ down: boolean; pieces: number; up: number }>(`T.home(); const [o] = T.police(1); T.put(o, 1); T.face(o); for (let i = 0; i < 12 && !o.doll; i++) { hunt.counter = 1; o.reels = 0; T.put(o, 1); T.face(o); hunt.land(); T.step(0.1); } const down = !!o.doll, up = T.step(15, () => { hunt.cuffs = hunt.officer = null; hunt.body.health = 100; return !!o.doll; }); return { down, up, pieces: 0 };`);
+  // Another comes while they lie there, and may not take the player in this scene: the night after it would wait for the card.
+  // Until 25 December they got up after nine seconds; whoever played it took that for new ones coming.
+  want('beaten down, and stays there', down.down && down.up > 14, down);
 
   // At night, when the pistol is gone from their car: one comes for it, is met by one of the dead, and takes one once.
   await page.evaluate('__us.hunt.fall("call"); __us.hunt.night.go("brunn")');

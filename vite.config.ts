@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
@@ -117,9 +117,33 @@ ${PAGES.map((p) => `  <url>\n    <loc>${base()}${p.path}</loc>\n${alternates('  
   };
 }
 
+/** What those trying the hunt out do (`?jakt&prov=2`, `hunt/diary.ts`), a line at a time to `playtest/`. Only the dev server. */
+function playtest(): Plugin {
+  return {
+    name: 'over-goteborg-playtest',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/prov', (req, res) => {
+        const who = /^[a-z0-9]{1,12}$/.exec(new URL(req.url ?? '', 'http://localhost').searchParams.get('who') ?? '')?.[0];
+        // Another site's page cannot send this type without being let in first.
+        if (req.method !== 'POST' || !who || req.headers['content-type'] !== 'application/json') { res.statusCode = 400; res.end(); return; }
+        let body = '';
+        req.on('data', (part: Buffer) => { if ((body += part.toString()).length > 100_000) req.destroy(); });
+        req.on('end', () => {
+          const dir = join(import.meta.dirname, 'playtest');
+          mkdirSync(dir, { recursive: true });
+          appendFileSync(join(dir, `${who}.jsonl`), body);
+          res.statusCode = 204;
+          res.end();
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [site(), recordings()],
+  plugins: [site(), recordings(), playtest()],
   // Constants, so the landing page alone leaves the game's code out of the build instead of only never running it,
   // and a build without the recordings never asks for them.
   define: { __GAME__: JSON.stringify(!LANDING_ONLY), __RECORDINGS__: JSON.stringify(RECORDINGS), __BUILD__: JSON.stringify(BUILD) },

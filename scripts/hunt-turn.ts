@@ -25,7 +25,7 @@ await page.evaluate(`(() => {
   window.T = { log: [], said: [], hunt, player };
   hunt.happen = (b) => { T.log.push(b.do === 'message' ? '"' + b.id + '"' : b.do); h(b); };
   const v = hunt.voices.say.bind(hunt.voices); hunt.voices.say = (k, at) => { T.said.push(k); v(k, at); };
-  hunt.crowd.most = 0; hunt.crowd.clear(); hunt.traffic.most = 0;
+  hunt.crowd.most = 0; hunt.crowd.clear(); hunt.traffic.most = hunt.traffic.kerbs = 0;
   T.toward = () => { const w = hunt.mira.walker, f = player.feet; return Math.atan2(-(w.x - f.x), -(w.z - f.z)); };
   T.gap = () => +hunt.mira.distance(player.feet).toFixed(1);
   T.go = (seconds, to) => { let way = []; for (let i = 0; i < seconds * 5; i++) { const f = player.feet; if (!way.length) way = hunt.ground.path(f.x, f.z, to[0], to[1], 2) ?? []; while (way.length > 1 && Math.hypot(way[0][0] - f.x, way[0][1] - f.z) < 0.9) way.shift(); const n = way[0] ?? to; player.yaw = Math.atan2(-(n[0] - f.x), -(n[1] - f.z)); player.setTouchMovement(1, 0); __us.step(0.2, 30); } player.setTouchMovement(0, 0); };

@@ -11,6 +11,7 @@ mkdirSync(OUT, { recursive: true });
 const TOOLS = `(() => {
   const { hunt, player } = __us, f = player.feet, h = hunt.horde, T = window.__m = { hits: [], ends: [] };
   T.step = (s, each, rate = 60) => { for (let i = 0; i < Math.round(s * rate); i++) { hunt.crowd?.clear(); each?.(i); __us.step(1 / rate, rate); } };
+  hunt.traffic.most = hunt.traffic.kerbs = 0; hunt.traffic.cars.length = 0;
   T.home = () => { hunt.guardKey = hunt.aimKey = false; hunt.arms.stop(); hunt.arms.row = 0; hunt.counter = 0; hunt.habits.clear(); player.setTouchMovement(0, 0); player.setTouchRunning(false); player.teleport(f.clone().set(66, 18.35, -306), 0.6); player.pitch = 0; hunt.body.health = 100; hunt.breath = 1; hunt.winded = false; hunt.wanted.clear(); h.clear(); h.wait = 1e9; hunt.lab = false; T.step(1); T.hits = []; T.ends = []; };
   T.one = (far, still = true) => { const d = h.add([f.x - Math.sin(player.yaw) * far, f.z - Math.cos(player.yaw) * far]); d.walker.yaw = player.yaw; if (still) { d.mind.think = () => null; d.attack = () => null; } T.step(0.2); return d; };
   T.off = (d) => { const p = d.doll ? d.doll.middleOfHips : d.person.root.position; return Math.hypot(p.x - f.x, p.z - f.z); };

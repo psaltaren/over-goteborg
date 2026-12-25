@@ -53,8 +53,8 @@ export class Wanted {
   clear(): void { this.heat = 0; this.unseen = 0; }
 }
 
-/** Seconds a call to the police takes. */
-export const CALL = 5.5;
+/** Seconds a call to the police takes: time to see who it is and get there. */
+export const CALL = 14;
 
 /** Someone who saw it and rings: what they have to tell, and how far they have come. One at a time. */
 export class Witness<Who> {
@@ -71,11 +71,11 @@ export class Witness<Who> {
   /** 0 to 1. */
   get done(): number { return Math.min(1, this.time / CALL); }
 
-  /** `able` while nobody has stopped them. What they told once they have, an empty list if they never will, null meanwhile. */
-  update(dt: number, able: boolean): Crime[] | null {
+  /** `able` while nobody has stopped them; with the player right by them (`cowed`) they get nothing said. What they told once they have, an empty list if they never will, null meanwhile. */
+  update(dt: number, able: boolean, cowed = false): Crime[] | null {
     if (!this.who) return null;
     if (!able) { this.clear(); return []; }
-    this.time += dt;
+    this.time += cowed ? dt * 0.01 : dt;
     if (this.time < CALL) return null;
     const { saw } = this;
     this.clear();

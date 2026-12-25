@@ -4,7 +4,8 @@
 
 import { inFootprint, type Footprint } from '../aside';
 import type { Pt } from '../geo';
-import { TRACK, type Ground } from './nav';
+import { segmentDistance } from '../trackIndex';
+import { SHUT, TRACK, type Ground } from './nav';
 import { Wear } from './wear';
 
 /** Half a car's length and width, and how far apart its axles stand from the middle. */
@@ -140,6 +141,29 @@ export class Streets {
       }
       at.next = [best];
     }
+    // And where one begins that nobody can come from, since the map ends there, some turn into it from the street beside
+    // it: or a whole street with nothing wrong with it, as the one before the station, would lie empty.
+    const fed = new Set(all.flatMap((l) => l.next));
+    all.forEach((_, first) => {
+      if (fed.has(first)) return;
+      // Clear of the rails, further along if need be.
+      let j = first;
+      for (let k = 0; k < 6 && ground.kind(...all[j].from) === TRACK && all[j].next.length === 1; k++) j = all[j].next[0];
+      const o = all[j], [ex, ez] = dir(o);
+      if (ground.kind(...o.from) === TRACK) return;
+      // Out of a roundabout, where the bend is sharper than others are let round.
+      const round = all.filter((l) => l.b === all[first].a && l.a !== all[first].b).sort((p, q) => { const [px, pz] = dir(p), [qx, qz] = dir(q), [fx, fz] = dir(all[first]); return qx * fx + qz * fz - px * fx - pz * fz; });
+      if (round.length) { round[0].next.push(first); return; }
+      let best: Lane | null = null, near = 24;
+      for (const l of all) {
+        const d = Math.hypot(o.from[0] - l.to[0], o.from[1] - l.to[1]), [dx, dz] = dir(l);
+        if (d >= near || d < 4 || !l.next.length || l.next.length > 1 || dx * ex + dz * ez > -0.5 || ground.kind(...l.to) === TRACK) continue;
+        let free = true;
+        for (let m = 0; m <= d && free; m++) free = ground.open(l.to[0] + ((o.from[0] - l.to[0]) * m) / d, l.to[1] + ((o.from[1] - l.to[1]) * m) / d);
+        if (free) { near = d; best = l; }
+      }
+      best?.next.push(j);
+    });
     const ring = [...rings(all.map((l) => l.next), (r) => r.reduce((n, i) => n + all[i].length, 0) > 220)].sort((a, b) => a - b), place = new Map(ring.map((i, k) => [i, k]));
     this.lanes = ring.map((i) => ({ ...all[i], next: all[i].next.filter((j) => place.has(j)).map((j) => place.get(j)!) }));
     const meet = new Map<number, Set<number>>();
@@ -161,6 +185,8 @@ export class Car {
   still = 0;
   /** Left by its driver: it stays where it is. */
   parked = false;
+  /** Stood at the kerb when one came. */
+  kerb = false;
   braking = false;
   readonly foot: Footprint = { x: 0, z: 0, dx: 0, dz: 1, hl: CAR.hl, hw: CAR.hw };
   /** The way ahead, point by point, and how far along each lies; where junctions lie on it. */
@@ -173,6 +199,11 @@ export class Car {
   readonly wear = new Wear();
   /** Seconds left of pushing past another. */
   past = 0;
+  /** How far beside its lane it drives, to get round someone who will not move, and which way it is on its way. */
+  aside = 0;
+  round = 0;
+  /** Seconds since someone last stood in the way. */
+  clear = 0;
 
   constructor(readonly id: number, readonly look: number) {}
 
@@ -183,6 +214,11 @@ export class Car {
     const k = Math.max(0, Math.min(1, (s - at[i - 1]) / Math.max(0.001, at[i] - at[i - 1])));
     out[0] = path[i - 1][0] + (path[i][0] - path[i - 1][0]) * k;
     out[1] = path[i - 1][1] + (path[i][1] - path[i - 1][1]) * k;
+    if (this.aside) {
+      const dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], d = Math.hypot(dx, dz) || 1;
+      out[0] -= (dz / d) * this.aside;
+      out[1] += (dx / d) * this.aside;
+    }
     return out;
   }
 
@@ -239,12 +275,18 @@ export class Traffic {
   private release(car: Car, node: number): void { if (this.claims.get(node) === car) this.claims.delete(node); }
 
   /** Puts a car on a lane with room round it; false if there was none to be found. */
-  spawn(w: World, near = 50, far = 175): boolean {
-    const { lanes } = this.streets;
-    for (let t = 0; t < 30; t++) {
-      const i = Math.floor(this.random() * lanes.length), lane = lanes[i];
+  spawn(w: World, near = 45, far = 150): boolean {
+    const { lanes } = this.streets, about: number[] = [];
+    // Only the lanes that begin at the right distance, or most tries are thrown away; those that lead this way twice.
+    lanes.forEach((l, i) => {
+      const d = Math.hypot(l.from[0] - w.x, l.from[1] - w.z);
+      if (d < near || d > far || l.length < 6) return;
+      about.push(i);
+      if (Math.hypot(l.to[0] - w.x, l.to[1] - w.z) < d - 3) about.push(i);
+    });
+    for (let t = 0; t < 30 && about.length; t++) {
+      const i = about[Math.floor(this.random() * about.length)], lane = lanes[i];
       const [x, z] = lane.from, d = Math.hypot(x - w.x, z - w.z);
-      if (d < near || d > far || lane.length < 6) continue;
       if (this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 15) || (d < 110 && w.visible(x, z))) continue;
       if (w.trams.some((r) => r.sections.some((f) => Math.hypot(f.x - x, f.z - z) < 20))) continue;
       const car = new Car(this.made, Math.floor(this.random() * 1e6));
@@ -256,6 +298,32 @@ export class Traffic {
       car.speed = 4;
       this.grow(car);
       car.settle();
+      this.cars.push(car);
+      return true;
+    }
+    return false;
+  }
+
+  /** How many stand parked along the pavements, beside those that drive. */
+  kerbs = 0;
+  private stood = 0;
+
+  /** Leaves a car at the kerb beside a lane, clear of every lane, the rails and the walls; false if there was no such place. */
+  park(w: World, near = 18, far = 120): boolean {
+    const { lanes, ground } = this.streets;
+    for (let t = 0; t < 24; t++) {
+      const lane = lanes[Math.floor(this.random() * lanes.length)], [ax, az] = lane.from, dx = lane.to[0] - ax, dz = lane.to[1] - az, len = Math.hypot(dx, dz), d = Math.hypot(ax - w.x, az - w.z);
+      if (len < 9 || d < near || d > far) continue;
+      const ux = dx / len, uz = dz / len, s = 4 + this.random() * (len - 8), off = 2.5 + this.random() * 1.6, x = ax + ux * s - uz * off, z = az + uz * s + ux * off;
+      const at = (a: number, b: number): Pt => [x + ux * a - uz * b, z + uz * a + ux * b];
+      if ([-2.6, -1.3, 0, 1.3, 2.6].some((a) => [-1.2, 0, 1.6].some((b) => { const k = ground.kind(...at(a, b)); return k === SHUT || k === TRACK; }))) continue;
+      // Out of everyone's way, on this street and the next.
+      if (lanes.some((l) => [-2.2, 0, 2.2].some((a) => { const [px, pz] = at(a, 0); return segmentDistance(px, pz, l.from, l.to) < 2.15; }))) continue;
+      if (this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 6.5) || w.visible(x, z)) continue;
+      const car = new Car(this.made++, Math.floor(this.random() * 1e6));
+      car.parked = car.kerb = true;
+      car.x = x; car.z = z; car.yaw = Math.atan2(ux, uz);
+      car.stamp();
       this.cars.push(car);
       return true;
     }
@@ -278,10 +346,12 @@ export class Traffic {
 
   update(dt: number, w: World): void {
     this.wait -= dt;
-    if (this.cars.length < this.most && this.wait <= 0) this.wait = this.spawn(w) ? 0.4 : 1.5;
+    const kerbs = this.cars.reduce((n, c) => n + (c.kerb ? 1 : 0), 0);
+    if (this.cars.length - kerbs < this.most && this.wait <= 0) this.wait = this.spawn(w) ? 0.4 : 1.5;
+    if ((this.stood -= dt) <= 0 && kerbs < this.kerbs) this.stood = this.park(w) ? 0.3 : 1;
     for (const car of [...this.cars]) {
       const d = Math.hypot(car.x - w.x, car.z - w.z);
-      if (d > 215 || (car.still > 25 && d > 25 && !w.visible(car.x, car.z))) { this.remove(car); continue; }
+      if (d > (car.kerb ? 150 : 215) || (car.still > 25 && d > 25 && !w.visible(car.x, car.z))) { this.remove(car); continue; }
       if (car.parked) { car.still = 0; continue; }
       this.drive(dt, car, w);
     }
@@ -327,6 +397,25 @@ export class Traffic {
       }
     }
     car.notice = met ? car.notice + dt : Math.max(0, car.notice - dt * 2);
+    // Someone who stays there is driven round, slowly, on whichever side there is room.
+    car.clear = met ? 0 : car.clear + dt;
+    if (car.round && car.clear > 2.5) car.round = 0;
+    if (!car.round && met && car.still > 3) car.round = [2.7, -2.7].find((off) => {
+      const was = car.aside;
+      car.aside = off;
+      let room = true;
+      for (let d = -CAR.hl; d < CAR.hl + 9 && room; d += 1) {
+        car.point(car.s + d, p);
+        const [x, z] = p;
+        room = this.streets.ground.open(x, z) && this.streets.ground.kind(x, z) !== TRACK && !w.souls.some((s) => Math.hypot(s.x - x, s.z - z) < 1.6) && !this.cars.some((o) => o !== car && inFootprint(o.foot, x, z, 1.1));
+      }
+      car.aside = was;
+      return room;
+    }) ?? 0;
+    if (car.aside !== car.round) {
+      const by = Math.max(-1, Math.min(1, car.round - car.aside)) * Math.min(1, dt * 1.6);
+      car.aside = Math.abs(car.round - car.aside) < 0.03 ? car.round : car.aside + by;
+    }
     // Onto the tracks only with room to come off them.
     const { ground } = this.streets;
     car.point(car.s + CAR.hl, p);

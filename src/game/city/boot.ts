@@ -709,7 +709,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       }
       telemetry?.frame(frameMs, workMs, settings.value.battery);
     }
-    time += dt;
+    time += dt * (hunt?.haste ?? 1);
     if (followClock) {
       // Follow the wall clock: slew gently, jump if far off.
       const error = Date.now() / 1000 - time;

@@ -3,7 +3,7 @@
 
 import { Vector3, type Group } from 'three';
 import type { Pt } from '../geo';
-import { Actor, type Around } from './actor';
+import { Actor, OUT, type Around } from './actor';
 import type { Blow } from './body';
 import { BLOW, Fighter, GRIT, LANDS } from './fight';
 import type { Punch } from './fists';
@@ -26,6 +26,8 @@ interface Mind {
   mate: Mind | null; side: number;
   /** Stands and looks at something: where, for how long, and with the telephone up or not. */
   watch: { at: Pt; left: number; films: boolean } | null;
+  /** Lay there a moment ago. */
+  fell: boolean;
   /** Has looked at who lies there long enough. */
   seen: Actor | null;
 }
@@ -54,6 +56,8 @@ export function blowOf(f: Footprint, speed: number, x: number, z: number, low: b
 }
 
 const HIT = 2.4;
+/** How many get up angry, of those knocked over. */
+const CROSS = 0.6;
 /** What people in the street strike with. */
 const HANDS: Punch[] = ['cross', 'hook', 'jab', 'cross', 'body'];
 
@@ -184,21 +188,24 @@ export class Crowd {
   private mind(at: Pt): Mind {
     // Each kind once before any comes twice.
     const make = this.makers[this.turn++ % this.makers.length], has = carries(this.set.rain(), this.random());
-    const m: Mind = { actor: this.actor(make, at), to: null, pace: 1.15 + this.random() * 0.45, rest: 0, scared: 0, from: at, leap: 0, gone: 0, phone: has === 'phone', reads: 10 + this.random() * 20, mate: null, side: 1, watch: null, seen: null };
+    const m: Mind = { actor: this.actor(make, at), to: null, pace: 1.15 + this.random() * 0.45, rest: 0, scared: 0, from: at, leap: 0, gone: 0, phone: has === 'phone', reads: 10 + this.random() * 20, mate: null, side: 1, watch: null, seen: null, fell: false };
     if (has === 'umbrella') m.actor.person.held?.open();
     else if (this.set.rain()) m.actor.person.scars.cloth.value.x = 0.2 + this.random() * 0.6;
     this.minds.push(m);
     return m;
   }
 
-  /** Whoever stands within an arm's length before the fist, police too. */
+  /** Whoever stands within an arm's length before the fist, police too: the one most nearly in its way. */
   before(x: number, z: number, yaw: number): Actor | null {
+    let best: Actor | null = null, most = 0.3;
     for (const a of this.everyone()) {
       if (a.helpless) continue;
-      const dx = a.walker.x - x, dz = a.walker.z - z, d = Math.hypot(dx, dz);
-      if (d < 1.9 && (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(0.1, d) > 0.3) return a;
+      const dx = a.walker.x - x, dz = a.walker.z - z, d = Math.hypot(dx, dz), ahead = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(0.1, d);
+      if (d >= 1.9 || ahead <= 0.3) continue;
+      const worth = ahead + (1.9 - d) * 0.25;
+      if (worth > most) { best = a; most = worth; }
     }
-    return null;
+    return best;
   }
 
   /** Returns who was run over by the player's own car this frame. */
@@ -224,20 +231,36 @@ export class Crowd {
     this.mark(false, this.eyes);
     for (const m of [...this.minds]) {
       const { actor: a } = m, w = a.walker, far = a.distance(feet);
-      if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { this.part(m); a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
+      // Whoever lies there stays, and keeps their place: nobody comes instead until one is somewhere else.
+      if (far > 125) { this.part(m); a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
       if (a.helpless || a.fighter.angry > 0) { this.part(m); m.watch = null; }
+      if (a.helpless) m.fell = true;
+      else if (m.fell) { m.fell = false; this.up(m, far, feet); }
       this.wear(dt, m, far, hidden);
       w.lame = 0.45 * a.person.scars.limp.much;
       if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
       else if (!a.helpless && a.fighter.angry > 0 && !hidden) this.brawl(dt, a, feet);
       // On the phone, once there is some way between them.
-      else if (!a.helpless && a === this.caller && far > 6) w.stand(dt, [feet.x, feet.z]);
+      else if (!a.helpless && a === this.caller) this.backs(dt, w, far, feet);
       else if (!a.helpless && !minding(dt, w, trams, (x, z) => ground.open(x, z))) this.walk(dt, m, cars);
       this.meet(a, cars, mine, trams, struck);
       a.update(dt, !hidden && far < 130);
     }
     for (const a of this.police) this.meet(a, cars, mine, trams, struck);
     return struck;
+  }
+
+  /** On their feet again: some come for whoever did it, the rest have had enough. */
+  private up(m: Mind, far: number, feet: Vector3): void {
+    const { actor: a } = m;
+    if (far < 16 && a.person.scars.limp.much < 0.4 && this.random() < CROSS) { m.scared = 0; a.fighter.rouse(18); }
+    else if (far < 16) this.scare(m, feet.x, feet.z, 7 + this.random() * 4);
+  }
+
+  /** With the telephone at the ear: stands there, and only backs off from whoever comes. */
+  private backs(dt: number, w: Walker, far: number, feet: Vector3): void {
+    const x = w.x + ((w.x - feet.x) / (far || 1)) * 1.4, z = w.z + ((w.z - feet.z) / (far || 1)) * 1.4;
+    if (far < 6 && this.set.ground.open(x, z)) w.go(dt, [x, z], 1.3, 0.2); else w.stand(dt, [feet.x, feet.z]);
   }
 
   /** Where a blow at the player is meant: the head, or lower. */
@@ -311,13 +334,19 @@ export class Crowd {
     if (a.doll) { for (const c of cars) { const got = a.wheels(c); if (got) this.over?.(c, got); } return; }
     const { x, z } = a.walker;
     for (const c of cars) if (Math.abs(c.speed) > HIT && inFootprint(c.foot, x, z, 0.25)) {
-      a.strike(blowOf(c.foot, c.speed, x, z, true), Math.abs(c.speed) > 8 ? Infinity : 7);
+      a.strike(blowOf(c.foot, c.speed, x, z, true), Math.abs(c.speed) > 8 ? Infinity : Math.abs(c.speed) > 5 ? OUT : 7);
       if (c === mine) struck.push(a);
       this.alarm(x, z);
       return;
     }
     for (const t of trams) if (Math.abs(t.speed) > HIT) for (const f of t.sections) if (inFootprint(f, x, z, 0.25)) { a.strike(blowOf(f, t.speed, x, z, false), Infinity); this.alarm(x, z); return; }
   }
+
+  /** The officers beaten down since the police were last after the player: nobody is sent in their place. */
+  private readonly fallen = new Set<Actor>();
+  private readonly gone = new WeakSet<Actor>();
+  /** Those only knocked over, until they are up. */
+  private readonly tripped = new Set<Actor>();
 
   /** Whoever is on the phone to the police. */
   caller: Actor | null = null;
@@ -330,7 +359,10 @@ export class Crowd {
   patrol(dt: number, stars: number, feet: Vector3, now: { sees(a: Actor): boolean; foe(a: Actor): Actor | null; fend(a: Actor, foe: Actor): void; held: boolean; hidden: boolean; holder: Actor | null }): { seen: boolean; by: Actor | null } {
     const { ground, visible } = this.set;
     let seen = false, by: Actor | null = null;
-    if (this.police.length < stars && this.wait <= 0.2) {
+    // Those who lay there before this began do not count.
+    if (!stars) { this.fallen.clear(); for (const a of this.police) if (a.beaten) this.gone.add(a); }
+    else for (const a of this.police) if (a.beaten && !this.gone.has(a)) this.fallen.add(a);
+    if (this.police.filter((a) => !a.beaten).length + this.fallen.size < stars && this.wait <= 0.2) {
       const at = ground.somewhere(feet.x, feet.z, 32, 65, this.random);
       if (at && !visible(...at)) { const a = this.actor(this.officer, at); a.fighter = new Fighter(GRIT.police, this.random); this.police.push(a); this.last = [feet.x, feet.z]; }
     }
@@ -338,6 +370,8 @@ export class Crowd {
     for (const [i, a] of [...this.police].entries()) {
       const w = a.walker, far = a.distance(feet);
       if ((far > 110 || (!stars && far > 25)) && !visible(w.x, w.z)) { a.remove(); this.police.splice(this.police.indexOf(a), 1); continue; }
+      if (a.doll && !a.beaten) this.tripped.add(a);
+      else if (!a.helpless && this.tripped.delete(a) && stars) a.fighter.rouse(12);
       const foe = a.helpless || a.reels > 0 ? null : now.foe(a);
       if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
       else if (foe) { if (a.distance(foe.person.root.position) > 1.2) w.go(dt, [foe.walker.x, foe.walker.z], 3, 1); else w.stand(dt, [foe.walker.x, foe.walker.z]); now.fend(a, foe); }
@@ -364,6 +398,8 @@ export class Crowd {
   clear(): void {
     for (const a of this.police) a.remove();
     this.police.length = 0;
+    this.fallen.clear();
+    this.tripped.clear();
     this.caller = null;
   }
 }

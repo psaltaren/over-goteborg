@@ -17,6 +17,9 @@ import { uniforms } from '../evening/light';
 
 export interface Around { height(x: number, z: number): number; boxes(): Surroundings['boxes'] }
 
+/** Seconds on the ground for whoever is beaten down or run over: out of it for the rest of the evening, though breathing. */
+export const OUT = 3600;
+
 export class Actor {
   readonly walker: Walker;
   doll: Ragdoll | null = null;
@@ -91,8 +94,10 @@ export class Actor {
     person.held?.drop(way);
     person.face.feel('pain', Math.max(0.7, seconds));
     walker.speed = 0;
-    this.back.x = way.x * (hard ? 2.3 : 1.7);
-    this.back.z = way.z * (hard ? 2.3 : 1.7);
+    // Whoever takes it without stopping gives next to no ground.
+    const back = seconds === 0 ? 0.3 : hard ? 2.3 : 1.7;
+    this.back.x = way.x * back;
+    this.back.z = way.z * back;
     if (punch) this.take(way, punch);
     else {
       // The clip for the step back, and the body itself for where it took.
@@ -213,6 +218,8 @@ export class Actor {
   }
   private last: Ragdoll | null = null;
   protected getting = 0;
+  /** Down, and not getting up again. */
+  get beaten(): boolean { return this.doll !== null && this.lies > OUT / 2; }
   /** Down, or not yet on their feet. */
   get helpless(): boolean { return this.doll !== null || this.getting > 0; }
 

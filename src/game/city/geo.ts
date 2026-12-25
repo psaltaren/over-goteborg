@@ -95,6 +95,8 @@ export function bbox(r: Rect): [number, number, number, number] {
  * lay Västlänken's station under it with Joel's builders (a hall 8.5 m under the street, as his stations have).
  */
 export const STREET_Y = 18;
+/** How far under the street the canals' water stands, where it is laid as it is (`canal.ts`). */
+export const WATER_DOWN = 1.35;
 
 /**
  * The places of the inner city, where its tram stops are (OSM's `railway=tram_stop`, the middle of each stop's

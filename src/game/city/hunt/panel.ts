@@ -24,7 +24,7 @@ export class Panel {
   constructor(parent: HTMLElement) {
     try { this.blood = localStorage.getItem(BLOOD_KEY) !== 'off'; } catch { /* On. */ }
     this.root.className = 'hunt';
-    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div><div class="hunt-task" hidden></div><div class="hunt-lures" hidden></div><div class="hunt-grade" role="status" hidden><b></b><span></span></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><i class="hunt-wave" aria-hidden="true"><u></u><u></u><u></u></i><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-held" hidden><span></span><i><b></b></i></div><div class="hunt-call" hidden><span></span><i><b></b></i></div><button type="button" class="hunt-mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4.5v-15L7 9z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg><kbd>M</kbd></button><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
+    this.root.innerHTML = '<div class="hunt-fear"></div><div class="hunt-hurt"></div><div class="hunt-side"><div class="hunt-life" role="meter" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.5 2 12 2 8a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 4-3 7.5-10 13z"/></svg><i><b></b></i></div><div class="hunt-breath"><b></b></div><div class="hunt-goal" hidden></div><div class="hunt-task" hidden></div><div class="hunt-lures" hidden></div><div class="hunt-grade" role="status" hidden><b></b><span></span></div></div><div class="hunt-stars" role="img" hidden></div><div class="hunt-phone" role="status"><b><span></span><i class="hunt-wave" aria-hidden="true"><u></u><u></u><u></u></i><time></time></b><p></p></div><div class="hunt-eye" hidden></div><div class="hunt-sight" hidden></div><div class="hunt-gun" hidden><b></b> <span></span></div><div class="hunt-turbo" hidden><span></span><i><b></b></i></div><div class="hunt-held" hidden><span></span><i><b></b></i></div><div class="hunt-call" hidden><span></span><i><b></b></i></div><button type="button" class="hunt-mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4.5v-15L7 9z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg><kbd>M</kbd></button><button type="button" class="hunt-mute hunt-ask" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm1 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z"/></svg><kbd></kbd></button><dl class="hunt-keys" hidden></dl><div class="hunt-dead" role="status"><h2></h2><p></p></div><div class="hunt-card" role="dialog" aria-modal="true" hidden><div></div></div>';
     parent.append(this.root);
     const at = (name: string) => this.root.querySelector<HTMLElement>(`.hunt-${name}`)!;
     [this.phone, this.goal, this.stars, this.eye, this.turbo, this.card, this.life, this.dead] = ['phone', 'goal', 'stars', 'eye', 'turbo', 'card', 'life', 'dead'].map(at);
@@ -65,6 +65,31 @@ export class Panel {
     const b = this.root.querySelector<HTMLButtonElement>('.hunt-mute')!;
     if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
     if (b.lastElementChild!.textContent !== key) b.lastElementChild!.textContent = key;
+  }
+
+  /** The button for the list of what the keys do, and the list. */
+  ask(then: () => void): void {
+    const b = this.root.querySelector<HTMLButtonElement>('.hunt-ask')!;
+    b.setAttribute('aria-label', text.jakt.controls);
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => { e.stopPropagation(); then(); b.blur(); });
+  }
+  private listed = '';
+  setKeys(rows: Array<[string[], string]> | null, key: string): void {
+    const now = JSON.stringify([rows, key]);
+    if (now === this.listed) return;
+    this.listed = now;
+    const b = this.root.querySelector<HTMLButtonElement>('.hunt-ask')!, list = this.root.querySelector<HTMLElement>('.hunt-keys')!;
+    b.setAttribute('aria-pressed', String(rows !== null));
+    b.lastElementChild!.textContent = key;
+    list.hidden = !rows;
+    list.replaceChildren(...(rows ?? []).map(([keys, does]) => {
+      const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.append(...keys.map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
+      dd.textContent = does;
+      row.append(dt, dd);
+      return row;
+    }));
   }
 
   /** Held by the police: how firmly, 0 to 1, by one or two; null when loose. */

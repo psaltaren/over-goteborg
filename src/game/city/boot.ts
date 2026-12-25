@@ -484,12 +484,12 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   const nothing = () => {};
   if (touchMode) touch = new TouchControls(root, canvas, {
     move: (forward, side) => player.setTouchMovement(forward, side),
-    look: (dx, dy) => player.look(dx, dy),
+    look: (dx, dy) => { const k = hunt?.steady ?? 1; player.look(dx * k, dy * k); },
     run: (enabled) => player.setTouchRunning(enabled),
     jump: () => player.jump(), sit: nothing, climb: nothing, use: () => rider?.use(),
     throttle: nothing, doors: nothing,
     pause, map: nothing, activateAudio: () => audio.start(),
-  });
+  }, jakt);
   // No map of the network in the city yet.
   root.querySelector<HTMLElement>('.touch-toolbar [data-action="map"]')?.setAttribute('hidden', '');
   setPaused(!debug);
@@ -760,7 +760,8 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
       rider.update(dt, !aboard && (!under || !!hunt?.inside), sky.daylight);
       hunt?.update(dt, { aboard: !!aboard, under, daylight: sky.daylight, clock: formatClock(time) });
       hud.setInteraction(!touchMode && rider.canUse ? rider.prompt : null);
-      touch?.setContext(false, false, false, rider.canUse);
+      // The button says what it does, without the key the prompt begins with.
+      touch?.setContext(false, false, false, rider.canUse, jakt && rider.canUse ? rider.prompt.replace(/^.{1,3} · /, '') : undefined);
     }
     world.keepUp(player.feet.x, player.feet.z, 6);
     lap('build');

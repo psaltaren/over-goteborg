@@ -51,6 +51,8 @@
 .hunt-goal { padding: 7px 12px; border-left: 3px solid #ffb040; background: #0b0d14a8; font-size: 15px; font-weight: 600; }
 .hunt-task, .hunt-lures { padding: 4px 12px; border-left: 3px solid #8fd3ff; background: #0b0d14a8; font-size: 14px; font-weight: 600; }
 .hunt-lures { border-color: #5fd38a; }
+/* On a phone the button that throws says how many. */
+.is-touch .hunt-lures { display: none; }
 .hunt-grade { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 12px; border-radius: 10px; background: #0b0d14d0; font-size: 14px; font-weight: 600; }
 .hunt-grade b { font-size: 34px; line-height: 1; color: #ffd45e; }
 .hunt-side > [hidden], .hunt-buttons [hidden] { display: none; }
@@ -65,18 +67,28 @@
 .hunt-card button:first-of-type { background: #a51d1d; border-color: #d04545; }
 .hunt-card button:hover { filter: brightness(1.2); }
 .hunt-card button:focus-visible, .hunt-card input:focus-visible { outline: 3px solid #8fd3ff; outline-offset: 2px; }
-.hunt-buttons { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 290px; display: grid; grid: repeat(4, 64px) / auto-flow; direction: rtl; gap: 10px; pointer-events: auto; }
-.hunt-buttons button { width: 64px; height: 64px; border: 1px solid #ffffff4a; border-radius: 50%; background: #10131cb8; color: #fff; font: 600 13px/1.1 system-ui, sans-serif; }
-.hunt-buttons button:nth-child(5) { grid-area: 2 / 2; }
+/* Round the right thumb: what is pressed most is largest and nearest, over the game's own run and jump. */
+.hunt-buttons { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(138px, calc(env(safe-area-inset-bottom) + 130px)); display: grid; grid-template: '. aim' 64px 'sneak guard' 64px 'toss strike' 84px / 64px 84px; place-items: end center; gap: 10px; }
+.hunt-buttons button { width: 64px; height: 64px; padding: 0; border: 1px solid #ffffff4a; border-radius: 50%; background: #10131cb8; color: #fff; font: 600 13px/1.1 system-ui, sans-serif; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hunt-buttons .is-aim { grid-area: aim; }
+.hunt-buttons .is-sneak { grid-area: sneak; }
+.hunt-buttons .is-guard { grid-area: guard; }
+.hunt-buttons .is-toss { grid-area: toss; }
+.hunt-buttons .is-strike { grid-area: strike; width: 84px; height: 84px; border-color: #ff8a80a0; background: #7d1717c9; font-size: 16px; }
+.hunt-buttons button:active { filter: brightness(1.5); }
+/* What there is to take, over run and jump, in its own words. */
+.is-touch .touch-walk [data-action='use'] { grid-column: 1 / -1; border-color: #ffd45e; }
 .hunt-buttons button.is-on { background: #3b5b86d9; }
-.is-touch .hunt-gun { top: 74px; bottom: auto; right: 14px; }
-/* Below what is told on the left, and clear of the buttons. */
-.is-touch .hunt-phone { top: 336px; left: 12px; right: auto; width: calc(100% - 184px); transform: translateX(calc(-100% - 40px)); }
+.is-touch .hunt-gun { top: 70px; bottom: auto; right: 12px; }
+/* Below what is told on the left, and over the head of the one played. */
+.is-touch .hunt-phone { top: 200px; left: 12px; right: auto; z-index: 1; width: min(440px, calc(100% - 24px)); transform: translateX(calc(-100% - 40px)); }
 .is-touch .hunt-phone.is-on { transform: none; }
-.is-touch .hunt-stars { top: 78px; right: 16px; }
+.is-touch .hunt-stars { top: 118px; right: 14px; }
 .is-touch .hunt-side { top: 80px; left: 12px; gap: 5px; max-width: calc(100% - 150px); }
-.is-touch .hunt-eye { bottom: 210px; }
-.is-touch .hunt-turbo { left: 16px; bottom: 206px; --at: none; }
+.is-touch .hunt-eye { left: 16px; bottom: 200px; transform: none; }
+/* Between the stick and the buttons there is room for a narrow line. */
+.is-touch .hud-caption { left: 12px; right: auto; bottom: 244px; max-width: calc(100% - 194px); transform: none; text-align: left; }
+.is-touch .hunt-turbo { left: auto; right: 16px; bottom: 178px; --at: none; }
 .hunt-dead.is-taken { background: #050a1cc4; }
 .hunt-dead.is-taken h2 { font-size: clamp(64px, 17vw, 150px); font-weight: 800; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 60px #2f7bffb0, 0 0 8px #0008; }
 /* The pause card dressed as the story's own cards. */
@@ -159,8 +171,10 @@
 .is-touch .hunt-life { padding-left: 10px; }
 .is-touch .hunt-goal { font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .hunt-wave u { animation: none; transform: scaleY(0.7); } .hunt-phone { transition: none; } .hunt-life.is-low, .hunt-turbo.is-ready { animation: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
-/* A phone on its side has no height for a column: a row, beside the game's own buttons. */
-@media (max-height: 500px) { .is-touch .hud-caption { bottom: 112px; } .is-touch .hunt-held { top: 55%; } .hunt-buttons button:nth-child(5) { grid-area: auto; } .is-touch .hunt-phone { top: 78px; left: auto; right: 104px; width: 290px; transform: translateY(-260px); } .is-touch .hunt-buttons { grid: 64px / auto-flow; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }
+/* A small phone upright: two rows, and the line lower. */
+@media (min-height: 501px) and (max-height: 640px) { .is-touch .hunt-side { gap: 2px; } .hunt-buttons { grid-template: 'sneak aim guard' 60px 'toss strike strike' 84px / 60px 60px 60px; gap: 8px; } .hunt-buttons button { width: 60px; height: 60px; } .hunt-buttons .is-strike { justify-self: end; } .is-touch .hunt-phone { top: 170px; padding: 5px 12px 6px; } .is-touch .hunt-phone p { font-size: 15px; line-height: 1.35; } .is-touch .hud-caption { bottom: 168px; max-width: calc(100% - 232px); } }
+/* A phone on its side has less height: the same, lower and wider. */
+@media (max-height: 500px) { .is-touch .hud-caption { left: 50%; bottom: 24px; max-width: calc(100% - 460px); transform: translateX(-50%); } .is-touch .hunt-held { top: 55%; } .is-touch .hunt-phone { top: 8px; left: 212px; width: calc(100% - 410px); padding: 6px 12px 7px; transform: translateY(-260px); } .is-touch .hunt-phone p { font-size: 14px; line-height: 1.35; } .is-touch .hunt-gun { top: auto; right: 226px; bottom: 84px; } .hunt-buttons { grid-template: 'sneak aim guard' 60px 'toss strike strike' 84px / 60px 60px 60px; gap: 8px; bottom: 78px; } .hunt-buttons button { width: 60px; height: 60px; } .hunt-buttons .is-strike { justify-self: end; } .is-touch .hunt-eye { left: 154px; bottom: 28px; } .is-touch .hunt-turbo { bottom: 84px; } .is-touch .hunt-stars { top: 70px; right: 130px; } .is-touch .touch-walk { grid-template-columns: none; grid-auto-flow: column; max-width: none; } .is-touch .touch-walk [data-action='use'] { grid-column: auto; } }
 
 @media (max-height: 500px) { .is-touch .hunt-keys { left: 340px; top: 10px; max-width: calc(100% - 540px); padding: 7px 12px; gap: 3px; font-size: 12px; } }
 

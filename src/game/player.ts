@@ -172,10 +172,11 @@ export class Player {
 
   jump(): void { if (this.enabled) this.jumpQueued = true; }
 
+  /** Lets go of everything held. Running by the button on a phone is on until turned off there (`TouchControls`). */
   resetInput(): void {
     this.keys.clear();
     this.touchForward = this.touchSide = this.padForward = this.padSide = 0;
-    this.touchRunning = this.padRunning = this.jumpQueued = false;
+    this.padRunning = this.jumpQueued = false;
   }
 
   teleport(feet: Vector3, yaw?: number): void {

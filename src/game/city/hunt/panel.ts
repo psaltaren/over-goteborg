@@ -200,9 +200,7 @@ export class Panel {
   }
   /** Something small to do besides; and the phones there are to throw. */
   setTask(label: string): void { this.line('task', label); }
-  setLures(label: string): void { this.line('lures', label); this.thrower?.toggleAttribute('hidden', !label); }
-  /** The button that throws, on a phone. */
-  thrower: HTMLElement | null = null;
+  setLures(label: string): void { this.line('lures', label); }
 
   private gradeTimer = 0;
   /** What the stretch just done was worth. */
@@ -260,18 +258,32 @@ export class Panel {
   }
 
   /** The buttons a phone needs that the game has none for. */
-  buttons(list: Array<{ label: string; press(): boolean | void; release?(): void }>): HTMLElement[] {
+  buttons(list: Array<{ is: string; label: string; press(): boolean | void; release?(): void }>, look: (dx: number, dy: number) => void): void {
     const row = document.createElement('div');
     row.className = 'hunt-buttons';
-    for (const { label, press, release } of list) {
+    for (const { is, label, press, release } of list) {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = `is-${is}`;
       b.textContent = label;
-      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); const on = press(); if (on !== undefined) b.classList.toggle('is-on', on); });
+      // The thumb that strikes turns the view too, without letting go.
+      let at: [number, number] | null = null;
+      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); b.setPointerCapture(e.pointerId); at = [e.clientX, e.clientY]; const on = press(); if (on !== undefined) b.classList.toggle('is-on', on); });
+      b.addEventListener('pointermove', (e) => { if (at) { look(e.clientX - at[0], e.clientY - at[1]); at = [e.clientX, e.clientY]; } });
+      for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(end, () => { at = null; });
       if (release) for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, release);
       row.append(b);
+      this.touch.set(is, b);
     }
     this.root.append(row);
-    return [...row.children] as HTMLElement[];
+  }
+  private readonly touch = new Map<string, HTMLElement>();
+  /** Which of them there is a use for now, which are on, and what those say that change. */
+  setButtons(use: Record<string, boolean>, on: Record<string, boolean>, says: Record<string, string>): void {
+    for (const [is, b] of this.touch) {
+      if (b.hidden === use[is]) b.hidden = !use[is];
+      if (is in on) b.classList.toggle('is-on', on[is]);
+      if (is in says && b.textContent !== says[is]) b.textContent = says[is];
+    }
   }
 }

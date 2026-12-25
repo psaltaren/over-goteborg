@@ -9,7 +9,7 @@ export type Key = 'walk' | 'run' | 'jump' | 'use' | 'punch' | 'left' | 'right' |
 /** What does what. On a phone the buttons say it themselves: only what they do not say. */
 export function working(now: Now): Array<[Key[], Word]> {
   if (now.held) return [[['left', 'punch'], 'tear']];
-  if (now.on !== 'foot') return now.touch ? (now.on === 'scooter' ? [[['run'], 'boost']] : [[['walk'], 'drive']]) : [[['walk'], 'drive'], ...(now.on === 'scooter' ? [[['run'], 'boost'] as [Key[], Word]] : []), [['use'], 'off']];
+  if (now.on !== 'foot') return now.touch ? (now.on === 'scooter' ? [[['run'], 'onOff']] : [[['walk'], 'drive']]) : [[['walk'], 'drive'], ...(now.on === 'scooter' ? [[['run'], 'boost'] as [Key[], Word]] : []), [['use'], 'off']];
   if (now.touch) return [[['punch'], 'strike'], [['C'], 'onOff'], ...(now.armed ? [[['right'], 'aimFirst'] as [Key[], Word]] : [])];
   return [
     [['walk'], 'walk'], [['run'], 'run'], [['jump'], 'jump'], [['C'], 'sneak'], [['left', 'punch'], 'strike'], [['F'], 'guard'],

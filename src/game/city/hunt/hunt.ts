@@ -361,7 +361,7 @@ export class Hunt implements Stand {
     });
     document.addEventListener('mouseup', (e) => { if (e.button === 2) this.aimKey = false; if (e.button === 0) this.arms.release(); });
     document.addEventListener('contextmenu', (e) => { if (document.pointerLockElement) e.preventDefault(); });
-    if (stage.touchMode) this.panel.thrower = this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => { if (this.arms.aiming) this.shoot(); else this.attack(); }, release: () => this.arms.release() }, { label: text.jakt.aim, press: () => (this.aimKey = !this.aimKey) }, { label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }, { label: text.jakt.toss, press: () => this.toss() }]).at(-1)!;
+    if (stage.touchMode) this.panel.buttons([{ is: 'sneak', label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { is: 'strike', label: text.jakt.punch, press: () => { if (this.arms.aiming) this.shoot(); else this.attack(); }, release: () => this.arms.release() }, { is: 'aim', label: text.jakt.aim, press: () => (this.aimKey = !this.aimKey) }, { is: 'guard', label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }, { is: 'toss', label: text.jakt.toss, press: () => this.toss() }], (dx, dy) => stage.player.look(dx * 1.7 * this.steady, dy * 1.7 * this.steady));
     let saved: number | null = null;
     try { const s = localStorage.getItem(SAVED); saved = s === null ? null : Number(s[0]); this.tale = told(s ?? ''); this.record = Number(localStorage.getItem(BEST)) || 0; } catch { /* From the start. */ }
     if (import.meta.env.DEV && WHO) this.diary = this.write(WHO, saved);
@@ -798,6 +798,31 @@ export class Hunt implements Stand {
   reload(): void { if (this.arms.gun.reload()) this.sounds.play('load'); }
 
   /** Pulls the trigger. */
+  /** How much of a thumb's drag turns the view: less with the pistol up. */
+  get steady(): number { return this.arms.aiming ? 0.5 : 1; }
+
+  /**
+   * On a phone the pistol is drawn a little toward whoever is nearly in the sight already, with nothing in between. Weaker
+   * than the thumb, so that it never takes the aim away; nobody but the dead draws it.
+   */
+  private led(dt: number): void {
+    const { player } = this.stage, from = this.rear.lengthSq() ? this.rear : player.camera.position;
+    let turn = 0, tilt = 0, least = 0.16;
+    for (const d of this.horde?.all ?? []) {
+      if (d.dead) continue;
+      const p = d.doll ? d.doll.points[4] : d.person.root.position, x = p.x - from.x, z = p.z - from.z, y = p.y + (d.doll ? 0 : d.crawling ? 0.35 : 1.25) - from.y, flat = Math.hypot(x, z);
+      if (flat < 1.5 || flat > 28) continue;
+      const by = Math.atan2(-x, -z) - player.yaw, a = Math.atan2(Math.sin(by), Math.cos(by)), b = Math.atan2(y, flat) - player.pitch, off = Math.hypot(a, b);
+      if (off >= least) continue;
+      const far = Math.hypot(flat, y), wall = this.wall(from, new Vector3(x / far, y / far, z / far), far);
+      if (wall && wall.d < far - 0.6) continue;
+      [turn, tilt, least] = [a, b, off];
+    }
+    const k = Math.min(1, dt * 4);
+    player.yaw += turn * k;
+    player.pitch += tilt * k;
+  }
+
   shoot(): void {
     const { arms, sounds, horde, stage } = this, { player } = stage, { camera, feet } = player;
     if (this.body.down || this.waking || !arms.aiming || arms.aim < 0.75) return;
@@ -963,6 +988,7 @@ export class Hunt implements Stand {
     this.squared = Math.max(0, this.squared - dt);
     arms.aiming = this.aimKey && free && arms.gun.owned && !this.cuffs && !this.hands.size && !arms.busy;
     if (arms.aiming) {
+      if (stage.touchMode) this.led(dt);
       // At whatever is under the middle of the picture, as it was last drawn: the camera is moved behind the shoulder later in the frame.
       CHEST.set(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
       const wall = this.wall(EYE.copy(this.rear.lengthSq() ? this.rear : camera.position).addScaledVector(CHEST, 0.9), CHEST, 120), hit = horde?.shot([EYE.x, EYE.y, EYE.z], [CHEST.x, CHEST.y, CHEST.z], wall?.d ?? 120);
@@ -2371,6 +2397,10 @@ export class Hunt implements Stand {
   /** Health, breath, and the scooter's burst, with how to use it until that is known. */
   private meters(): void {
     const { turbo, stage, panel } = this, scooter = stage.rider.scooter !== null;
+    if (stage.touchMode) {
+      const held = !!this.grip || !!this.cuffs || this.hands.size > 0, free = !held && !scooter && !this.driving, t = text.jakt;
+      panel.setButtons({ sneak: free, strike: held || free, aim: free && this.arms.gun.owned, guard: free, toss: !held && !this.driving && this.phones > 0 }, { sneak: this.sneaking, aim: this.aimKey }, { strike: this.arms.aiming ? t.fire : held ? t.tear : t.punch, toss: `${t.toss} ${this.phones}` });
+    }
     panel.feel(Math.min(1, Math.max(0, (45 - this.body.health) / 45)), this.night ? this.fear * 0.4 : this.sounds.fear * 0.55);
     panel.setLife(this.body.health, this.breath);
     if (turbo.on && !this.bursting) { this.bursts++; try { localStorage.setItem(BURSTS, String(this.bursts)); } catch { /* This time only. */ } }

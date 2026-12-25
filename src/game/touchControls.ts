@@ -32,7 +32,7 @@ export class TouchControls {
   private enabled = false;
   private running = false;
 
-  constructor(parent: HTMLElement, canvas: HTMLCanvasElement, private readonly actions: TouchActions) {
+  constructor(parent: HTMLElement, canvas: HTMLCanvasElement, private readonly actions: TouchActions, floating = false) {
     this.root = document.createElement('div');
     this.root.className = 'touch-controls';
     this.root.innerHTML = `
@@ -64,7 +64,7 @@ export class TouchControls {
     this.walkButtons = this.root.querySelector('.touch-walk')!;
     this.driveButtons = this.root.querySelector('.touch-drive')!;
     this.stick = this.root.querySelector('.touch-stick')!;
-    this.root.addEventListener('click', (event) => {
+    const act = (event: Event) => {
       const target = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!target || !this.enabled) return;
       actions.activateAudio();
@@ -80,7 +80,12 @@ export class TouchControls {
         case 'pause': actions.pause(); break;
         case 'map': actions.map(); target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true')); break;
       }
-    });
+    };
+    // What one does on the move answers to the finger coming down: a second finger never makes a click, and the first is
+    // on the stick. The click that follows a lone finger is let be; one without a finger (a keyboard) counts.
+    const moving = (event: Event) => (event.target as HTMLElement).closest('.touch-actions') !== null;
+    this.root.addEventListener('pointerdown', (event) => { if (moving(event) && event.button === 0) act(event); });
+    this.root.addEventListener('click', (event) => { if (!moving(event) || event.detail === 0) act(event); });
     const stick = this.root.querySelector<HTMLElement>('.touch-stick')!;
     const capture = (element: HTMLElement, event: PointerEvent, started: boolean) => {
       if (!started) return;
@@ -98,6 +103,16 @@ export class TouchControls {
     });
     canvas.addEventListener('pointerdown', (event) => {
       if (!this.enabled) return;
+      // Where `floating`, the stick comes to the thumb: anywhere low on the left will do.
+      if (floating && !this.stick.hidden && event.clientX < innerWidth * 0.45 && event.clientY > innerHeight * 0.45) {
+        const rect = stick.getBoundingClientRect();
+        if (this.gestures.startMove(event.pointerId, event.clientX, event.clientY, rect.width * 0.32)) {
+          capture(canvas, event, true);
+          stick.style.translate = `${event.clientX - rect.left - rect.width / 2}px ${event.clientY - rect.top - rect.height / 2}px`;
+          this.floats = event.pointerId;
+          return;
+        }
+      }
       capture(canvas, event, this.gestures.startLook(event.pointerId, event.clientX, event.clientY));
     });
     for (const element of [stick, canvas]) {
@@ -111,6 +126,7 @@ export class TouchControls {
       const release = (event: PointerEvent) => {
         this.captured.delete(event.pointerId);
         this.gestures.end(event.pointerId);
+        if (this.floats === event.pointerId) this.settle();
         this.syncMovement();
       };
       element.addEventListener('pointerup', release);
@@ -118,8 +134,16 @@ export class TouchControls {
       element.addEventListener('lostpointercapture', release);
     }
     window.addEventListener('blur', () => this.reset());
-    window.addEventListener('resize', () => this.reset());
+    // The browser's own bar coming and going is a resize too: the stick is let go, the running goes on.
+    window.addEventListener('resize', () => this.letGo());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.reset(); });
+  }
+
+  /** The finger the stick has come to, and the stick back where it stands. */
+  private floats: number | null = null;
+  private settle(): void {
+    this.floats = null;
+    this.stick.style.translate = '';
   }
 
   private syncMovement(): void {
@@ -133,11 +157,16 @@ export class TouchControls {
     this.actions.run(value);
   }
 
-  reset(): void {
+  private letGo(): void {
     this.gestures.reset();
     for (const [id, element] of this.captured) if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
     this.captured.clear();
+    this.settle();
     this.syncMovement();
+  }
+
+  reset(): void {
+    this.letGo();
     this.setRunning(false);
   }
 
@@ -153,12 +182,13 @@ export class TouchControls {
     if (!enabled) this.reset();
   }
 
-  setContext(seated: boolean, canSit: boolean, canClimb: boolean, canUse = false): void {
+  setContext(seated: boolean, canSit: boolean, canClimb: boolean, canUse = false, does = text.touch.use): void {
     this.seat.hidden = !seated && !canSit;
     const label = seated ? text.touch.stand : text.touch.sit;
     if (this.seat.textContent !== label) this.seat.textContent = label;
     this.climb.hidden = !canClimb;
     this.use.hidden = !canUse || canClimb;
+    if (this.use.textContent !== does) this.use.textContent = does;
   }
 
   /** Driving swaps walking controls for the master controller and doors. */

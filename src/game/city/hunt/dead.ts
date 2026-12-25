@@ -71,6 +71,9 @@ export class Dead extends Actor {
     person.root.scale.setScalar(make.size);
     this.age = random() * 9;
     person.dead.value = 0.85 + random() * 0.15;
+    person.scars.numb = true;
+    // Out in it since the morning.
+    person.scars.cloth.value.set(0.45 + random() * 0.4, random() * 0.6, random() < 0.5 ? 0.6 : -0.6, random() - 0.5);
     person.face.mood = 'dead';
     person.face.stiff = true;
     person.blood.value = marks.bloody ? 0.12 + random() * 0.22 : 0;
@@ -83,6 +86,7 @@ export class Dead extends Actor {
   }
 
   protected override get low(): boolean { return this.wounds.crawls; }
+  protected override get drags(): boolean { return this.walker.speed < 2.5; }
   get dead(): boolean { return this.wounds.dead; }
   get crawling(): boolean { return this.person.prone > 0; }
   /** What it weighs against the others. */

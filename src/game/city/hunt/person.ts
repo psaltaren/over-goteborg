@@ -2,15 +2,16 @@
 // recorded motion. The steps follow the ground: each gait's own speed is measured from its feet as the file loads, and
 // the clips are then played exactly as fast as the person moves, so no foot slides.
 
-import { AnimationClip, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Matrix4, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationClip, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Matrix4, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, Vector4, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Face, FACE_FRAGMENT, FACE_VERTEX, mark, type Features } from './face';
 import { Fists } from './fists';
 import { Flex } from './flex';
 import { equip, Held, HELD_FRAGMENT, HELD_VERTEX } from './held';
-import { reach } from './limb';
+import { reach, turnWorld } from './limb';
 import { Cast, type Lamp } from './cast';
+import { limped, Scars } from './scars';
 import { lit } from '../evening/light';
 import du from './people/du.glb?url';
 import kvinna1 from './people/kvinna1.glb?url';
@@ -93,8 +94,8 @@ export function measure(left: Array<{ y: number; z: number }>, right: Array<{ y:
 const UPRIGHT: Array<[string, number]> = [['spine_01', -0.05], ['spine_02', -0.09], ['spine_03', -0.09], ['neck_01', 0.02], ['head', 0.13]];
 
 /** Cloth, skin, card or paint, shaded by the evening's lamps, with a bloodiness of its own to share. */
-export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead = { value: 0 }, coat = 0): MeshBasicMaterial {
-  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; shader.uniforms.uDead = dead; shader.uniforms.uCoat = { value: coat }; };
+export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead = { value: 0 }, coat = 0, cloth = { value: new Vector4(0, 0, 0, 0) }): MeshBasicMaterial {
+  material.onBeforeCompile = (shader) => { shader.uniforms.uBlood = blood; shader.uniforms.uDead = dead; shader.uniforms.uCoat = { value: coat }; shader.uniforms.uCloth = cloth; };
   material.customProgramCacheKey = () => 'person';
   return lit(material, 'figure');
 }
@@ -102,10 +103,10 @@ export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead 
 /** The same, with a face that lives and something in its hands. */
 function alive(person: Person, features: Features, material: MeshBasicMaterial, coat: number): MeshBasicMaterial {
   const { face, held } = person, still = { value: 0 }, none = { value: new Matrix4() };
-  dressed(material, person.blood, person.dead, coat);
+  dressed(material, person.blood, person.dead, coat, person.scars.cloth);
   const before = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
-    Object.assign(shader.uniforms, { uFace: face.now, uLook: face.look, uEyes: { value: features.eyes }, uJaw: { value: features.jaw }, uLid: { value: features.lid }, uProp: held?.prop ?? none, uHas: held?.has ?? still, uTint: held?.tint ?? { value: new Color() } });
+    Object.assign(shader.uniforms, { uFace: face.now, uLook: face.look, uHurt: person.scars.face, uLips: { value: features.lips }, uEyes: { value: features.eyes }, uJaw: { value: features.jaw }, uLid: { value: features.lid }, uProp: held?.prop ?? none, uHas: held?.has ?? still, uTint: held?.tint ?? { value: new Color() } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${FACE_VERTEX.head}\n${HELD_VERTEX.head}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${FACE_VERTEX.body}`)
@@ -144,7 +145,7 @@ function tuck(shape: BufferGeometry): void {
 /** Who may have an umbrella or a telephone: people in the street. */
 const CARRIES = new Set<Who>(['man1', 'man2', 'kvinna1', 'kvinna2']);
 
-const PART = new Quaternion();
+const PART = new Quaternion(), TIP = new Quaternion(), AXIS = new Vector3();
 const models = new Map<Who, Promise<Model>>();
 
 async function load(who: Who): Promise<Model> {
@@ -221,6 +222,8 @@ export class Person {
   readonly face: Face;
   /** What is in their hands, for those who carry something. */
   readonly held: Held | null;
+  /** What fights and the rain have left on them. */
+  readonly scars: Scars;
   /** On the belly, 0 to 1: the whole figure laid down with the head ahead. */
   prone = 0;
   private readonly body: Object3D;
@@ -254,6 +257,8 @@ export class Person {
     this.mesh.frustumCulled = false;
     const { skeleton } = this.mesh, skull = this.bones.get('head')!;
     this.face = new Face(this.bones.get('neck_01')!, skull, new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(skull)]));
+    const chest = this.bones.get('spine_03')!;
+    this.scars = new Scars(chest, new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(chest)]));
     this.held = CARRIES.has(who) ? new Held(this.root, this.bones, this.mesh, model.face.eyes.y + 0.11) : null;
     this.mesh.material = alive(this, model.face, model.material.clone(), who === 'mira' ? 1 : 0);
     this.shadow = new Cast(this.held);
@@ -302,6 +307,21 @@ export class Person {
     for (const [upper, lower, end, x, y, z] of spots) reach(this.bones.get(upper)!, this.bones.get(lower)!, this.bones.get(end)!, this.root.localToWorld(new Vector3(x, y, z)));
   }
 
+  private leans = 0;
+  /** The bad leg spared: the trunk over it while it bears, and the foot hardly lifted when it does not. */
+  private favour(on: number, moving: number): void {
+    const { root, bones, scars: { limp } } = this, side = limp.leg === 'l' ? 1 : -1, much = limp.much * moving;
+    this.leans += (on * moving - this.leans) * 0.35;
+    root.updateWorldMatrix(true, true);
+    root.getWorldQuaternion(PART);
+    const tip = (name: string, x: number, z: number) => { const a = Math.hypot(x, z); if (a > 1e-3) turnWorld(bones.get(name)!, TIP.setFromAxisAngle(AXIS.set(x / a, 0, z / a).applyQuaternion(PART), a)); };
+    // Over to the bad side (about the way ahead, +z), and forward.
+    tip('spine_01', 0.05 * much + 0.13 * this.leans, -side * 0.17 * this.leans);
+    tip('neck_01', -0.08 * this.leans, side * 0.09 * this.leans);
+    const foot = bones.get(`foot_${limp.leg}`)!, end = foot.getWorldPosition(new Vector3()), over = end.y - root.position.y - 0.09;
+    if (over > 0) reach(bones.get(`thigh_${limp.leg}`)!, bones.get(`calf_${limp.leg}`)!, foot, end.setY(end.y - over * 0.55 * much));
+  }
+
   /** Standing on a scooter. */
   riding = false;
 
@@ -325,7 +345,8 @@ export class Person {
   /** Every frame, `speed` the meters a second it is carried along by whoever moves `root`; below nought it backs. */
   update(dt: number, speed: number): void {
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 14));
-    const target = new Map<string, number>();
+    const target = new Map<string, number>(), { limp } = this.scars;
+    let surge = 0, on = 0;
     const strides = this.model.strides;
     if (this.once) {
       this.once.left -= dt;
@@ -346,7 +367,14 @@ export class Person {
       if (moving < 1) target.set(this.sneaking && this.still === 'idle' && this.actions.has('hide') ? 'hide' : this.still, 1 - moving);
       // The whole turn of the legs covers this much ground, whatever is mixed in.
       if (moving > 0) this.cycle = (this.cycle + (this.speed * dt) / (length / moving) + 1) % 1;
-      for (const [name, s] of strides) this.actions.get(name)!.time = ((this.cycle + s.phase) % 1) * s.length;
+      let { cycle } = this;
+      if (limp.much > 0.02 && moving > 0 && !this.sneaking) {
+        const l = limped(cycle, limp.much, limp.leg), all = length / moving;
+        ({ cycle } = l);
+        surge = l.ahead * all * Math.min(1, moving);
+        on = l.on * Math.min(1, moving);
+      }
+      for (const [name, s] of strides) this.actions.get(name)!.time = ((cycle + s.phase) % 1) * s.length;
     }
     const k = 1 - Math.exp(-dt * (this.once ? 22 : 11));
     for (const [name, action] of this.actions) {
@@ -364,6 +392,8 @@ export class Person {
     const stood = this.dead.value > 0 ? 0 : (this.weight.get('idle') ?? 0) * (1 - this.fists.up);
     if (stood > 0.02 && !this.riding) for (const { bone, turn } of this.legs) bone.quaternion.premultiply(PART.identity().slerp(turn, stood));
     if (this.riding && !this.once) this.hold();
+    if (this.prone === 0) this.body.position.z = this.riding ? 0 : surge;
+    if (!this.riding && limp.much > 0.02) this.favour(on, Math.min(1, Math.abs(this.speed)));
     if (this.melt) {
       const m = this.melt;
       m.age += dt;

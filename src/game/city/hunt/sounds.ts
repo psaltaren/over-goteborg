@@ -1,14 +1,23 @@
 // The hunt's own sounds, all made here: the blow, the body on the stone, the heart when someone is near, breath, steps
 // that are not one's own, and the phone.
 
-import { noiseBurst, Spatial, tone, type AudioOut } from '../../sfx';
+import { noiseBurst, tone, type AudioOut } from '../../sfx';
+import { Ears } from './ears';
 
-export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'low' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third';
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'low' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third' | 'drag';
+
+/** How far off each is as loud as it was made (4 m for the rest), and how much the houses throw back. */
+const CARRIES: Partial<Record<Sound, [number, number]>> = { siren: [34, 0.5], horn: [9, 0.35], shot: [22, 0.9], crash: [8, 0.5], hit: [5, 0.22], shriek: [10, 0.7], glass: [5, 0.25], clang: [5, 0.35], crunch: [5, 0.15], ring: [4, 0.2], moan: [4, 0.25], parry: [4, 0.3], splash: [6, 0.3] };
+/** Sounds from places at once: the small ones give way first. */
+const MOST = 16;
 
 export class HuntSounds {
   private readonly queue: Array<{ sound: Sound; at?: { x: number; y: number; z: number }; volume: number }> = [];
   private beat = 0;
   private breath = 0;
+  readonly ears = new Ears();
+  /** When each of those that still sound is over. */
+  private readonly over: number[] = [];
   /** How near danger is, 0 to 1: the heart. */
   fear = 0;
   /** How spent the player is, 0 to 1: the breath. */
@@ -20,15 +29,18 @@ export class HuntSounds {
 
   update(out: AudioOut | null, dt: number): void {
     if (!out) { this.queue.length = 0; return; }
+    this.ears.open(out);
     for (const { sound, at, volume } of this.queue.splice(0)) {
       let to: AudioNode = out.bus;
       if (at) {
-        const s = new Spatial(out, sound === 'horn' || sound === 'siren' ? 9 : 4, 1.3, 120);
-        s.setPosition(at);
-        s.setLevel(1, 0.001);
-        window.setTimeout(() => s.dispose(), 2600);
-        to = s.input;
-      }
+        const [near, loud] = CARRIES[sound] ?? [4, 0.08], far = this.ears.far(at), now = out.ctx.currentTime;
+        while (this.over.length && this.over[0] < now) this.over.shift();
+        // Nobody would hear it, or it would drown in the rest.
+        if (sound !== 'siren' && far > near * 14) continue;
+        if (this.over.length >= MOST && near <= 4) continue;
+        this.over.push(now + 1);
+        to = this.ears.from(out, at, sound === 'siren' || sound === 'shot' || sound === 'load' ? 2.8 : 2, near, loud);
+      } else if (sound === 'shot') this.make(out, this.ears.around(out, 0.55, 1.5), sound, volume);
       this.make(out, to, sound, volume);
     }
     // Two beats, and a rest that grows shorter the nearer it is.
@@ -90,6 +102,8 @@ export class HuntSounds {
       case 'dressing': burst(2600, 0.12, 0.16, { sweepTo: 1400, q: 1, color: 'pink' }); note(523, 0.06, 0.16, { delay: 0.12 }); note(784, 0.06, 0.3, { delay: 0.22 }); break;
       case 'third': note(190, 0.5, 0.16, { glideTo: 60 }); burst(1500, 0.4, 0.06, { q: 1.2 }); break;
       case 'parry': note(1660, 0.24, 0.3, { type: 'triangle' }); note(2480, 0.12, 0.22); note(140, 0.6, 0.12, { glideTo: 60 }); burst(3400, 0.3, 0.03, { q: 1.5 }); break;
+      // A shoe that is not lifted.
+      case 'drag': burst(1500, 0.09, 0.2, { sweepTo: 700, q: 0.8, attack: 0.05, color: 'pink' }); note(80, 0.1, 0.05, { glideTo: 48, delay: 0.17 }); break;
       case 'step': note(88, 0.16, 0.05, { glideTo: 52 }); burst(2100, 0.07, 0.05, { q: 0.7, color: 'pink' }); break;
     }
   }

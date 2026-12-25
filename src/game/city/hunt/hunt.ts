@@ -143,7 +143,7 @@ export class Hunt implements Stand {
   /** The word is on the screen, and the way on is being chosen. */
   private taking = false;
   private readonly witness = new Witness<Actor>();
-  readonly voices = new Voices(`${import.meta.env.BASE_URL}audio/jakt/${chosenLang()}`);
+  readonly voices = new Voices(`${import.meta.env.BASE_URL}audio/jakt/${chosenLang()}`, this.sounds.ears);
   /** The pistol has been missed once; and where one stood before it was taken. */
   private missed = false;
   private missing = 0;
@@ -235,6 +235,7 @@ export class Hunt implements Stand {
     this.marks = new Marks(this.group, stage.touchMode ? 160 : 320, stage.touchMode ? 60 : 160, (x, _y, z) => stage.rider.groundAt(x, z));
     this.shade = this.marks.follow('shade');
     this.panel = new Panel(stage.root);
+    this.sounds.ears.walled = (at) => this.walled(at);
     // The pause card under the story's own name.
     stage.root.querySelector('#pause-title')!.textContent = text.jakt.title;
     stage.hud.resumeButton.dataset.t = 'jakt.goOn';
@@ -286,6 +287,8 @@ export class Hunt implements Stand {
     this.group.add(this.box);
     this.hunter = new Hunter(Math.random, (from, near, far) => this.ground.somewhere(from[0], from[1], near, far, Math.random));
     this.mira = new Actor(this.group, mira(), this.ground, this.marks, this.sounds, { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() }, ...PICKUP);
+    // Oilskin: the rain runs off it.
+    this.mira.roofed = true;
     this.models = new CarModels(this.group, stage.touchMode ? 8 : 14, this.marks);
     this.traffic = new Traffic(new Streets(this.ground), stage.touchMode ? 5 : 10);
     // The others come as they are loaded: nobody waits for them.
@@ -418,6 +421,12 @@ export class Hunt implements Stand {
     return hit ? hit.timeOfImpact / d : 1;
   }
 
+  /** Whether a house stands between the ear and a sound: not what is thin, low, or the thing itself. */
+  private walled(at: { x: number; y: number; z: number }): boolean {
+    EYE.copy(this.stage.player.camera.position);
+    return [0.7, 2.6].every((up) => { CHEST.set(at.x, at.y + up, at.z); const d = EYE.distanceTo(CHEST); return this.sight(EYE, CHEST) * d < d - 2.8; });
+  }
+
   /** The first wall from a point along `way`, and how it faces. */
   private wall(from: Vector3, way: Vector3, far: number): { d: number; normal: Vector3 } | null {
     const { physics, player } = this.stage;
@@ -508,6 +517,7 @@ export class Hunt implements Stand {
     this.bumped = 0.3;
     marks.spray(feet.x, feet.y + 1.5, feet.z, way, 16, 1.8);
     if (marks.bloody) me.blood.value = Math.min(0.6, me.blood.value + 0.05);
+    if (takes.part === 'head') me.scars.struck(x / d, z / d, me.root.rotation.y, marks.bloody, police ? 0.6 : 0.35);
   }
 
   /** Carried back by a blow, m/s. */
@@ -1064,6 +1074,9 @@ export class Hunt implements Stand {
     me.root.rotation.y = this.facing;
     me.riding = at.riding;
     me.sneaking = this.sneaking || body.rising;
+    me.scars.update(dt, this.inside ? 0 : uniforms.uWet.value);
+    // Hurt badly enough one drags a leg, whatever it was that did it.
+    if (body.health < 40) me.scars.lame((40 - body.health) / 40 * 0.6);
     me.face.mood = body.health < 35 ? 'pain' : this.grip || this.cuffs || body.health < 65 ? 'worried' : 'calm';
     if (this.crowd) this.crowd.gore = me.blood.value;
     // Backing off with the face to it, the feet go backwards too.
@@ -1112,8 +1125,15 @@ export class Hunt implements Stand {
     const first = this.wanted.stars === 0;
     if (this.crowd) this.crowd.last = [this.stage.player.feet.x, this.stage.player.feet.z];
     if (!this.wanted.report(...what)) return;
-    this.sounds.play('siren');
+    this.siren();
     if (first && !this.night) this.story.remark('stars');
+  }
+
+  /** From where they come: the nearest of them, or some street a bit away. */
+  private siren(): void {
+    const { feet } = this.stage.player, near = [...(this.crowd?.police ?? [])].sort((a, b) => a.distance(feet) - b.distance(feet))[0];
+    const [x, z] = near ? [near.walker.x, near.walker.z] : this.ground.somewhere(feet.x, feet.z, 45, 85, Math.random) ?? [feet.x, feet.z - 50];
+    this.sounds.play('siren', { x, y: feet.y + 2, z });
   }
 
   /** The phone to the ear. */
@@ -1466,6 +1486,7 @@ export class Hunt implements Stand {
     this.inside = now.under && this.night !== null && py > STREET_Y - 5 && px > 12 && px < 110;
     if (this.inside !== was) this.threshold();
     uniforms.uIndoor.value += ((this.inside ? 1 : 0) - uniforms.uIndoor.value) * Math.min(1, real * 3);
+    this.sunken = now.under;
     const here = { aboard: now.aboard, under: now.under && !this.inside };
     this.stop = Math.max(0, this.stop - real);
     this.hold2 = Math.max(0, this.hold2 - real);
@@ -1677,6 +1698,7 @@ export class Hunt implements Stand {
         this.put(at[0], at[1], yaw);
         body.health = 90;
         this.me.blood.value = 0;
+        this.me.scars.dressed(0.6);
         body.trail.length = 0;
         this.behind(55, 95);
         this.hunter.reel(8);
@@ -1687,6 +1709,7 @@ export class Hunt implements Stand {
     body.hurt(Math.max(0, Math.min(24, body.health - 12)), 'fist');
     this.me.play('hit');
     if (marks.bloody) this.me.blood.value = Math.min(0.7, this.me.blood.value + 0.12);
+    this.me.scars.struck(Math.sin(mira.walker.yaw), Math.cos(mira.walker.yaw), mira.walker.yaw + Math.PI, marks.bloody, 0.5);
     marks.spray(feet.x, feet.y + 1.2, feet.z, { x: Math.sin(mira.walker.yaw), z: Math.cos(mira.walker.yaw) }, 34, 2.2);
     marks.lay('splash', feet.x, feet.y + 0.3, feet.z, 0.3);
     this.hunter.reel(4.5);
@@ -1902,7 +1925,7 @@ export class Hunt implements Stand {
   private dressings(dt: number): void {
     const { stage, body, kits } = this, { feet } = stage.player, here = this.inside ? this.below : this.aid;
     const got = here.update(dt, [feet.x, feet.z], body.health, !body.down && !this.waking && !this.driving && !(stage.world.under && !this.inside));
-    if (got) { body.health = Math.min(100, body.health + got); this.me.blood.value *= 0.5; this.sounds.play('dressing'); stage.hud.say(text.jakt.dressing, 2.5); }
+    if (got) { body.health = Math.min(100, body.health + got); this.me.blood.value *= 0.5; this.me.scars.dressed(0.6); this.sounds.play('dressing'); stage.hud.say(text.jakt.dressing, 2.5); }
     kits.begin();
     if (this.inside || !stage.world.under) for (const k of here.kits) if (k.gone <= 0 && Math.hypot(k.x - feet.x, k.z - feet.z) < 70) kits.put(SPOT.makeRotationY(k.x * 1.7).setPosition(k.x, this.inside ? this.deep(k.x, k.z) : stage.rider.groundAt(k.x, k.z), k.z));
     kits.end();
@@ -2048,6 +2071,7 @@ export class Hunt implements Stand {
     this.body.health = 100;
     this.body.trail.length = 0;
     this.me.blood.value = 0;
+    this.me.scars.heal();
     this.checkpoint = this.first;
     void this.dark(() => this.put(this.first.at[0], this.first.at[1], this.first.yaw));
   }
@@ -2074,7 +2098,7 @@ export class Hunt implements Stand {
   private shows(night: Night): void {
     const { panel, horde, arms, sounds, stage } = this, { feet } = stage.player, t = text.jakt, to = this.target;
     let near = Infinity;
-    for (const d of horde?.up ?? []) near = Math.min(near, d.distance(feet));
+    for (const d of horde?.up ?? []) { near = Math.min(near, d.distance(feet)); d.roofed = this.inside; }
     const fear = this.hands.size ? 1 : Math.max(0, 1 - near / 13) * 0.8;
     sounds.fear += (fear * 0.8 - sounds.fear) * 0.05;
     // Nothing for a breath before every phone rings, and nothing when they fall.
@@ -2108,6 +2132,8 @@ export class Hunt implements Stand {
     panel.setTurbo(scooter ? turbo.charge : null, turbo.on, hint);
   }
   private fear = 0;
+  /** Under the street, where no car is heard. */
+  private sunken = false;
 
   /** On one's feet again where one lies. */
   private stand(): void {
@@ -2135,6 +2161,7 @@ export class Hunt implements Stand {
       if (this.night) {
         this.body.health = 100;
         this.me.blood.value = this.marks.bloody ? 0.12 : 0;
+        this.me.scars.heal();
         this.horde?.clear();
         this.night.died();
         this.score.died();
@@ -2147,6 +2174,7 @@ export class Hunt implements Stand {
         return;
       }
       this.body.health = 75;
+      this.me.scars.dressed(0.7);
       if (this.about) { this.behind(45, 80); this.hunter.reel(9); }
       hud.say(this.story.deaths === 0 ? text.jakt.wake : text.jakt.wakeFar, 6);
       this.story.died().forEach((b) => this.happen(b));
@@ -2155,7 +2183,12 @@ export class Hunt implements Stand {
 
   hear(out: AudioOut | null, dt: number): void {
     this.sounds.spent = Math.max(0, Math.min(1, Math.max((70 - this.body.health) / 70, 1 - this.breath * 1.3)));
+    const { camera, feet, yaw } = this.stage.player, { ears } = this.sounds;
+    Object.assign(ears.at, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw });
+    ears.inside = this.inside;
     this.sounds.update(out, dt);
+    if (out) ears.drive(out, this.sunken ? [] : this.traffic.cars.map((c) => ({ of: c, x: c.x, y: feet.y + 0.6, z: c.z, speed: c.speed, vx: Math.sin(c.yaw) * c.speed, vz: Math.cos(c.yaw) * c.speed, own: c === this.car && !!this.driving, gives: c.parked && c !== this.car ? 0 : c === this.car && !this.driving ? 0 : c.wear.power })), this.stage.touchMode ? 2 : 4, uniforms.uWet.value);
+    else ears.hush();
     this.voices.still = this.hold2 > 0.4;
     this.voices.update(out, dt);
     this.music.update(out, dt, this.voices.speaking);

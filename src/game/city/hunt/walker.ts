@@ -15,6 +15,8 @@ export class Walker {
   private path: Pt[] = [];
   private end: Pt | null = null;
   private wait = 0;
+  /** A leg that does not carry: this much of the pace is gone. */
+  lame = 0;
   /** No way there was found, the last time it was looked for. */
   lost = false;
 
@@ -60,7 +62,7 @@ export class Walker {
     const to = this.path[0];
     if (!to) { this.stand(dt); return !this.lost && left < 2; }
     const dx = to[0] - this.x, dz = to[1] - this.z, d = Math.hypot(dx, dz);
-    this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 5));
+    this.speed += (speed * (1 - this.lame) - this.speed) * (1 - Math.exp(-dt * 5));
     this.turn(dt, dx, dz, 9);
     this.step(Math.min(dt, d / Math.max(0.1, this.speed)), dx / d, dz / d);
     return false;

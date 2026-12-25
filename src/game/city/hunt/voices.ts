@@ -1,9 +1,9 @@
 // The voices: recorded once (`scripts/hunt-voices.ts`), fetched the first time each is needed, and played as they
 // would sound, out of the telephone or from where someone stands. The world is turned down a little meanwhile.
 
-import { Spatial, type AudioOut } from '../../sfx';
+import type { AudioOut } from '../../sfx';
+import type { At, Ears } from './ears';
 
-export interface At { x: number; y: number; z: number }
 interface Said { key: string; at: At | null; age: number; clip: AudioBuffer | null | undefined }
 
 export class Voices {
@@ -16,7 +16,7 @@ export class Voices {
   /** Seconds of a line that can still be waited for; after that the moment has passed. */
   private static readonly LATE = 4;
 
-  constructor(private readonly folder: string) {}
+  constructor(private readonly folder: string, private readonly ears: Ears) {}
 
   /** Whether someone speaks on the phone. */
   get speaking(): boolean { return this.phone !== null; }
@@ -57,12 +57,11 @@ export class Voices {
     const { ctx } = out, from = ctx.createBufferSource();
     from.buffer = clip;
     if (at) {
-      const s = new Spatial({ ...out, bus: out.voice }, 6, 1.1, 120);
-      s.setPosition(at);
-      s.setLevel(1.2, 0.001);
-      from.connect(s.input);
+      const level = ctx.createGain();
+      level.gain.value = 1.2;
+      from.connect(level).connect(this.ears.from(out, at, clip.duration, 6, 0.3, out.voice));
       this.street++;
-      from.onended = () => { this.street--; s.dispose(); };
+      from.onended = () => { this.street--; level.disconnect(); };
     } else {
       this.phone?.stop();
       // As narrow as a telephone.

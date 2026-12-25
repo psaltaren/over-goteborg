@@ -2,6 +2,7 @@
 
 import { Vector3, type PerspectiveCamera } from 'three';
 import { STREET_Y } from '../geo';
+import { uniforms } from '../evening/light';
 import { SELF } from './aid';
 import type { Footprint } from '../aside';
 import type { Marks } from './marks';
@@ -78,6 +79,8 @@ export class Body {
     this.eye.copy(camera.position);
     this.look.set(at.x, at.y + 1, at.z);
     this.side = this.seat(at, way, b.low);
+    if (b.low) me.scars.lame(Math.min(1, 0.4 + fast * 0.05));
+    else if (b.damage > 0 || why === 'fist') me.scars.struck(way.x, way.z, me.root.rotation.y, marks.bloody, 0.4);
     // A tram would run over whoever films it: from the side at once.
     if (!b.low) this.eye.set(at.x, at.y + 1.25, at.z).addScaledVector(this.side, 3.6);
     sounds.play('hit');
@@ -97,6 +100,7 @@ export class Body {
     d.update(dt, { ground, open: (x, z) => this.room.open(x, z), boxes: this.room.boxes() });
     hips.copy(d.middleOfHips);
     const slid = Math.hypot(hips.x - was.x, hips.z - was.z);
+    if (hips.y < ground + 0.45) this.me.scars.lies(dt, uniforms.uWet.value);
     if (hips.y < ground + 0.3) {
       if (!this.landed) { this.sounds.play('fall'); this.sounds.play('splat'); this.marks.lay('splash', hips.x, ground + 0.3, hips.z, 0.42); }
       this.landed += slid;

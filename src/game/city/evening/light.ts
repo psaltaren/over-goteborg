@@ -115,6 +115,10 @@ varying vec3 vRest;
 uniform float uBlood;
 uniform float uDead;
 uniform float uCoat;
+uniform vec4 uCloth;
+// Painted on once the folds have been told from the picture, or its edges would stand out as folds.
+vec3 eveTint = vec3(1.0);
+vec4 evePaint = vec4(0.0);
 float eveLevel(vec2 off) {
   vec3 m = texture2D(uLightMap, clamp((vEve.xz + off - uLightAt.xy) * uLightAt.z, 0.0, 1.0)).rgb;
   return dot(m, vec3(0.333));
@@ -139,6 +143,7 @@ const BODY: Record<Kind, string> = {
   vec3 sx = dFdx(vEve), sy = dFdy(vEve), r1 = cross(sy, n), r2 = cross(n, sx);
   float det = dot(sx, r1), rough = 0.020 / (1.0 + dot(vEve - cameraPosition, vEve - cameraPosition) * 0.012);
   n = normalize(abs(det) * n - sign(det) * rough * (dFdx(deep) * r1 + dFdy(deep) * r2) + n * 1e-9);
+  cloth = mix(cloth * eveTint, evePaint.rgb, evePaint.a);
   // Blood soaks in from a wound at the head and the side, and in spots round about.
   float soak = eveNoise(vRest.xy * 9.0 + vRest.z * 5.0) * 0.6 + eveNoise(vRest.xy * 31.0 + vRest.z * 17.0) * 0.4;
   float hurt = max(1.0 - distance(vRest, vec3(0.07, 1.62, 0.08)) * 5.0, 1.0 - distance(vRest * vec3(1.0, 0.75, 1.0), vec3(0.14, 0.84, 0.1)) * 2.6);
@@ -151,6 +156,21 @@ const BODY: Record<Kind, string> = {
     // The eyes sunk in.
     vec2 socket = vec2(abs(vRest.x) - 0.033, vRest.y - 1.655);
     cloth *= 1.0 - uDead * 0.72 * smoothstep(0.030, 0.012, length(socket)) * step(0.03, vRest.z);
+  }
+  float soaked = 0.0;
+  if (uCloth.x + uCloth.y > 0.01) {
+    // Rain comes from above: the shoulders and the hems first. Skin only shines.
+    float weave = 1.0;
+#ifdef USE_MAP
+    weave = 1.0 - step(0.5, vMapUv.x) * step(0.5, vMapUv.y);
+#endif
+    float down = uCloth.y * smoothstep(-0.05, 0.08, dot(vRest.xz, uCloth.zw)) * step(0.1, dot(uCloth.zw, uCloth.zw));
+    float falls = max(smoothstep(1.05, 1.5, vRest.y), smoothstep(0.55, 0.05, vRest.y));
+    soaked = clamp(max(uCloth.x * 1.5 - (1.0 - falls) * 0.55 - soak * 0.25 * (1.0 - uCloth.x), down * 1.1), 0.0, 1.0);
+    cloth *= mix(1.0, 0.42, soaked * weave);
+    // What the street leaves: grit and mud, in smears.
+    float smear = down * smoothstep(0.30, 0.62, eveNoise(vRest.xy * vec2(13.0, 6.0) + vRest.z * 7.0) * 0.6 + eveNoise(vRest.xy * 47.0 + vRest.z * 29.0) * 0.4);
+    cloth = mix(cloth, vec3(0.085, 0.066, 0.046), smear * 0.72);
   }
   float blood = smoothstep(0.0, 0.10, uBlood * (0.34 + max(hurt, 0.0) * 0.75) - soak * 0.62) * step(0.001, uBlood);
   cloth = mix(cloth, vec3(0.095, 0.003, 0.003), blood * (0.70 + 0.25 * soak));
@@ -170,7 +190,7 @@ const BODY: Record<Kind, string> = {
   night += (here * 0.075 * (0.25 + 0.75 * max(0.0, dot(lamp, -eye) * 0.5 + 0.5)) + uHorizon * 0.42) * edge * (0.35 + 0.65 * uWet);
   // Folds of wet cloth: small, broken lights over the shoulders and down the sleeves.
   float fold = eveNoise(vRest.xy * vec2(26.0, 15.0) + vRest.z * 19.0);
-  night += here * shine * ((0.012 + 0.045 * fold * fold) * uWet + blood * 0.03);
+  night += here * shine * ((0.012 + 0.045 * fold * fold) * (uWet + 1.4 * soaked) + blood * 0.03);
   // Oilskin: the whole coat mirrors the lamps, broken by the folds, with drops standing on it.
   float skin = uCoat * smoothstep(0.10, 0.32, cloth.r - cloth.b) * smoothstep(0.55, 0.85, cloth.g / max(cloth.r, 0.01));
   float drops = step(0.86, eveNoise(vRest.xy * 210.0 + vRest.z * 170.0));

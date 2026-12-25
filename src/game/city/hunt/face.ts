@@ -45,7 +45,7 @@ export function headFor(yaw: number, pitch: number): { yaw: number; pitch: numbe
 const LIPS: Record<Who, number> = { du: 0.0746, man1: 0.0734, man2: 0.0722, polis: 0.0767, kvinna1: 0.0612, kvinna2: 0.0608, mira: 0.061 };
 
 /** What `mark` found: where the eyes and the mouth are, and where in the picture the lids' own skin is. */
-export interface Features { eyes: Vector4; jaw: Vector2; lid: Vector2 }
+export interface Features { eyes: Vector4; jaw: Vector2; lid: Vector2; lips: number }
 
 /**
  * Reads a figure's face: which corners are eyes and brows (each has its own place in the picture, `finish.py`), and how
@@ -103,7 +103,7 @@ export function mark(shape: BufferGeometry, who: Who): Features {
     else if (under && n.getY(i) > 0.45 && x < 0.03 && Math.abs(y) < 0.007) out[i * 3 + 2] = 0.8;
   }
   shape.setAttribute('aFace', new BufferAttribute(out, 3));
-  return { eyes, jaw: new Vector2(eyes.y - 0.03 * size, 0.02), lid };
+  return { eyes, jaw: new Vector2(eyes.y - 0.03 * size, 0.02), lid, lips };
 }
 
 export const FACE_VERTEX = {
@@ -138,22 +138,39 @@ if (aFace.y > 0.0) {
 
 export const FACE_FRAGMENT = {
   head: /* glsl */ `
-uniform vec4 uFace;
+uniform vec4 uFace, uEyes, uHurt;
 uniform vec2 uLid;
+uniform float uLips;
 varying vec3 vPart, vBall;
 float faceShut = 1.0;`,
   // Lids are drawn on the eyes themselves, which lie just behind the real ones.
   map: /* glsl */ `
 if (vPart.x > 0.5 && vPart.x < 2.5) {
-  float over = mix(0.62, -0.42, uFace.x), under = mix(-0.75, -0.44, uFace.x);
+  // An eye that has been struck swells shut.
+  float shut = max(uFace.x, 0.72 * smoothstep(0.35, 1.0, vPart.x < 1.5 ? uHurt.x : uHurt.y));
+  float over = mix(0.62, -0.42, shut), under = mix(-0.75, -0.44, shut);
   faceShut = max(smoothstep(over - 0.05, over + 0.05, vBall.y), smoothstep(under + 0.05, under - 0.05, vBall.y));
-  float lash = (1.0 - smoothstep(0.0, 0.12, abs(vBall.y - over))) * smoothstep(0.12, 0.4, uFace.x);
+  float lash = (1.0 - smoothstep(0.0, 0.12, abs(vBall.y - over))) * smoothstep(0.12, 0.4, shut);
   // The upper lid shades the eye.
   diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(over - 0.55, over, vBall.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, uLid).rgb * 0.82, faceShut) * (1.0 - 0.8 * lash);
 }
 diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, uLid).rgb * 0.62, clamp(-vPart.z, 0.0, 1.0) * smoothstep(0.2, 0.7, uFace.x));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.008, 0.008), clamp(vPart.z, 0.0, 1.0) * smoothstep(0.03, 0.16, uFace.w));`,
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.008, 0.008), clamp(vPart.z, 0.0, 1.0) * smoothstep(0.03, 0.16, uFace.w));
+float hurtSide = vRest.x > 0.0 ? uHurt.x : uHurt.y;
+if (hurtSide + uHurt.z + uHurt.w > 0.01 && vMapUv.x > 0.5 && vMapUv.y > 0.5 && vRest.z > uEyes.z - uEyes.x * 1.4) {
+  float unit = uEyes.x, cloud = eveNoise(vRest.xy / unit * 4.0 + 3.0);
+  vec2 off = vec2(abs(vRest.x) - unit * 1.12, vRest.y - uEyes.y + unit * 0.42) / unit;
+  // Round the eye and down over the cheekbone: red first, then blue and brown.
+  float bruise = hurtSide * smoothstep(1.45, 0.35, length(off * vec2(1.0, 0.95)) + (cloud - 0.5) * 0.5);
+  eveTint = mix(vec3(1.0), mix(vec3(0.62, 0.24, 0.26), vec3(0.30, 0.17, 0.30), smoothstep(0.3, 0.95, hurtSide)), bruise * 0.92);
+  // From one nostril most, over the lips and down the chin.
+  float down = (uLips + unit * 0.62 - vRest.y) / unit, wander = (eveNoise(vec2(vRest.y / unit * 3.0, 7.0)) - 0.5) * 0.3, thin = 0.055 + 0.10 * eveNoise(vec2(vRest.y / unit * 5.0, 2.0));
+  float run = smoothstep(thin + 0.06, thin - 0.03, abs(vRest.x / unit - 0.17 - wander)) + 0.7 * smoothstep(0.10, 0.03, abs(vRest.x / unit + 0.17)) * smoothstep(0.55, 0.3, down);
+  float nose = clamp(run, 0.0, 1.0) * smoothstep(0.0, 0.1, down) * smoothstep(uHurt.z * 2.1, uHurt.z * 2.1 - 0.25, down) * step(0.05, uHurt.z);
+  float lip = uHurt.w * smoothstep(0.34, 0.1, length(vec2((vRest.x - sign(uHurt.x - uHurt.y + 0.001) * unit * 0.45) / unit * 0.8, (vRest.y - uLips + unit * 0.06) / unit * (vRest.y > uLips ? 1.7 : 0.75))) + (cloud - 0.5) * 0.2);
+  evePaint = vec4(0.16, 0.006, 0.006, clamp(max(nose, lip), 0.0, 1.0) * 0.88);
+}`,
   // Wet, so the lamps stand in them.
   shine: /* glsl */ `
 if (faceShut < 0.99) {

@@ -13,6 +13,7 @@ import type { V3 } from './impact';
 import { Fighter, GRIT } from './fight';
 import type { HuntSounds } from './sounds';
 import { Walker } from './walker';
+import { uniforms } from '../evening/light';
 
 export interface Around { height(x: number, z: number): number; boxes(): Surroundings['boxes'] }
 
@@ -24,6 +25,8 @@ export class Actor {
   wounded = false;
   /** What they take, and whether they strike back. */
   fighter = new Fighter(GRIT.passer);
+  /** Under a roof: nothing rains on them. */
+  roofed = false;
   /** Seconds they stagger, and go nowhere. */
   reels = 0;
   y: number;
@@ -33,6 +36,8 @@ export class Actor {
   private steps = 0;
   /** On the belly once they get up. */
   protected get low(): boolean { return false; }
+  /** The feet are not lifted as they go. */
+  protected get drags(): boolean { return this.person.scars.limp.much > 0.4 && this.walker.speed < 2; }
 
   constructor(group: Group, readonly person: Person, public ground: Ground, protected readonly marks: Marks, protected readonly sounds: HuntSounds, protected readonly around: Around, x: number, z: number, shy = 0) {
     this.walker = new Walker(ground, x, z, shy);
@@ -65,6 +70,9 @@ export class Actor {
     this.doll = new Ragdoll(person, b, b.low, at);
     const fast = Math.hypot(b.x, b.z) || 1, way = { x: b.x / fast, z: b.z / fast }, much = Math.min(1, b.damage / 90);
     this.sounds.play('hit', { x: walker.x, y: this.y + 1, z: walker.z });
+    // A car takes the legs.
+    if (b.low && fast > 3) person.scars.lame(Math.min(1, 0.45 + fast * 0.05));
+    if (at && !b.low && b.damage > 0) person.scars.struck(way.x, way.z, walker.yaw, marks.bloody, 0.5);
     // Only knocked over: nothing bleeds.
     if (b.damage <= 0) { this.pooled = true; return; }
     marks.spray(walker.x, this.y + 1.1, walker.z, way, Math.round(20 + 70 * much + Math.min(40, fast * 2.5)), 1.5 + fast * 0.36);
@@ -102,6 +110,7 @@ export class Actor {
     const { person } = this, { part, side, push } = TAKES[punch], at = person.bones.get(part === 'head' ? 'head' : 'spine_02')!.getWorldPosition(new Vector3());
     const x = way.x + way.z * side, z = way.z - way.x * side, d = Math.hypot(x, z) || 1;
     person.flex.knock(part, { x: at.x, y: at.y + 0.08, z: at.z }, { x: x / d, y: 0, z: z / d }, push);
+    if (part === 'head') person.scars.struck(x / d, z / d, this.walker.yaw, this.marks.bloody, punch === 'jab' ? 0.3 : 0.5);
     if (part === 'head') person.fists.cover(0.55); else person.fists.raise(0.8);
   }
 
@@ -140,6 +149,7 @@ export class Actor {
   update(dt: number, visible: boolean): void {
     const { person, walker, marks } = this;
     person.root.visible = visible;
+    person.scars.update(dt, person.held?.sheltered || this.roofed ? 0 : uniforms.uWet.value);
     this.rolled = Math.max(0, this.rolled - dt);
     if (this.doll) {
       if (person.dead.value === 0) person.face.mood = this.lies === Infinity || this.doll.age > 1.4 ? 'out' : 'pain';
@@ -149,6 +159,7 @@ export class Actor {
       const h = d.middleOfHips, slid = Math.hypot(h.x - hips.x, h.z - hips.z);
       this.drip += slid;
       if (this.wounded && h.y < ground + 0.3 && this.drip > 0.5) { this.drip = 0; marks.lay('smear', h.x, ground + 0.3, h.z, 0.2 + Math.random() * 0.1, Math.atan2(h.x - hips.x, h.z - hips.z), 0.4); }
+      if (h.y < ground + 0.45) person.scars.lies(dt, this.roofed ? 0 : uniforms.uWet.value);
       if (d.age > 1 && d.speed < 1.2) {
         if (!this.pooled) { this.pooled = true; marks.lay('pool', d.points[4].x, ground + 0.3, d.points[4].z, this.lies === Infinity ? 0.7 : 0.35); this.sounds.play('fall', h); }
         this.lies -= dt;
@@ -186,7 +197,7 @@ export class Actor {
     this.steps += walker.speed * dt;
     if (this.steps > (walker.speed > 4 ? 1.5 : 0.75)) {
       this.steps = 0;
-      if (walker.speed > 2.5) this.sounds.play('step', { x: walker.x, y: this.y, z: walker.z }, walker.speed > 4 ? 1.5 : 0.8);
+      this.sounds.play(this.drags ? 'drag' : 'step', { x: walker.x, y: this.y, z: walker.z }, walker.speed > 4 ? 1.5 : walker.speed > 2.5 ? 0.8 : this.drags ? 0.8 : 0.4);
     }
     if (!this.wounded) return;
     this.drip += walker.speed * dt;

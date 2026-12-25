@@ -78,6 +78,13 @@ export class Spatial {
     this.panner.positionZ.setTargetAtTime(p.z, t, 0.05);
   }
 
+  /** There at once, for a sound made once: `setPosition` glides to it, from the middle of the map the first time. */
+  put(p: { x: number; y: number; z: number }): void {
+    this.panner.positionX.value = p.x;
+    this.panner.positionY.value = p.y;
+    this.panner.positionZ.value = p.z;
+  }
+
   setLevel(level: number, smoothing = 0.2): void {
     this.input.gain.setTargetAtTime(level, this.out.ctx.currentTime, smoothing);
   }

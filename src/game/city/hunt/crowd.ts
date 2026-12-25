@@ -186,6 +186,7 @@ export class Crowd {
     const make = this.makers[this.turn++ % this.makers.length], has = carries(this.set.rain(), this.random());
     const m: Mind = { actor: this.actor(make, at), to: null, pace: 1.15 + this.random() * 0.45, rest: 0, scared: 0, from: at, leap: 0, gone: 0, phone: has === 'phone', reads: 10 + this.random() * 20, mate: null, side: 1, watch: null, seen: null };
     if (has === 'umbrella') m.actor.person.held?.open();
+    else if (this.set.rain()) m.actor.person.scars.cloth.value.x = 0.2 + this.random() * 0.6;
     this.minds.push(m);
     return m;
   }
@@ -226,6 +227,7 @@ export class Crowd {
       if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { this.part(m); a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
       if (a.helpless || a.fighter.angry > 0) { this.part(m); m.watch = null; }
       this.wear(dt, m, far, hidden);
+      w.lame = 0.45 * a.person.scars.limp.much;
       if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
       else if (!a.helpless && a.fighter.angry > 0 && !hidden) this.brawl(dt, a, feet);
       // On the phone, once there is some way between them.

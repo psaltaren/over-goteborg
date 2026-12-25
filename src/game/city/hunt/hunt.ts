@@ -291,8 +291,8 @@ export class Hunt implements Stand {
     // The others come as they are loaded: nobody waits for them.
     void people(['man1', 'kvinna1', 'man2', 'kvinna2', 'polis']).then((makers) => {
       const around: Around = { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() };
-      this.crowd = new Crowd({ group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => stage.lights.levelAt(x, z), blow: (by) => this.hurtBy(by) }, makers.slice(0, 4), () => uniform(makers[4]()), stage.touchMode ? 3 : 9);
-      this.crowd.mark = (low) => this.me.bones.get(low ? 'spine_02' : 'head')!.getWorldPosition(AIM);
+      this.crowd = new Crowd({ group: this.group, ground: this.ground, marks: this.marks, sounds: this.sounds, around, visible: (x, z) => this.visible(x, z), light: (x, z) => stage.lights.levelAt(x, z), blow: (by) => this.hurtBy(by), rain: () => uniforms.uWet.value > 0.3, calls: (by) => this.calls(by) }, makers.slice(0, 4), () => uniform(makers[4]()), stage.touchMode ? 3 : 9);
+      this.crowd.mark = (low, out = AIM) => this.me.bones.get(low ? 'spine_02' : 'head')!.getWorldPosition(out);
       this.crowd.over = (car, at) => this.rolled(car, at);
     });
     void people(stage.touchMode ? ['man1', 'kvinna1', 'man2'] : ['man1', 'kvinna1', 'man2', 'kvinna2']).then((makers) => {
@@ -501,6 +501,7 @@ export class Hunt implements Stand {
     if (body.health < 20) { by.fighter.calm(); this.strike({ x: way.x * 1.5, y: 0.4, z: way.z * 1.5, damage: 0, low: false }, 'fist'); return; }
     const at = me.bones.get(takes.part === 'head' ? 'head' : 'spine_02')!.getWorldPosition(new Vector3());
     me.flex.knock(takes.part, { x: at.x, y: at.y + 0.08, z: at.z }, { x: x / d, y: 0, z: z / d }, takes.push);
+    me.face.feel('pain', 0.8);
     this.driven = { x: way.x * 1.7, z: way.z * 1.7 };
     stage.player.lurch(0.2);
     this.landed(0.045);
@@ -589,6 +590,15 @@ export class Hunt implements Stand {
     const n = Math.floor(Math.random() * list.length);
     this.stage.hud.say(`”${list[n]}”`, 2.5);
     this.speak('passer', n, a);
+  }
+
+  /** One who stands and looks on calls out. */
+  private calls(by: Actor): void {
+    if (this.minded > 0) return;
+    this.minded = 3;
+    const n = 1 + Math.floor(Math.random() * 3);
+    this.stage.hud.say(`”${text.jakt.pushed[n]}”`, 2.5);
+    this.speak('passer', n, by);
   }
 
   /** Held by the arm: jerk loose, or lose what it costs. */
@@ -1007,7 +1017,7 @@ export class Hunt implements Stand {
       else other.stagger(way, police ? 0.9 : 0.5, true, fist);
       this.landed(fist === 'jab' ? 0.035 : 0.06);
       this.stage.player.lurch(fist === 'jab' ? 0.07 : 0.14);
-      this.crowd!.alarm(feet.x, feet.z, 16);
+      this.crowd!.stir(feet.x, feet.z, other);
       // One fight is one crime, however many blows it takes.
       if (!this.beaten.has(other)) { this.beaten.add(other); this.crime(police ? 'police' : 'hit', other); }
       return;
@@ -1054,6 +1064,8 @@ export class Hunt implements Stand {
     me.root.rotation.y = this.facing;
     me.riding = at.riding;
     me.sneaking = this.sneaking || body.rising;
+    me.face.mood = body.health < 35 ? 'pain' : this.grip || this.cuffs || body.health < 65 ? 'worried' : 'calm';
+    if (this.crowd) this.crowd.gore = me.blood.value;
     // Backing off with the face to it, the feet go backwards too.
     const mx = at.x - this.was.x, mz = at.z - this.was.z, ahead = mx * Math.sin(this.facing) + mz * Math.cos(this.facing);
     me.update(dt, this.square !== null && ahead < -0.35 * Math.hypot(mx, mz) ? -at.speed : at.speed);
@@ -1064,6 +1076,8 @@ export class Hunt implements Stand {
   }
 
   private facing = 0;
+  /** What the one in the raincoat looks at. */
+  private readonly lookedAt = new Vector3();
   private wasSquare = false;
 
   /** A tram is about to run into the player, or has: whether the hunt deals with it. */
@@ -1104,13 +1118,7 @@ export class Hunt implements Stand {
 
   /** The phone to the ear. */
   private rings(a: Actor): void {
-    const { person } = a;
     this.crowd!.caller = a;
-    person.pose = () => {
-      const head = person.bones.get('head')!.getWorldPosition(new Vector3()), yaw = person.root.rotation.y;
-      head.x += -Math.cos(yaw) * 0.13; head.z += Math.sin(yaw) * 0.13; head.y += 0.03;
-      reach(person.bones.get('upperarm_r')!, person.bones.get('lowerarm_r')!, person.bones.get('hand_r')!, head);
-    };
   }
 
   /** Someone rings the police: until they are through it can be stopped, by knocking them down or by going right up to them. */
@@ -1279,7 +1287,7 @@ export class Hunt implements Stand {
   }
 
   /** One of several things someone in the street may say, from where they stand. */
-  private speak(who: 'shout' | 'cop' | 'passer', n: number, by: Actor): void { this.voices.say(`${who}${n}`, { x: by.walker.x, y: by.y + 1.6, z: by.walker.z }); }
+  private speak(who: 'shout' | 'cop' | 'passer', n: number, by: Actor): void { by.person.face.say(1.2); this.voices.say(`${who}${n}`, { x: by.walker.x, y: by.y + 1.6, z: by.walker.z }); }
 
   get offer(): string | null {
     if (this.body.down || this.waking) return null;
@@ -1536,6 +1544,11 @@ export class Hunt implements Stand {
     if (!mira.doll) {
       const hit = trams?.inTheWay(w.x, w.z);
       if (hit && Math.abs(hit.tram.state.speed) > DEADLY && inFootprint(hit.section, w.x, w.z, 0.3)) mira.strike(blowOf(hit.section, hit.tram.state.speed, w.x, w.z, false), 9);
+    }
+    if (!mira.helpless) {
+      const { face } = mira.person;
+      face.mood = hunter.mood === 'chase' ? 'worried' : 'calm';
+      face.at = far < 25 && !out ? this.me.bones.get('head')!.getWorldPosition(this.lookedAt) : null;
     }
     mira.update(dt, far < 260 && !now.under);
   }

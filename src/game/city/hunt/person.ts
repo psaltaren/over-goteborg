@@ -2,11 +2,13 @@
 // recorded motion. The steps follow the ground: each gait's own speed is measured from its feet as the file loads, and
 // the clips are then played exactly as fast as the person moves, so no foot slides.
 
-import { AnimationClip, AnimationMixer, Group, LoopOnce, LoopRepeat, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { AnimationClip, AnimationMixer, Color, Group, LoopOnce, LoopRepeat, Matrix4, MeshBasicMaterial, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { Face, FACE_FRAGMENT, FACE_VERTEX, mark, type Features } from './face';
 import { Fists } from './fists';
 import { Flex } from './flex';
+import { equip, Held, HELD_FRAGMENT, HELD_VERTEX } from './held';
 import { reach } from './limb';
 import { Cast, type Lamp } from './cast';
 import { lit } from '../evening/light';
@@ -28,7 +30,7 @@ type Gait = (typeof GAITS)[number] | 'sneak';
 /** A gait as measured: how fast it carries one, and where in it the left foot stands under the body. */
 export interface Stride { speed: number; phase: number; length: number }
 
-interface Model { scene: Object3D; clips: Map<string, AnimationClip>; strides: Map<Gait, Stride>; material: MeshBasicMaterial; ease: Ease[] }
+interface Model { scene: Object3D; clips: Map<string, AnimationClip>; strides: Map<Gait, Stride>; material: MeshBasicMaterial; ease: Ease[]; face: Features }
 
 /** A joint of the legs and how it is turned, in its own frame, to bring the feet in under the body. */
 interface Ease { joint: string; turn: Quaternion }
@@ -97,6 +99,27 @@ export function dressed(material: MeshBasicMaterial, blood = { value: 0 }, dead 
   return lit(material, 'figure');
 }
 
+/** The same, with a face that lives and something in its hands. */
+function alive(person: Person, features: Features, material: MeshBasicMaterial, coat: number): MeshBasicMaterial {
+  const { face, held } = person, still = { value: 0 }, none = { value: new Matrix4() };
+  dressed(material, person.blood, person.dead, coat);
+  const before = material.onBeforeCompile.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    Object.assign(shader.uniforms, { uFace: face.now, uLook: face.look, uEyes: { value: features.eyes }, uJaw: { value: features.jaw }, uLid: { value: features.lid }, uProp: held?.prop ?? none, uHas: held?.has ?? still, uTint: held?.tint ?? { value: new Color() } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>${FACE_VERTEX.head}\n${HELD_VERTEX.head}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${FACE_VERTEX.body}`)
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>${HELD_VERTEX.body.replace('HELD_NORMAL', 'objectNormal = mat3(uProp) * normal;')}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>${FACE_FRAGMENT.head}\n${HELD_FRAGMENT.head}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>${FACE_FRAGMENT.map}${HELD_FRAGMENT.map}`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>${FACE_FRAGMENT.shine}`);
+    before(shader, renderer);
+  };
+  material.customProgramCacheKey = () => 'person-alive|evening-figure';
+  return material;
+}
+
 /** The hair under the hood pressed closer to the head, where it came through the cloth; what hangs over the face stays. */
 function tuck(shape: BufferGeometry): void {
   const p = shape.getAttribute('position'), uv = shape.getAttribute('uv');
@@ -106,12 +129,20 @@ function tuck(shape: BufferGeometry): void {
   for (let i = 0; i < p.count; i++) if (hair(i)) { top = Math.max(top, p.getY(i)); front = Math.max(front, p.getZ(i)); back = Math.min(back, p.getZ(i)); }
   const y = top - 0.13, z = (front + back) / 2;
   for (let i = 0; i < p.count; i++) {
+    // The scalp goes further in than the hair does, or it would show bare through it.
+    if (uv.getX(i) > 0.5 && uv.getY(i) > 0.5 && p.getY(i) > y + 0.012) {
+      const k = 1 - 0.24 * Math.min(1, (p.getY(i) - y - 0.012) / 0.03);
+      p.setXYZ(i, p.getX(i) * k, y + (p.getY(i) - y) * k, z + (p.getZ(i) - z) * k);
+    }
     if (!hair(i)) continue;
     const k = 1 - 0.16 * Math.min(1, Math.max(0, (front - 0.035 - p.getZ(i)) / 0.04));
     p.setXYZ(i, p.getX(i) * k, y + (p.getY(i) - y) * k, z + (p.getZ(i) - z) * k);
   }
   p.needsUpdate = true;
 }
+
+/** Who may have an umbrella or a telephone: people in the street. */
+const CARRIES = new Set<Who>(['man1', 'man2', 'kvinna1', 'kvinna2']);
 
 const PART = new Quaternion();
 const models = new Map<Who, Promise<Model>>();
@@ -122,7 +153,10 @@ async function load(who: Who): Promise<Model> {
   let mesh: SkinnedMesh | null = null;
   gltf.scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh; });
   if (!mesh) throw new Error(`No figure in ${who}`);
-  if (who === 'mira') tuck((mesh as Mesh).geometry);
+  const shape = (mesh as Mesh).geometry;
+  if (who === 'mira') tuck(shape);
+  const face = mark(shape, who);
+  if (CARRIES.has(who)) equip(shape);
   const map = ((mesh as Mesh).material as MeshStandardMaterial).map;
   if (map) map.anisotropy = 4;
   const material = new MeshBasicMaterial({ map, alphaTest: 0.5, side: 2 });
@@ -151,7 +185,7 @@ async function load(who: Who): Promise<Model> {
   const ease = idle ? eased(gltf.scene) : [];
   mixer.stopAllAction();
   mixer.uncacheRoot(gltf.scene);
-  return { scene: gltf.scene, clips, strides, material, ease };
+  return { scene: gltf.scene, clips, strides, material, ease, face };
 }
 
 const model = (who: Who) => {
@@ -178,11 +212,15 @@ export class Person {
   /** Joints that are no longer there, and all beyond them. */
   readonly gone = new Set<string>();
   /** What it throws on the ground from the nearest lamp. */
-  readonly shadow = new Cast();
+  readonly shadow: Cast;
   /** What gives when struck, over everything else. */
   readonly flex: Flex;
   /** Blows with the hands, and the guard between them. */
   readonly fists: Fists;
+  /** How they look, and at what. */
+  readonly face: Face;
+  /** What is in their hands, for those who carry something. */
+  readonly held: Held | null;
   /** On the belly, 0 to 1: the whole figure laid down with the head ahead. */
   prone = 0;
   private readonly body: Object3D;
@@ -214,7 +252,11 @@ export class Person {
     });
     this.mesh = mesh!;
     this.mesh.frustumCulled = false;
-    this.mesh.material = dressed(model.material.clone(), this.blood, this.dead, who === 'mira' ? 1 : 0);
+    const { skeleton } = this.mesh, skull = this.bones.get('head')!;
+    this.face = new Face(this.bones.get('neck_01')!, skull, new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(skull)]));
+    this.held = CARRIES.has(who) ? new Held(this.root, this.bones, this.mesh, model.face.eyes.y + 0.11) : null;
+    this.mesh.material = alive(this, model.face, model.material.clone(), who === 'mira' ? 1 : 0);
+    this.shadow = new Cast(this.held);
     this.shadow.add(this.mesh);
     body.updateMatrixWorld(true);
     for (const [name, lean] of UPRIGHT) {
@@ -331,8 +373,11 @@ export class Person {
       if (k >= 1) this.melt = null;
     }
     if (!this.riding) this.fists.pose(dt);
+    if (!this.once) this.held?.pose(dt);
     this.pose?.(dt);
     this.flex.apply(dt);
+    this.face.update(dt);
+    if (this.prone < 0.5) this.face.turn(dt);
     this.lose();
   }
 
@@ -360,7 +405,7 @@ export class Person {
   }
 
   /** Every frame it is seen: the lamp that lights it most, and the ground under it. */
-  cast(dt: number, lamp: Lamp | null, ground: number): void { this.shadow.update(dt, lamp, ground); }
+  cast(dt: number, lamp: Lamp | null, ground: number): void { this.held?.draw(dt, ground); this.shadow.update(dt, lamp, ground); }
 
   dispose(): void {
     this.shadow.dispose();

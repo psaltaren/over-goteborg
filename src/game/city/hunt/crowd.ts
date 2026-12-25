@@ -15,14 +15,30 @@ import type { Person } from './person';
 import type { HuntSounds } from './sounds';
 import type { Car, Soul } from './traffic';
 import { inFootprint, type Footprint } from '../aside';
+import { beside, carries, keeps, reaction } from './manners';
 
-interface Mind { actor: Actor; to: Pt | null; pace: number; rest: number; scared: number; from: Pt; leap: number; gone: number }
+interface Mind {
+  actor: Actor; to: Pt | null; pace: number; rest: number; scared: number; from: Pt; leap: number; gone: number;
+  phone: boolean;
+  /** Seconds until they take the telephone up, or put it away. */
+  reads: number;
+  /** The one they walk with, and on which side of them; the first of the two finds the way. */
+  mate: Mind | null; side: number;
+  /** Stands and looks at something: where, for how long, and with the telephone up or not. */
+  watch: { at: Pt; left: number; films: boolean } | null;
+  /** Has looked at who lies there long enough. */
+  seen: Actor | null;
+}
 
 export interface Setting {
   group: Group; ground: Ground; marks: Marks; sounds: HuntSounds; around: Around;
   /** Whether a place is seen by the player. */
   visible(x: number, z: number): boolean;
   light(x: number, z: number): number;
+  /** Whether it rains. */
+  rain(): boolean;
+  /** Someone calls out: one of the lines for it. */
+  calls(by: Actor): void;
   /** Someone's fist reaches the player. */
   blow(by: Actor): void;
 }
@@ -99,7 +115,79 @@ export class Crowd {
 
   /** Something dreadful at a place: whoever is near runs from it. */
   alarm(x: number, z: number, far = 24): void {
-    for (const m of this.minds) if (!m.actor.fighter.angry && Math.hypot(m.actor.walker.x - x, m.actor.walker.z - z) < far) { m.scared = 7 + this.random() * 5; m.from = [x, z]; m.to = null; }
+    for (const m of this.minds) if (!m.actor.fighter.angry && Math.hypot(m.actor.walker.x - x, m.actor.walker.z - z) < far) this.scare(m, x, z, 7 + this.random() * 5);
+  }
+
+  private scare(m: Mind, x: number, z: number, seconds: number): void {
+    if (!m.scared && !m.actor.helpless && m.actor.person.held?.sheltered && this.random() < 0.6) m.actor.person.held.drop({ x: Math.sin(m.actor.walker.yaw), z: Math.cos(m.actor.walker.yaw) });
+    m.scared = seconds;
+    m.from = [x, z];
+    m.to = null;
+    m.watch = null;
+    this.part(m);
+  }
+
+  private part(m: Mind): void { if (m.mate) { m.mate.mate = null; m.mate = null; } }
+
+  private shouts = 0;
+  /** A fight: some run, most stop at a distance, and some of those take their telephone up. `who` is in it. */
+  stir(x: number, z: number, who: Actor | null): void {
+    for (const m of this.minds) {
+      const a = m.actor;
+      if (a === who || a === this.caller || a.helpless || a.fighter.angry > 0 || m.scared) continue;
+      if (m.watch) { m.watch.at = [x, z]; m.watch.left = Math.max(m.watch.left, 5); continue; }
+      const does = reaction(Math.hypot(a.walker.x - x, a.walker.z - z), m.phone, this.random());
+      if (does === 'flees') this.scare(m, x, z, 5 + this.random() * 4);
+      else if (does) m.watch = { at: [x, z], left: 7 + this.random() * 6, films: does === 'films' };
+    }
+  }
+
+  /** Stands and looks, neither too near nor too far; now and then one of them calls out. */
+  private look(dt: number, m: Mind): void {
+    const { actor: a } = m, w = a.walker, t = m.watch!, dx = t.at[0] - w.x, dz = t.at[1] - w.z, far = Math.hypot(dx, dz) || 1, way = keeps(far);
+    if ((t.left -= dt) <= 0) { m.watch = null; m.to = null; return; }
+    const to: Pt = [w.x + (dx / far) * way * 1.5, w.z + (dz / far) * way * 1.5];
+    if (way && this.set.ground.open(...to)) w.go(dt, to, way > 0 ? 1.5 : 2.2, 0.2);
+    else w.stand(dt, t.at);
+    if (this.shouts <= 0 && !t.films && far < 16) { this.shouts = 4 + this.random() * 5; this.set.calls(a); }
+  }
+
+  /** The player's eyes, and how much blood there is on them. */
+  readonly eyes = new Vector3();
+  gore = 0;
+
+  /** What each of them looks at, how they feel about it, and what the hands do. */
+  private wear(dt: number, m: Mind, far: number, hidden: boolean): void {
+    const { actor: a } = m, { face, held } = a.person;
+    if (a.helpless) return;
+    const angry = a.fighter.angry > 0, still = a.walker.speed < 0.2;
+    face.mood = angry ? 'angry' : m.scared ? 'afraid' : m.watch || a === this.caller || a.wounded ? 'worried' : 'calm';
+    const near = far < (this.gore > 0.25 ? 9 : 3.6), pair = m.mate && !m.mate.actor.helpless ? m.mate.actor : null;
+    // The telephone comes up by itself now and then, for a while.
+    if ((m.reads -= dt) <= 0) m.reads = m.reads < -500 ? 6 : 0;
+    if (held) {
+      const reading = m.phone && !pair && m.reads > 0 && m.reads < 8 && !(near && !hidden);
+      if (m.reads <= 0) m.reads = 14 + this.random() * 22;
+      held.use = angry || m.scared || a.reels > 0 ? 'none' : a === this.caller ? 'call' : m.watch?.films && still ? 'film' : m.watch ? 'none' : reading ? 'read' : 'none';
+    }
+    if (a === this.caller) { if (!face.speaking && this.random() < dt * 1.4) face.say(0.8 + this.random() * 1.6); }
+    // Two who stand together talk by turns.
+    else if (pair && still && !m.watch && !face.speaking && !pair.person.face.speaking && this.random() < dt * 0.9) face.say(1 + this.random() * 2.4);
+    if (!hidden && (angry || a.reels > 0 || m.watch || (a === this.caller && still) || near)) face.at = this.eyes;
+    else if (held?.use === 'read') face.at = held.place;
+    else if (pair && (still || face.speaking || pair.person.face.speaking)) face.at = pair.person.bones.get('head')!.getWorldPosition(this.gaze(a));
+    else face.at = null;
+  }
+  private readonly gazes = new WeakMap<Actor, Vector3>();
+  private gaze(a: Actor): Vector3 { let v = this.gazes.get(a); if (!v) this.gazes.set(a, (v = new Vector3())); return v; }
+
+  private mind(at: Pt): Mind {
+    // Each kind once before any comes twice.
+    const make = this.makers[this.turn++ % this.makers.length], has = carries(this.set.rain(), this.random());
+    const m: Mind = { actor: this.actor(make, at), to: null, pace: 1.15 + this.random() * 0.45, rest: 0, scared: 0, from: at, leap: 0, gone: 0, phone: has === 'phone', reads: 10 + this.random() * 20, mate: null, side: 1, watch: null, seen: null };
+    if (has === 'umbrella') m.actor.person.held?.open();
+    this.minds.push(m);
+    return m;
   }
 
   /** Whoever stands within an arm's length before the fist, police too. */
@@ -120,14 +208,24 @@ export class Crowd {
       this.wait = 0.35;
       const at = ground.somewhere(feet.x, feet.z, 22, 85, this.random);
       if (at && !visible(...at)) {
-        // Each kind once before any comes twice.
-        const make = this.makers[this.turn++ % this.makers.length];
-        this.minds.push({ actor: this.actor(make, at), to: null, pace: 1.15 + this.random() * 0.45, rest: 0, scared: 0, from: at, leap: 0, gone: 0 });
+        const m = this.mind(at);
+        // Every third or so has company.
+        if (this.minds.length < this.most && this.random() < 0.42) {
+          const o = this.mind([at[0] + 0.6, at[1]]);
+          o.mate = m; m.mate = o;
+          o.side = this.random() < 0.5 ? 1 : -1; m.side = 0;
+          // One umbrella is enough for two, and nobody walks along with a friend and reads.
+          o.pace = m.pace = Math.min(m.pace, 1.35);
+        }
       }
     }
+    this.shouts -= dt;
+    this.mark(false, this.eyes);
     for (const m of [...this.minds]) {
       const { actor: a } = m, w = a.walker, far = a.distance(feet);
-      if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
+      if (far > 125 || (a.doll && a.doll.age > 40 && !visible(w.x, w.z))) { this.part(m); a.remove(); this.minds.splice(this.minds.indexOf(m), 1); continue; }
+      if (a.helpless || a.fighter.angry > 0) { this.part(m); m.watch = null; }
+      this.wear(dt, m, far, hidden);
       if (a.reels > 0) w.stand(dt, [feet.x, feet.z]);
       else if (!a.helpless && a.fighter.angry > 0 && !hidden) this.brawl(dt, a, feet);
       // On the phone, once there is some way between them.
@@ -141,7 +239,7 @@ export class Crowd {
   }
 
   /** Where a blow at the player is meant: the head, or lower. */
-  mark: (low: boolean) => Vector3 = () => new Vector3();
+  mark: (low: boolean, out?: Vector3) => Vector3 = (_, out) => out ?? new Vector3();
 
   /** Comes for the player with fists up, the arm back before each blow. */
   private brawl(dt: number, a: Actor, feet: Vector3): void {
@@ -180,7 +278,22 @@ export class Crowd {
       if (to) { m.to = to; m.rest = 0; m.scared = Math.max(m.scared, 1.2); }
       break;
     }
-    if (m.rest > 0) { m.rest -= dt; w.stand(dt); return; }
+    if (m.watch && !m.leap) { this.look(dt, m); return; }
+    const lead = m.mate && !m.side ? null : m.mate;
+    if (m.rest > 0) { m.rest -= dt; w.stand(dt, m.mate && !m.scared ? [m.mate.actor.walker.x, m.mate.actor.walker.z] : undefined); return; }
+    if (lead && !m.scared && !m.leap) {
+      const l = lead.actor.walker, { spot, to, speed, off } = beside(l, m.side, w.x, w.z);
+      if (off < 0.35 && l.speed < 0.15) w.stand(dt, [l.x, l.z]);
+      // Behind where there is no room for two.
+      else if (ground.open(...spot) && ground.open(...to)) w.go(dt, off > 3 ? spot : to, off > 3 ? lead.pace + 1.2 : Math.max(0.5, speed), 0.12);
+      else w.go(dt, [l.x, l.z], off > 3 ? lead.pace + 1.2 : l.speed, 0.9);
+      return;
+    }
+    // Somebody lies there: those who come by stop.
+    if (!m.scared && this.random() < dt * 2) {
+      const down = this.minds.find((o) => o.actor.doll && o.actor.doll.age > 1.5 && o.actor !== m.seen && Math.hypot(o.actor.walker.x - w.x, o.actor.walker.z - w.z) < 13);
+      if (down) { m.seen = down.actor; const h = down.actor.doll!.middleOfHips; m.watch = { at: [h.x, h.z], left: 5 + this.random() * 7, films: m.phone && this.random() < 0.5 }; return; }
+    }
     if (!m.to) {
       for (let i = 0; i < 6 && !m.to; i++) {
         const at = ground.somewhere(w.x, w.z, m.scared ? 25 : 30, m.scared ? 55 : 90, this.random);
@@ -240,6 +353,7 @@ export class Crowd {
           }
         }
       }
+      if (!a.helpless) { a.person.face.mood = stars ? 'angry' : 'calm'; a.person.face.at = stars && far < 18 && !now.hidden ? this.eyes : null; }
       a.update(dt, !now.hidden && far < 130);
     }
     return { seen, by };

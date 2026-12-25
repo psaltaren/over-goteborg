@@ -57,6 +57,9 @@ export class Actor {
     this.pooled = false;
     this.fighter.calm();
     person.fists.stop();
+    person.held?.drop({ x: b.x * 0.4, z: b.z * 0.4 });
+    person.face.at = null;
+    person.face.feel('pain', 1.4);
     if (b.damage > 0) this.wounded = true;
     person.root.updateWorldMatrix(true, true);
     this.doll = new Ragdoll(person, b, b.low, at);
@@ -77,6 +80,8 @@ export class Actor {
     const { marks, person, walker } = this;
     if (this.doll) return;
     this.reels = Math.max(this.reels, seconds);
+    person.held?.drop(way);
+    person.face.feel('pain', Math.max(0.7, seconds));
     walker.speed = 0;
     this.back.x = way.x * (hard ? 2.3 : 1.7);
     this.back.z = way.z * (hard ? 2.3 : 1.7);
@@ -137,6 +142,8 @@ export class Actor {
     person.root.visible = visible;
     this.rolled = Math.max(0, this.rolled - dt);
     if (this.doll) {
+      if (person.dead.value === 0) person.face.mood = this.lies === Infinity || this.doll.age > 1.4 ? 'out' : 'pain';
+      person.face.update(dt);
       const d = this.doll, hips = d.middleOfHips, ground = this.depth(hips.x, hips.z);
       d.update(dt, { ground, open: (x, z) => this.passes(x, z), boxes: this.around.boxes() });
       const h = d.middleOfHips, slid = Math.hypot(h.x - hips.x, h.z - hips.z);
@@ -160,6 +167,7 @@ export class Actor {
           person.root.rotation.y = walker.yaw;
         });
         this.getting = 1.2;
+        if (person.dead.value === 0) person.face.mood = 'worried';
       }
       return;
     }

@@ -2,6 +2,7 @@
 // point of it carried straight away from the lamp. Overlapping parts darken the ground once (the picture's stencil), and
 // how wet the ground is stays as it was (its alpha).
 
+import { HELD_VERTEX, type Held } from './held';
 import { AddEquation, CustomBlending, Mesh, MeshBasicMaterial, NotEqualStencilFunc, OneFactor, OneMinusSrcAlphaFactor, ReplaceStencilOp, SkinnedMesh, Vector3, Vector4, ZeroFactor } from 'three';
 
 /** How high a street lamp hangs. */
@@ -53,7 +54,8 @@ export class Cast {
   private from: Lamp | null = null;
   private dark = 0;
 
-  constructor() {
+  /** @param held what is in the hands throws one too. */
+  constructor(held: Held | null = null) {
     const m = (this.material = new MeshBasicMaterial({
       transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3,
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
@@ -62,6 +64,11 @@ export class Cast {
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uLamp = this.lamp;
       shader.uniforms.uHow = this.how;
+      if (held) {
+        shader.uniforms.uProp = held.prop;
+        shader.uniforms.uHas = held.has;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aFace;\n${HELD_VERTEX.head}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>${HELD_VERTEX.body.replace('HELD_NORMAL', '')}`);
+      }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uLamp;\nuniform vec4 uHow;\nvarying float vThrown;')
         .replace('#include <project_vertex>', `
@@ -78,7 +85,7 @@ gl_Position = projectionMatrix * mvPosition;`);
         // Sharp at the feet, and thinner the further out, where the lamp's own width eats it.
         .replace('#include <dithering_fragment>', 'gl_FragColor = vec4(0.0, 0.0, 0.0, uHow.y * mix(1.0, 0.12, smoothstep(0.3, 6.5, vThrown)));');
     };
-    m.customProgramCacheKey = () => 'cast';
+    m.customProgramCacheKey = () => (held ? 'cast-held' : 'cast');
   }
 
   /** Something that throws one: the figure, or what it carries. */

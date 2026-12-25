@@ -30,6 +30,8 @@ const BOT = `(() => {
       for (const d of h.all) if (!d.doll && !(hunt.inside ? hunt.hall : hunt.ground).open(d.walker.x, d.walker.z)) b.off++;
       if (hunt.panel.asking || !player.enabled || hunt.body.down || hunt.waking) { player.setTouchMovement(0, 0); hunt.arms.release(); hunt.aimKey = false; __us.step(0.1, 30); if (hunt.panel.asking || hunt.waking) break; continue; }
       if (hunt.hands.size) { player.setTouchMovement(0, 0); if (++b.press % 2) hunt.attack(); __us.step(0.1, 30); b.held++; continue; }
+      // Taken by the arm by the police, who miss their pistol: jerk loose.
+      if (hunt.cuffs) { player.setTouchMovement(0, 0); hunt.arms.release(); if (++b.press % 2) hunt.punch(); __us.step(0.1, 30); b.cuffed = (b.cuffed ?? 0) + 1; continue; }
       const near = h.up.map((d) => { const p = d.doll ? d.doll.points[4] : d.person.root.position; return { d, x: p.x, z: p.z, far: Math.hypot(p.x - f.x, p.z - f.z) }; }).sort((a, c) => a.far - c.far)[0];
       const gun = hunt.arms.gun, to = hunt.target;
       if (near && near.far < 2.1) {
@@ -89,16 +91,30 @@ try {
   await page.evaluate(`(() => { const { hunt } = __us, h = hunt.horde, b = __bot, was = h.strike.bind(h), start = hunt.arms.start.bind(hunt.arms); b.blows = {}; const at = (k) => (b.blows[k] ??= [0, 0, 0]);
     hunt.arms.start = (...a) => { const did = start(...a); if (did) at(hunt.arms.blow)[0]++; return did; };
     h.strike = (...a) => { const r = was(...a), k = a[6] === 'shot' ? 'shot' : hunt.arms.swinging ?? 'mira'; at(k)[1]++; if (r.dead) at(k)[2]++; return r; }; })()`);
+  await page.evaluate(`(() => { const { hunt, player } = __us, was = hunt.crime.bind(hunt), b = __bot; b.crimes = []; hunt.crime = (what, to) => { b.crimes.push([what, hunt.night?.act, Math.round(b.t), to ? +to.distance(player.feet).toFixed(1) : null, hunt.arms.swinging ?? hunt.arms.blow ?? null]); return was(what, to); }; })()`);
   if (process.argv.includes('--plain')) await page.evaluate("Object.defineProperty(__us.hunt.horde, 'mix', { get: () => ({}), set() {} })");
-  type State = { hp: number; act: string; wave: number; asking: boolean; off: number; at: number[]; under: boolean };
-  let s: State | null = null, k = 0, last = '', same = 0, died = false;
+  type State = { killed: number; up: number; ammo: number; deaths: number; hp: number; act: string; wave: number; asking: boolean; off: number; at: number[]; under: boolean };
+  let s: State | null = null, k = 0, last = '', same = 0, arrests = 0, died = false;
   const snap = async (name: string) => { if (SHOTS) writeFileSync(`${OUT}/${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 80 })); };
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 260 + arrests * 90; i++) {
     s = (await page.evaluate('__play(3)')) as State;
     if (process.argv.includes('--who') && s.wave) console.log(JSON.stringify(await page.evaluate('({ hp: Math.round(__us.hunt.body.health), breath: +__us.hunt.breath.toFixed(2), hands: [...__us.hunt.hands].map((d) => d.kind), hold: +__us.hunt.holds.hold.toFixed(2), held: __bot.held, mira: [__us.hunt.about, __us.hunt.ally, __us.hunt.mira.helpless, +__us.hunt.mira.walker.x.toFixed(1), +__us.hunt.mira.walker.z.toFixed(1), +__us.hunt.mira.y.toFixed(1)].join(), down: !!__us.hunt.body.down, lesson: __us.hunt.horde.lesson, up: __us.hunt.horde.up.map((d) => d.kind[0] + (d.crawling ? "c" : "") + d.distance(__us.player.feet).toFixed(1) + (d.walker.speed < 0.05 ? "!" : "")).join(" ") })')));
     if (i % 3 === 0) await snap(`${String(k++).padStart(3, '0')}-${s.act}${s.wave || ''}`);
     if (i % 12 === 0) console.log(Math.round((Date.now() - began) / 1000), JSON.stringify(s));
-    if (s.asking) break;
+    if (s.asking) {
+      const card = (await page.evaluate("document.querySelector('.hunt-card')?.innerText ?? ''")) as string;
+      // Taken all the same: from the pistol again, as a player would. More than twice in one night is too hard.
+      if (/^TAGEN/.test(card) && ++arrests <= 2) {
+        console.log(`taken: ${JSON.stringify(s)}`);
+        await page.evaluate("document.querySelector('.hunt-card button').click()");
+        await page.waitForFunction('!__us.hunt.taking && !__us.hunt.waking && !__us.hunt.panel.asking && __us.player.enabled', { timeout: 15_000 });
+        const again = (await page.evaluate('({ act: __us.hunt.night?.act, gun: __us.hunt.arms.gun.owned, stars: __us.hunt.wanted.stars })')) as { act: string; gun: boolean; stars: number };
+        if (again.act !== 'brunn' || again.gun || again.stars) bad.push(`not let go to fetch it again: ${JSON.stringify(again)}`);
+        continue;
+      }
+      if (s.act !== 'answer') bad.push(`asked too soon: ${JSON.stringify(s)} ${card.replace(/\n+/g, ' | ')}`);
+      break;
+    }
     // Pulled down once in the second wave: up again in the hall, with the wave from its beginning.
     if (s.act === 'wave' && s.wave === 2 && !died) {
       died = true;
@@ -107,16 +123,21 @@ try {
       const up = (await page.evaluate('({ deaths: __us.hunt.night.deaths, inside: __us.hunt.inside, left: __us.hunt.night.left, hp: __us.hunt.body.health, on: __us.player.enabled })')) as { deaths: number; inside: boolean; left: number; hp: number; on: boolean };
       if (up.deaths !== 1 || !up.inside || up.left !== 7 || up.hp < 90 || !up.on) bad.push(`not up again: ${JSON.stringify(up)}`);
     }
-    const now = `${s.act}${s.wave}${s.at}`;
+    // Whoever fights on one spot, or is up again on it, does not stand still: nothing at all may have come of it.
+    const now = `${s.act}${s.wave}${s.at} ${s.hp} ${s.killed} ${s.up} ${s.ammo} ${s.deaths}`;
     same = now === last ? same + 1 : 0;
     last = now;
-    if (same > 25) { bad.push(`stands still: ${JSON.stringify(s)}`); break; }
+    if (same > 25) {
+      const who = await page.evaluate(`(() => { const { hunt, player } = __us, f = player.feet; return { mira: [hunt.mira.walker.x, hunt.mira.walker.z, hunt.mira.helpless], waking: !!hunt.waking, down: !!hunt.body.down, up: hunt.horde.up.map((d) => { const w = d.walker, o = {}; for (const [k, v] of Object.entries(d)) if (['number', 'boolean', 'string'].includes(typeof v)) o[k] = typeof v === 'number' ? +v.toFixed(2) : v; return { ...o, x: +w.x.toFixed(2), z: +w.z.toFixed(2), speed: w.speed, way: w.way?.length, far: +d.distance(f).toFixed(2), doll: !!d.doll, open: hunt.hall.open(w.x, w.z), path: hunt.hall.path(w.x, w.z, f.x, f.z, 2)?.length ?? null }; }) }; })()`);
+      bad.push(`stands still: ${JSON.stringify(s)} ${JSON.stringify(who)}`);
+      break;
+    }
     // The dark between two places runs on the wall's clock.
     await new Promise((r) => setTimeout(r, s!.hp <= 0 || s!.act === 'station' && Math.abs(s!.at[0] - 16) < 6 && Math.abs(s!.at[2] + 4) < 8 ? 300 : 20));
   }
-  console.log(((await page.evaluate('__bot.log.join("  ")')) as string), JSON.stringify(s), JSON.stringify(await page.evaluate('({ least: __bot.least, held: __bot.held, most: __bot.most, off: __bot.off, blows: __bot.blows })')));
+  console.log(((await page.evaluate('__bot.log.join("  ")')) as string), JSON.stringify(s), JSON.stringify(await page.evaluate('({ least: __bot.least, held: __bot.held, most: __bot.most, off: __bot.off, cuffed: __bot.cuffed ?? 0, crimes: __bot.crimes, blows: __bot.blows })')));
   if (!s?.asking) bad.push('never came to the last call');
-  else {
+  else if (s.act === 'answer') {
     await snap('998-call');
     const click = async (n: number) => { await page.evaluate(`document.querySelectorAll('.hunt-card button')[${n}].click()`); await new Promise((r) => setTimeout(r, 250)); };
     await click(1);
@@ -129,7 +150,7 @@ try {
     if (free.act !== 'free' || !free.up) bad.push(`no free play ${JSON.stringify(free)}`);
   }
   // Whoever fights every one of them on the way still gets there: they are not made up for as fast as they fall.
-  const marks = (await page.evaluate('__bot.log')) as string[], dead = (act: string) => Number(marks.find((l) => l.startsWith(act))?.match(/dead(\d+)/)?.[1] ?? NaN);
+  const marks = (await page.evaluate('__bot.log')) as string[], dead = (act: string) => Number([...marks].reverse().find((l) => l.startsWith(act))?.match(/dead(\d+)/)?.[1] ?? NaN);
   for (const [a, z] of [['brunn', 'station'], ['station', 'wave1']]) if (dead(z) - dead(a) > 32) bad.push(`${dead(z) - dead(a)} killed from ${a} to ${z}: there is no end to them`);
   if ((s?.off ?? 0) > 0) bad.push(`${s!.off} steps outside the floor`);
 } finally {

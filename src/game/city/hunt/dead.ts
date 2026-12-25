@@ -71,6 +71,8 @@ export class Dead extends Actor {
     person.root.scale.setScalar(make.size);
     this.age = random() * 9;
     person.dead.value = 0.85 + random() * 0.15;
+    person.face.mood = 'dead';
+    person.face.stiff = true;
     person.blood.value = marks.bloody ? 0.12 + random() * 0.22 : 0;
     this.walker.yaw = random() * 6.28;
     person.root.updateWorldMatrix(true, true);

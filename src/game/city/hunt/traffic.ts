@@ -310,13 +310,16 @@ export class Traffic {
 
   /** Leaves a car at the kerb beside a lane, clear of every lane, the rails and the walls; false if there was no such place. */
   park(w: World, near = 18, far = 120): boolean {
-    const { lanes, ground } = this.streets;
+    const { lanes, ground } = this.streets, about = lanes.filter((l) => segmentDistance(w.x, w.z, l.from, l.to) < far);
+    if (!about.length) return false;
     for (let t = 0; t < 24; t++) {
-      const lane = lanes[Math.floor(this.random() * lanes.length)], [ax, az] = lane.from, dx = lane.to[0] - ax, dz = lane.to[1] - az, len = Math.hypot(dx, dz), d = Math.hypot(ax - w.x, az - w.z);
-      if (len < 9 || d < near || d > far) continue;
+      const lane = about[Math.floor(this.random() * about.length)], [ax, az] = lane.from, dx = lane.to[0] - ax, dz = lane.to[1] - az, len = Math.hypot(dx, dz);
+      if (len < 9) continue;
       const ux = dx / len, uz = dz / len, s = 4 + this.random() * (len - 8), off = 2.5 + this.random() * 1.6, x = ax + ux * s - uz * off, z = az + uz * s + ux * off;
       const at = (a: number, b: number): Pt => [x + ux * a - uz * b, z + uz * a + ux * b];
       if ([-2.6, -1.3, 0, 1.3, 2.6].some((a) => [-1.2, 0, 1.6].some((b) => { const k = ground.kind(...at(a, b)); return k === SHUT || k === TRACK; }))) continue;
+      const d = Math.hypot(x - w.x, z - w.z);
+      if (d < near || d > far) continue;
       // Out of everyone's way, on this street and the next.
       if (lanes.some((l) => [-2.2, 0, 2.2].some((a) => { const [px, pz] = at(a, 0); return segmentDistance(px, pz, l.from, l.to) < 2.15; }))) continue;
       if (this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 6.5) || w.visible(x, z)) continue;

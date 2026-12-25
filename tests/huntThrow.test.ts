@@ -94,6 +94,15 @@ describe('what a car takes', () => {
     expect(w.dead).toBe(true);
     expect(w.power).toBe(0);
   });
+  test('the hardest crash leaves it smoking, the second is the end of it', () => {
+    const w = new Wear();
+    w.crash(22.5);
+    expect(w.dead).toBe(false);
+    expect(w.smokes).toBe(true);
+    expect(w.bent).toBe(true);
+    w.crash(22.5);
+    expect(w.dead).toBe(true);
+  });
   test('running into bodies wears it down slowly, and it comes to rest on its springs', () => {
     const w = new Wear();
     for (let i = 0; i < 8; i++) w.ran(14);

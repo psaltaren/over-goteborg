@@ -26,7 +26,8 @@ export class Wear {
   /** Into something that stands, or another car, `speed` lost at once (m/s). */
   crash(speed: number): void {
     if (speed < 2.5) return;
-    this.life = Math.max(0, this.life - (speed - 2.5) * 5);
+    // No single crash stops it: the hardest leaves it smoking.
+    this.life = Math.max(0, this.life - Math.min(60, (speed - 2.5) * 5));
     this.nose = Math.min(1, this.nose + speed / 22);
     if (speed > 7) this.glass = true;
     this.vp -= Math.min(1.6, speed * 0.12);

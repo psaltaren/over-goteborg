@@ -38,7 +38,8 @@ async function all(name: string, width: number, height: number, phone: boolean):
     fist: `hunt.body.health = 5; const d = T.one(0.8); hunt.hurtBy(d);`,
     car: `hunt.body.health = 60; const c = T.car(-9); hunt.traffic.update = () => {}; for (let i = 0; i < 200 && !hunt.body.down; i++) { c.speed = 12; c.x -= Math.sin(player.yaw) * 0.2; c.z -= Math.cos(player.yaw) * 0.2; c.stamp(); T.step(1 / 60); } delete hunt.traffic.update;`,
     tram: `hunt.body.health = 100; hunt.tram({ tram: { state: { speed: 13 } }, section: { x: f.x, z: f.z, dx: 1, dz: 0, hl: 6, hw: 1.3 } });`,
-    crash: `const c = T.car(2.5, 1); T.step(0.1); hunt.near = c; hunt.use(); hunt.driving.speed = 21; hunt.driving.crash = 21; T.step(0.05);`,
+    // Off the scooter: in a car no crash kills, since 25 December.
+    crash: `hunt.body.health = 20; hunt.tumble({ x: 0, z: -1 }, 11);`,
   };
   const said: Record<string, string> = { bite: 'Biten av de döda', fist: 'Nedslagen', car: 'Påkörd av en bil', tram: 'Påkörd av spårvagnen', crash: 'Du krockade' };
   for (const [why, js] of Object.entries(ways)) {
@@ -61,6 +62,13 @@ async function all(name: string, width: number, height: number, phone: boolean):
   want('heals to 40 alone, and by a dressing after', heal[0] === 40 && heal[1] === 85, heal);
   await run(`T.home(); hunt.body.health = 24; hunt.breath = 0.4; hunt.aid.put(f.x - Math.sin(player.yaw) * 2.6, f.z - Math.cos(player.yaw) * 2.6); T.step(0.1);`);
   await shot('2-low');
+
+  // In a car: at full speed into a wall, over and over, hardly alive to begin with; and before a tram.
+  const belted = await run<{ first: number; life: number; once: number; low: number; down: boolean; at: string }>(`T.home(); const c = T.car(1.8, 2); T.step(0.1); hunt.near = c; hunt.use();
+    const hit = () => { hunt.driving.crash = 22; T.step(0.05); }; hit(); const first = hunt.body.health, life = c.wear.life; hunt.body.health = 27; for (let i = 0; i < 10; i++) { hit(); T.step(0.2); } return { first, life, once: c.wear.life, low: hunt.body.health, down: !!hunt.body.down, at: hunt.driving ? 'car' : 'out' };`);
+  want('a crash is the car\'s to take: the driver is shaken, never killed', belted.first > 75 && belted.first < 100 && belted.life > 20 && belted.life < 60 && belted.once === 0 && belted.low >= 20 && !belted.down && belted.at === 'car', belted);
+  const rammed = await run<{ health: number; life: number; down: boolean; moved: number }>(`T.home(); const c = T.car(1.8, 2); T.step(0.1); hunt.near = c; hunt.use(); hunt.body.health = 60; const x = f.x, z = f.z; for (let i = 0; i < 20; i++) { hunt.tram({ tram: { state: { speed: 13 } }, section: { x: x + 0.4, z, dx: 0, dz: 1, hl: 6, hw: 1.3 } }); T.step(1 / 30); } return { health: hunt.body.health, life: c.wear.life, down: !!hunt.body.down, moved: Math.abs(f.x - x) };`);
+  want('a tram shoves the car aside, and hits it once', !rammed.down && rammed.health > 50 && rammed.life > 40 && rammed.life < 60 && rammed.moved > 1, rammed);
 
   // Driven over, by one's own car: the wheels are felt, it leaves blood behind, and that is the end of them.
   const over = await run<{ rolls: number; dead: boolean; blood: number; tracks: boolean; killed: number }>(`T.home(); const d = T.one(9), c = T.car(1.8, 2); T.step(0.1); d.fall({ x: 0, y: 0.1, z: 0.4, damage: 0, low: false }); d.lies = 60; T.step(2.2); hunt.near = c; hunt.use(); const y = player.yaw;

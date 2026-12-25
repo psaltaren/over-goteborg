@@ -105,6 +105,8 @@ const CARS = { phone: 7, desk: 14 };
 const EDGE: Pt[] = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]];
 /** A tram on board: so many times the timetable's pace. */
 const HASTE = 2.4;
+/** What a crash leaves whoever sits in the car, at the least. */
+const SHAKEN = 25;
 const SPOT = new Matrix4(), ASHORE = new Vector3();
 const EYE = new Vector3(), CHEST = new Vector3(), AIM = new Vector3();
 const over = (s: Story): boolean => s.chapter === 'done' || s.chapter === 'label' || s.chapter === 'lost';
@@ -1147,12 +1149,25 @@ export class Hunt implements Stand {
   private readonly lookedAt = new Vector3();
   private wasSquare = false;
 
+  /** Seconds in which a tram that has hit the player's car is still the same blow. */
+  private rammed = 0;
   /** A tram is about to run into the player, or has: whether the hunt deals with it. */
   tram({ tram, section }: { tram: DrawnTram; section: Footprint }): boolean {
     const v = tram.state.speed, fast = Math.abs(v);
     if (this.body.down || this.waking) return true;
     if (fast < DEADLY) return false;
     const { x, z } = this.stage.player.feet;
+    if (this.car && this.driving) {
+      // The car is shoved off the rails, and takes the blow once.
+      const across = (x - section.x) * -section.dz + (z - section.z) * section.dx, out = section.hw + 1.15 - Math.abs(across), way = Math.sign(across) || 1;
+      if (inFootprint(section, x, z, 1.15)) {
+        if (this.rammed <= 0) this.crashed(this.car, Math.max(8, fast));
+        this.rammed = 1.5;
+        this.driving.speed *= 0.5;
+        this.stage.player.carry(ASHORE.set(-section.dz * way * Math.min(0.4, out), 0, section.dx * way * Math.min(0.4, out)));
+      }
+      return true;
+    }
     if (inFootprint(section, x, z, 0.32)) this.strike(blowOf(section, v, x, z, false));
     return true;
   }
@@ -1438,6 +1453,7 @@ export class Hunt implements Stand {
     if (this.about) out.souls.push({ x: this.mira.walker.x, z: this.mira.walker.z, seen: 0 });
     crowd?.souls(out.souls);
     for (const t of trams?.drawn ?? []) if (t.distance < 260) out.trams.push({ sections: t.sections, speed: t.state.speed });
+    this.rammed = Math.max(0, this.rammed - dt);
     if (this.car && this.driving) this.wheel(this.car, this.driving);
     if (this.night) {
       // Whoever drove has run: the cars stand where they were left.
@@ -1518,13 +1534,17 @@ export class Hunt implements Stand {
     }
     const { crash } = d;
     d.crash = 0;
-    if (crash <= 2.5) return;
-    wear.crash(crash);
+    if (crash > 2.5) this.crashed(car, crash);
+  }
+
+  /** The car takes it. Whoever sits in it is shaken, and no crash kills them: belt and airbag. */
+  private crashed(car: Car, crash: number): void {
+    car.wear.crash(crash);
     this.sounds.play('crash', undefined, Math.min(1, crash / 9));
     this.stage.player.lurch(Math.min(1, crash / 12));
     if (crash > 7) this.sounds.play('glass');
-    // The belt takes the first of it.
-    if (crash > 5 && this.body.hurt((crash - 5) * 7.5, 'crash')) this.strike({ x: sin * way * crash * 0.3, y: 1.6, z: cos * way * crash * 0.3, damage: 0, low: true }, 'crash');
+    const { health } = this.body, much = Math.min((crash - 9) * 1.2, health - SHAKEN);
+    if (much > 0) this.body.hurt(much, 'crash');
   }
 
   /** Behind the car, as far as the walls let it. */

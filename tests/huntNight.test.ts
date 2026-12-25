@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Ground, OPEN, type WalkFile } from '../src/game/city/hunt/nav';
+import { DEEDS, ENDS, endOf, kept, seen, told, type Tale } from '../src/game/city/hunt/deeds';
 import { CAR_AT, Night, roundOf, STATION, WAVES, type NightBeat, type NightScene } from '../src/game/city/hunt/night';
 import { PACES, seesAt, Undead, type Senses } from '../src/game/city/hunt/undead';
 import { Gun, MAGAZINE } from '../src/game/city/hunt/gun';
@@ -60,6 +61,50 @@ describe('the night', () => {
     const n = new Night(), s = scene();
     n.free();
     for (let r = 1; r <= 4; r++) { run(n, 10, s); expect([n.act, n.wave, n.left]).toEqual(['free', r, roundOf(r)]); s.killed += n.left!; expect(run(n, 0.2, s).some((b) => b.do === 'round' && b.n === r)).toBe(true); }
+  });
+});
+
+describe('what was done with the parcel', () => {
+  const tales: Tale[] = DEEDS.flatMap((deed) => [false, true].map((heard) => ({ deed, heard })));
+  /** On to the last wave, in the hall. */
+  const last = (tale: Tale) => {
+    const n = new Night(false, 'station', tale), s = scene({ inside: true }), out: NightBeat[] = [];
+    for (let w = 1; w <= WAVES; w++) { out.push(...run(n, 1, s)); if (w === WAVES) break; s.killed += n.left!; run(n, 1, s); s.smashed = w; }
+    return { n, s, out };
+  };
+
+  test('decides who stands beside one in the last wave', () => {
+    const who = Object.fromEntries(tales.map((t) => [`${t.deed}${t.heard ? '+' : ''}`, last(t).n.mira]));
+    expect(who).toEqual({ left: 'gone', 'left+': 'here', opened: 'gone', 'opened+': 'here', thrown: 'called', 'thrown+': 'here' });
+  });
+
+  test('who is called is freed by the telephone being taken, or by the thing breaking', () => {
+    const a = last({ deed: 'thrown', heard: false });
+    expect(a.out.filter((b) => b.do === 'mira')).toEqual([{ do: 'mira', now: 'called' }]);
+    expect([a.n.freed(), a.n.mira, a.n.freed()]).toEqual([true, 'here', false]);
+    const b = last({ deed: 'thrown', heard: false });
+    b.s.killed += b.n.left!; run(b.n, 1, b.s); b.s.smashed = WAVES; run(b.n, 1, b.s);
+    expect([b.n.act, b.n.mira]).toEqual(['quiet', 'here']);
+  });
+
+  test('a line of one\'s own is given, and draws more of them', () => {
+    const at = (deed: Tale['deed']) => { const n = new Night(false, 'station', { deed, heard: false }); run(n, 6, scene()); return n.want; };
+    expect(at('opened')).toBeGreaterThan(at('left'));
+    expect(at('thrown')).toBe(at('left'));
+    const given = (deed: Tale['deed']) => did(run(new Night(false, 'call', { deed, heard: false }), 8, scene()), 'line');
+    expect(DEEDS.map(given)).toEqual([0, 1, 0]);
+  });
+
+  test('every one of the six ends can be come to, and all are kept count of', () => {
+    const ends = tales.flatMap((t) => { const mira = last(t).n.mira !== 'gone'; return [endOf(t, mira, true), endOf(t, mira, false)]; });
+    expect([...new Set(ends)].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(seen([0, 'x', 9, 3], 3)).toEqual([0, 3]);
+    expect(seen(null, ENDS - 1)).toEqual([5]);
+  });
+
+  test('is remembered with the place, and as it was kept before', () => {
+    for (const t of tales) expect(told(`2${kept(t)}`)).toEqual(t);
+    expect([told('1m').deed, told('1').deed]).toEqual(['thrown', 'left']);
   });
 });
 

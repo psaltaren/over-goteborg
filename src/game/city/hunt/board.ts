@@ -17,6 +17,8 @@ export class Board {
   smashed = 0;
   left: number = TOUGH;
   open = false;
+  /** Broken, and yet someone is on the line. */
+  awake = false;
   private readonly body: StaticCollider;
   private readonly lamps: InstancedMesh;
   private readonly glow: Mesh;
@@ -82,11 +84,11 @@ export class Board {
     this.shake *= Math.exp(-dt * 8);
     const dead = this.smashed / 3, n = LAMPS.cols * LAMPS.rows, silent = this.smashed >= 3;
     for (let i = 0; i < n; i++) {
-      const gone = (i * 0.618) % 1 < dead * 0.9, on = !silent && !gone && Math.sin(this.time * (2 + ((i * 7) % 11)) + i * 2.4) > (this.open ? 0.75 : -0.1);
+      const gone = (i * 0.618) % 1 < dead * 0.9, on = this.awake ? Math.sin(this.time * 1.3 + (i % LAMPS.cols) * 0.45) > 0.55 : !silent && !gone && Math.sin(this.time * (2 + ((i * 7) % 11)) + i * 2.4) > (this.open ? 0.75 : -0.1);
       this.lamps.setColorAt(i, on ? this.colour.setRGB(1.6, this.open ? 0.9 : 0.22, this.open ? 0.5 : 0.08) : this.colour.setRGB(0.04, 0.03, 0.025));
     }
     this.lamps.instanceColor!.needsUpdate = true;
-    this.glow.visible = !silent;
+    this.glow.visible = !silent || this.awake;
     (this.glow.material as MeshBasicMaterial).color.setRGB(this.open ? 0.02 : 0.10 + 0.05 * Math.sin(this.time * 5), 0.02, this.open ? 0.04 : 0.008);
     this.group.position.set(BOARD.x + Math.sin(this.time * 71) * 0.02 * this.shake, STREET_Y, BOARD.z + Math.sin(this.time * 57) * 0.02 * this.shake);
     this.group.rotation.z = silent ? Math.max(-0.16, this.group.rotation.z - dt * 0.4) : 0;

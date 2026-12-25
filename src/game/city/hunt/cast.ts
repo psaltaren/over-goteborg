@@ -30,7 +30,9 @@ export class Lamps {
 
   /** Once a frame, before anyone asks. */
   turn(dt: number): void {
-    this.reach = this.given > this.most ? this.reach * 0.88 : Math.min(this.far, this.reach + dt * 3);
+    // Holds still when there are just enough: growing on, it would let one too many in every other moment.
+    if (this.given > this.most) this.reach *= 0.88;
+    else if (this.given < this.most) this.reach = Math.min(this.far, this.reach + dt * 3);
     this.given = 0;
     if ((this.age += dt) > 3) { this.age = 0; this.known.clear(); }
   }
@@ -57,7 +59,8 @@ export class Cast {
   /** @param held what is in the hands throws one too. */
   constructor(held: Held | null = null) {
     const m = (this.material = new MeshBasicMaterial({
-      transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3,
+      // Both sides in one go: the stencil lets each spot be darkened once, whichever comes first.
+      transparent: true, depthWrite: false, side: 2, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3,
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
       stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc, stencilZPass: ReplaceStencilOp,
     }));

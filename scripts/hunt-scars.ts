@@ -11,7 +11,7 @@ mkdirSync(OUT, { recursive: true });
 
 const TOOLS = `(() => {
   const { hunt, player } = __us, f = player.feet, T = window.__scars = {};
-  T.step = (s, each) => { for (let i = 0; i < s * 30; i++) { each?.(i); __us.step(1 / 30, 30); hunt.crowd.clear(); } };
+  T.step = (s, each) => { for (let i = 0; i < s * 30; i++) { each?.(i); __us.step(1 / 30, 30); hunt.crowd?.clear(); } };
   T.home = () => { player.setTouchMovement(0, 0); player.teleport(f.clone().set(66, 18.35, -306), 0.6); hunt.body.health = 100; hunt.wanted.clear(); T.step(0.5); };
   T.put = (a, d) => { a.walker.x = f.x - Math.sin(player.yaw) * d; a.walker.z = f.z - Math.cos(player.yaw) * d; a.walker.speed = 0; };
   T.view = (a, far, high, turn, at) => { const c = player.camera; hunt.debugCam = () => { const r = a.person.root, y = r.rotation.y + turn; c.position.set(r.position.x + Math.sin(y) * far, r.position.y + high, r.position.z + Math.cos(y) * far); c.lookAt(r.position.x, r.position.y + at, r.position.z); c.fov = 38; c.near = 0.05; c.updateProjectionMatrix(); }; __us.step(1 / 60, 60); };
@@ -73,6 +73,31 @@ try {
     const near = await go(-3, -16), off = await go(-60, -16);
     return { first: near(0, 0.3, 1) / near(1, 0.3, 1), last: near(0, 3, 3.8) / near(1, 3, 3.8), peak: near(0, 1.7, 2.3), far: off(0, 1.7, 2.3) };`);
   want('a car is heard to go by, and hardly from far off', passes.first > 1.3 && passes.last < 0.77 && passes.peak > 0.015 && passes.peak < 0.35 && passes.far < passes.peak * 0.3, passes);
+
+  // Whoever has come may be met before the others are loaded: the game goes on without the people of the city.
+  const before = await run<string>(`
+    T.home(); const crowd = hunt.crowd, f = player.feet, d = hunt.horde.add([f.x + 0.5, f.z + 0.3]); hunt.crowd = null;
+    try { T.step(0.5); hunt.arms.hasBar = true; hunt.attack(); hunt.arms.release(); T.step(1); return 'goes on'; } catch (e) { return String(e); } finally { hunt.crowd = crowd; hunt.arms.hasBar = false; hunt.horde.clear(); }`);
+  want('who comes before the others are loaded does not stop the game', before === 'goes on', before);
+
+  // Not a pixel without a number: one of them, and the glow makes a white patch of it. Round the crowbar, near and far.
+  const holes = await run<{ frames: number; pixels: number; read: number }>(`
+    const r = __us.renderer, set = r.setRenderTarget.bind(r); let target = null;
+    r.setRenderTarget = (t, ...a) => { if (t && t.texture.type === 1016 && t.width > 300) target = t; return set(t, ...a); };
+    T.home(); hunt.arms.hasBar = true; T.step(0.5); let frames = 0, pixels = 0, read = 0;
+    const c = player.camera, f = player.feet;
+    for (let i = 0; i < 180; i++) {
+      const a = i * 0.7, d = 1.2 + (i % 12) * 0.6;
+      hunt.debugCam = () => { c.position.set(f.x + Math.sin(a) * d, f.y + 0.9 + (i % 5) * 0.3, f.z + Math.cos(a) * d); c.lookAt(f.x, f.y + 0.7, f.z); };
+      T.step(1 / 30);
+      if (!target) continue;
+      const w = Math.min(420, target.width), h = Math.min(420, target.height), px = new Uint16Array(w * h * 4);
+      r.readRenderTargetPixels(target, (target.width - w) >> 1, (target.height - h) >> 1, w, h, px);
+      read++; let n = 0; for (let k = 0; k < px.length; k++) if ((px[k] & 0x7c00) === 0x7c00) n++;
+      if (n) { frames++; pixels += n; }
+    }
+    hunt.debugCam = null; r.setRenderTarget = set; hunt.arms.hasBar = false; return { frames, pixels, read };`);
+  want('no pixel is without a number', holes.read > 100 && holes.pixels === 0, holes);
 
   // The streets themselves: some cars in earshot are behind houses and some are not, and those that drive are heard.
   const street = await run<{ cars: number; near: number; walled: number; runs: number[]; on: number; p95: number }>(`T.home(); hunt.debugCam = null; const c0 = hunt.traffic.cars[0], at = hunt.ground.at(hunt.ground.nearest(c0.x + 6, c0.z + 6, 20)); player.teleport(player.feet.clone().set(at[0], 18.35, at[1]), 0); let near = 0, walled = 0; let runs = [0, 0]; T.step(20, (i) => { const r = hunt.sounds.ears.running; if (r[1] > runs[1]) runs = r; if (i % 10) return; for (const c of hunt.traffic.cars) { const d = Math.hypot(c.x - player.feet.x, c.z - player.feet.z); if (d < 75) { near++; if (hunt.walled({ x: c.x, y: player.feet.y, z: c.z })) walled++; } } }); T.ms.sort((a, b) => a - b); return { cars: hunt.traffic.cars.length, near, walled, runs, on: T.on, p95: +T.ms[Math.floor(T.ms.length * 0.95)].toFixed(2) };`);

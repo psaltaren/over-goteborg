@@ -337,7 +337,10 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
   if (place && playable(place.x, place.z)) player.teleport(new Vector3(place.x, STREET_Y + DROP, place.z), place.yaw);
   if (staged) player.teleport(new Vector3(EVENING_START[0], STREET_Y + DROP, EVENING_START[1]), yawToward(EVENING_START, PLACES.Brunnsparken));
   const rider = evening?.addRider(physics, player, hud) ?? null;
-  const hunt = jakt && evening && rider ? await new (await import('./hunt/hunt')).Hunt({ root, scene, physics, player, hud, rider, lights: evening.lights, wells: underground?.open ? underground.wells() : [], world, trams, touchMode, debug }).ready() : null;
+  /** The hunt lets the rain stop: how much of it there is, 0 to 1. The street stays wet. */
+  let raining = 1;
+  const rain = (much: number) => { raining = much; const s = weather.state; weather.state = much > 0.02 ? { ...s, kind: 'rain', intensity: 0.8 * much } : { ...s, kind: 'cloudy', intensity: 0 }; };
+  const hunt = jakt && evening && rider ? await new (await import('./hunt/hunt')).Hunt({ root, scene, physics, player, hud, rider, lights: evening.lights, wells: underground?.open ? underground.wells() : [], world, trams, touchMode, debug, rain }).ready() : null;
   let boundKeys = '';
   settings.on((s) => {
     if (player.camera.fov !== s.fov) {
@@ -802,7 +805,7 @@ export async function startGame(root: HTMLElement, options: GameOptions = {}): P
     hemisphere.intensity = 2.4 * (1 + Math.max(0, sky.daylight - 0.4));
     signs.mesh.visible = !under;
     signs.update(1 - windowLight());
-    evening?.update(dt, windowLight(), isWet(weather.state) ? 0.4 + 0.6 * weather.state.intensity : 0, sky, player.feet.x, player.feet.z, !motion, under);
+    evening?.update(dt, windowLight(), isWet(weather.state) ? 0.4 + 0.6 * weather.state.intensity : raining < 1 ? 0.4 : 0, sky, player.feet.x, player.feet.z, !motion, under);
     openWeather.update(dt, time, weather.state, player.camera.position, under ? 0 : 1, STREET_Y);
     lap('sky');
     if (trams && !under) tramSound(dt);

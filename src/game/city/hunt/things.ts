@@ -29,6 +29,9 @@ export function bag(): Mesh {
 }
 
 /** On the ground: brown card, tape, and a label nobody should read. */
+/** A telephone, as it is held. */
+export const handset = (): Mesh => thing([[0.08, 0.17, 0.014, 0, 0, 0, [0.03, 0.03, 0.035]], [0.07, 0.155, 0.004, 0, 0, 0.009, [0.55, 0.75, 0.95]]]);
+
 export function parcel(): Mesh {
   return thing([[0.42, 0.26, 0.32, 0, 0.13, 0, [0.46, 0.29, 0.15]], [0.07, 0.262, 0.322, 0, 0.13, 0, [0.62, 0.48, 0.28]], [0.13, 0.005, 0.09, 0.12, 0.262, 0.05, [0.85, 0.84, 0.8]]]);
 }

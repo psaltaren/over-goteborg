@@ -420,15 +420,13 @@
     "openIt": "Open the parcel",
     "throw": "Go with Mira and throw it in the canal",
     "ends": [
-      {
-        "title": "The Switchboard",
-        "text": "You answer, and hear your own voice.\n“Evening”, it says kindly. “One more delivery and you are done.”"
-      },
-      {
-        "title": "The Last Delivery",
-        "text": "You put the phone on the floor and the crowbar through it.\nOutside the rain has stopped. A tram rings its bell at Drottningtorget as if nothing had happened. “It finds a new one tomorrow”, says Mira. “Then there are two of us.”"
-      }
-    ],
+        { "title": "The Switchboard", "text": "You answer, and hear your own voice.\n“Evening”, it says kindly. “One more delivery and you are done.”" },
+        { "title": "The Sender", "text": "You answer, and the phone from the parcel answers in the same second. It is you in both.\nOn the floor stands a new parcel. The handwriting on the label is yours, and the ink is not dry." },
+        { "title": "Wrong Number", "text": "Mira takes the phone out of your hand before you can speak. “It is for me”, says Mira, and listens for a long time.\nThe next evening it rings again. “Evening, Elias. One more delivery and you are done.” You know the voice." },
+        { "title": "Return to Sender", "text": "The phone goes quiet as the doors close. The rain has stopped.\nThe parcel stands on the pavement before you. Your name is crossed out, and someone has written a new one. You walk past it. So did the last one." },
+        { "title": "Twelve Missed Calls", "text": "You walk out with two phones in your pocket. One goes quiet. The other never quite does.\nTwelve missed calls, all from your own number. As long as you do not answer, you are free." },
+        { "title": "The Last Delivery", "text": "You put the phone on the ground and the crowbar through it.\nThe rain has stopped. A tram rings its bell at Drottningtorget as if nothing had happened. “It finds a new one tomorrow”, says Mira. “Then there are two of us.”" }
+      ],
     "loseTitle": "Undelivered",
     "loseText": "Dispatch writes one last time: “Pity. You were nearly there. We'll send someone else.”",
     "resume": "Continue from {place}",
@@ -480,10 +478,31 @@
     "wreck": "E · The engine is dead, get out",
     "dead": { "title": "You died", "tram": "Hit by the tram", "car": "Hit by a car", "crash": "You crashed", "bite": "Bitten by the dead", "fist": "Beaten down", "shock": "The shock from Dispatch", "fall": "A bad fall" },
     "again2": "They pulled you down. You get another try from here.",
-    "ringTitle": "Your phone is ringing",
-    "ringText": "The station is silent. They lie where they fell, their hands open.\nIn your pocket something starts to ring. Unknown number.",
-    "answer": "Answer",
-    "ignore": "Let it ring",
+    "ringText": "The station is silent. In your pocket something starts to ring. Unknown number.",
+    "answer": "E · Answer",
+      "goalAnswer": "Your phone is ringing. Answer, or walk out into the night",
+      "freeMira": "E · Take the phone from Mira",
+      "miraStill": "Mira's phone is ringing. Mira stands still and listens. Take the phone!",
+      "miraComes": "Mira comes up the escalator. “You listened to me.”",
+      "miraFree": "“Thanks”, says Mira. “It sounded just like me.”",
+      "line": "The phone from the parcel is yours now. T throws it, and they go where it rings.",
+      "lineTouch": "The phone from the parcel is yours now. Throw it, and they go where it rings.",
+      "lineBack": "The phone is in your pocket again.",
+      "labelHeard": "“You listened to me before,” says Mira. “Listen once more.”",
+      "endsSeen": "You have seen {n} of {of} endings. The choice at Domkyrkan, and whether you listen to Mira, decides which it will be.",
+      "endsAll": "You have seen all six endings.",
+      "comes": [
+        "The Switchboard thinks the parcel is delivered. The dead look less hard for you, but you are alone.",
+        "You carry a line of your own to the Switchboard. It can be thrown, but it draws more of them.",
+        "Mira walks beside you and fights. The Switchboard has Mira's number too."
+      ],
+      "notes": {
+        "left": "The parcel is delivered. Then you are done, Elias. Go home.",
+        "opened": "You opened it. Now we have two lines to you.",
+        "thrown": "You have company. We still have Mira's number.",
+        "miraBack": "you listened to me. on my way",
+        "calledMira": "Mira. One more delivery and you are done."
+      },
     "freePlay": "Free play",
     "freeOn": "Free play: how many waves can you take?",
     "record": "Wave {n} cleared. A new record.",

@@ -146,3 +146,10 @@
 @media (prefers-reduced-motion: reduce) { .hunt-wave u { animation: none; transform: scaleY(0.7); } .hunt-phone { transition: none; } .hunt-life.is-low, .hunt-turbo.is-ready { animation: none; } .hunt-stars.is-cooling .is-on { animation: none; } }
 /* A phone on its side has no height for a column: a row, beside the game's own buttons. */
 @media (max-height: 500px) { .is-touch .hud-caption { bottom: 112px; } .is-touch .hunt-held { top: 55%; } .hunt-buttons button:nth-child(5) { grid-area: auto; } .is-touch .hunt-phone { top: 78px; left: auto; right: 104px; width: 290px; transform: translateY(-260px); } .is-touch .hunt-buttons { grid: 64px / auto-flow; right: calc(208px + env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); } }
+
+/* How it ended, seen before it is told: two dark edges, and nothing else over the picture. */
+.hunt-outro .hud > :not(.pause), .hunt-outro .hunt > :not(.hunt-card), .hunt-outro .touch-controls { opacity: 0 !important; transition: opacity 0.5s; pointer-events: none; }
+.hunt::before, .hunt::after { content: ''; position: absolute; left: 0; right: 0; height: 9%; background: #000; transform: scaleY(0); transition: transform 1.1s ease-out; }
+.hunt::before { top: 0; transform-origin: top; }
+.hunt::after { bottom: 0; transform-origin: bottom; }
+.hunt-outro .hunt::before, .hunt-outro .hunt::after { transform: none; }

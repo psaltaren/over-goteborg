@@ -135,9 +135,10 @@ const NIGHT = 0.075;
 const BODY: Record<Kind, string> = {
   figure: /* glsl */ `
 {
-  vec3 n = normalize(vEveN) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 n = normalize(vEveN + 1e-6) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 eye = normalize(cameraPosition - vEve);
-  vec3 cloth = outgoingLight;
+  // A thin thing's edge is reckoned a little outside it, where a painted colour may fall below nothing.
+  vec3 cloth = max(outgoingLight, 0.0);
   // The weave and the folds are painted; what is painted dark lies deeper.
   float deep = sqrt(dot(cloth, vec3(0.333)));
   vec3 sx = dFdx(vEve), sy = dFdy(vEve), r1 = cross(sy, n), r2 = cross(n, sx);

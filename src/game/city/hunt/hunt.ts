@@ -32,7 +32,8 @@ import { Habits } from './habits';
 import { Horde } from './horde';
 import { NOTICES } from './fiction';
 import { LOUD } from './gun';
-import { CAR_AT, Night, STATION, type NightBeat } from './night';
+import { BACK, DEEDS, DULL, ENDS, endOf, kept, seen, told, type Tale } from './deeds';
+import { CAR_AT, Night, STATION, type NightBeat, type Note } from './night';
 import type { V3 } from './impact';
 import type { Solid } from './ragdoll';
 import { TAKES, type Punch } from './fists';
@@ -51,7 +52,7 @@ import { THIRD, WORTH, type Blow as Stroke } from './swing';
 import { Lamps } from './cast';
 import { Church } from './church';
 import { DOOR, Story, type Beat, type Message } from './story';
-import { bag, kit, parcel, uniform } from './things';
+import { bag, handset, kit, parcel, uniform } from './things';
 import { Car, CAR, Driving, Streets, Traffic, type Soul, type World } from './traffic';
 import { answers, BATON, Cuffs } from './police';
 import { Voices } from './voices';
@@ -66,6 +67,8 @@ export interface Stage {
   /** The openings in the station hall's floor; none before it opens. */
   wells: Array<{ x0: number; x1: number; z0: number; z1: number }>;
   lights: LightMap; world: CityWorld; trams: Trams | null; touchMode: boolean; debug: boolean;
+  /** How much it rains, 0 to 1. */
+  rain(much: number): void;
 }
 
 /** Walking and running in the hunt, against the game's own quick pace; and sneaking. */
@@ -85,7 +88,9 @@ const SOUND = 'over-goteborg:jakt-ljud';
 /** A tram slower than this only makes one step aside, as in the city without the hunt. */
 const DEADLY = 2.2;
 
-const SAVED = 'over-goteborg:jakt-etapp', BEST = 'over-goteborg:jakt-rekord', BURSTS = 'over-goteborg:jakt-turbo', GRADES = 'over-goteborg:jakt-betyg';
+const SAVED = 'over-goteborg:jakt-etapp', BEST = 'over-goteborg:jakt-rekord', BURSTS = 'over-goteborg:jakt-turbo', GRADES = 'over-goteborg:jakt-betyg', SEEN = 'over-goteborg:jakt-slut';
+/** Seconds the picture stays with how it ended, before it is told. */
+const OUTRO = 7.5;
 /** So many phones fit in the pockets; thrown so fast, along and up. */
 const POCKETS = 3, THROW = { fast: 12.5, up: 3.4 };
 /** The burst has been used so often: how need not be said again. */
@@ -193,8 +198,16 @@ export class Hunt implements Stand {
   board: Board | null = null;
   /** In the station's hall, and it is night. */
   inside = false;
-  /** Whether Mira fights beside one. */
+  /** Whether Mira fights beside one; and what was done with the parcel, which decides that and more. */
   ally = false;
+  tale: Tale = { deed: 'left', heard: false };
+  /** One's own telephone rings, and since when; then how it ended, and for how long that has been seen. */
+  private ringing: number | null = null;
+  outro: { t: number; end: number; at: Vector3; yaw: number; who: Actor | null } | null = null;
+  private lifted = 0;
+  /** Seconds until the parcel's telephone is back in the pocket; null when it is no one's. */
+  private line: number | null = null;
+  private readonly cell: Mesh = handset();
   private hall: Ground | null = null;
   private patrolCar: Car | null = null;
   private blowIn = 0;
@@ -209,7 +222,7 @@ export class Hunt implements Stand {
     return act === 'station' || act === 'wave' || act === 'strike' ? NOTICES.waiting : act === 'call' || act === 'first' || act === 'brunn' ? NOTICES.called : null;
   }
   /** Nobody leaves the hall while it goes on. */
-  get sealed(): boolean { return !!this.night && ['wave', 'strike', 'quiet', 'answer'].includes(this.night.act); }
+  get sealed(): boolean { return !!this.night && ['wave', 'strike', 'quiet'].includes(this.night.act); }
   /** What one walks on here. */
   private get floor(): Ground { return this.inside && this.hall ? this.hall : this.ground; }
   /** Whom one has already answered for having hit. */
@@ -257,7 +270,7 @@ export class Hunt implements Stand {
   get target(): Pt | null { const to = this.night ? this.night.target : this.story.target; return to === CAR_AT && this.patrolCar ? [this.patrolCar.x, this.patrolCar.z] : to; }
 
   /** The camera is this one's while the player lies there, or when pictures are taken. */
-  get camera(): boolean { return this.body.down !== null || this.debugCam !== null || this.driving !== null || this.back2 > 0.02; }
+  get camera(): boolean { return this.body.down !== null || this.debugCam !== null || this.driving !== null || this.outro !== null || this.back2 > 0.02; }
 
   async ready(): Promise<this> {
     const { stage } = this;
@@ -284,7 +297,8 @@ export class Hunt implements Stand {
     this.lamps = stage.touchMode ? new Lamps(13, 2, (x, z) => stage.lights.lampAt(x, z)) : new Lamps(30, 12, (x, z) => stage.lights.lampAt(x, z));
     this.marks.lamp = (x, z) => (this.inside ? null : this.lamps.at(x, z, Math.hypot(x - stage.player.feet.x, z - stage.player.feet.z)));
     this.box.position.set(PICKUP[0], stage.rider.groundAt(...PICKUP), PICKUP[1]);
-    this.group.add(this.box);
+    this.group.add(this.box, this.cell);
+    this.cell.visible = false;
     this.hunter = new Hunter(Math.random, (from, near, far) => this.ground.somewhere(from[0], from[1], near, far, Math.random));
     this.mira = new Actor(this.group, mira(), this.ground, this.marks, this.sounds, { height: (x, z) => stage.rider.groundAt(x, z), boxes: () => this.boxes() }, ...PICKUP);
     // Oilskin: the rain runs off it.
@@ -306,7 +320,7 @@ export class Hunt implements Stand {
     this.arms = new Arms(this.group, { me: this.me, wall: (from, way, far) => this.wall(from, way, far) });
     this.mira.fighter = new Fighter(GRIT.mira);
     this.mira.person.pose = (dt) => this.warnPose(dt);
-    this.me.pose = () => { this.guardPose(); if (!body0.down) this.arms.pose(); };
+    this.me.pose = () => { this.guardPose(); if (!body0.down) this.arms.pose(); if (this.outro && !this.outro.who) this.lift(this.me); };
     const body0 = this.body;
     // Hurt before it all began.
     this.mira.wounded = true;
@@ -332,9 +346,9 @@ export class Hunt implements Stand {
     document.addEventListener('contextmenu', (e) => { if (document.pointerLockElement) e.preventDefault(); });
     if (stage.touchMode) this.panel.thrower = this.panel.buttons([{ label: text.jakt.sneak, press: () => (this.sneaking = !this.sneaking) }, { label: text.jakt.punch, press: () => { if (this.arms.aiming) this.shoot(); else this.attack(); }, release: () => this.arms.release() }, { label: text.jakt.aim, press: () => (this.aimKey = !this.aimKey) }, { label: text.jakt.guard, press: () => { this.guardFor = 1.3; } }, { label: text.jakt.toss, press: () => this.toss() }]).at(-1)!;
     let saved: number | null = null;
-    try { const s = localStorage.getItem(SAVED); saved = s === null ? null : Number(s[0]); this.ally = s?.[1] === 'm'; this.record = Number(localStorage.getItem(BEST)) || 0; } catch { /* From the start. */ }
+    try { const s = localStorage.getItem(SAVED); saved = s === null ? null : Number(s[0]); this.tale = told(s ?? ''); this.record = Number(localStorage.getItem(BEST)) || 0; } catch { /* From the start. */ }
     const place = saved === null ? null : text.jakt.places[saved] ?? null;
-    if (!stage.debug) this.panel.warn(place, (blood, on) => { this.marks.bloody = blood; stage.hud.resumeButton.click(); if (on && saved !== null) this.resume(saved, this.ally); else this.ally = false; });
+    if (!stage.debug) this.panel.warn(place, (blood, on) => { this.marks.bloody = blood; stage.hud.resumeButton.click(); if (on && saved !== null) this.resume(saved, this.tale); });
     this.marks.bloody = this.panel.blood || stage.debug;
     return this;
   }
@@ -483,7 +497,7 @@ export class Hunt implements Stand {
     const { body, me, marks, stage } = this, { feet } = stage.player;
     if (body.down || body.rising || this.waking || this.driving) return;
     const way = { x: Math.sin(by.walker.yaw), z: Math.cos(by.walker.yaw) };
-    const police = this.crowd!.police.includes(by);
+    const police = this.lawful(by);
     // Arms up help only against what comes from the front.
     const yaw = me.root.rotation.y, held = this.guarding && way.x * Math.sin(yaw) + way.z * Math.cos(yaw) < -0.2;
     if (held && police && this.upFor < PARRY.early) {
@@ -535,7 +549,7 @@ export class Hunt implements Stand {
     }
     const others: Actor[] = [...(this.crowd?.everyone() ?? []), ...(this.horde?.all ?? []), ...(this.about ? [mira] : [])].filter((a) => !a.doll);
     const spots = new Map<Bodied, Actor>();
-    for (const a of others) spots.set({ x: a.walker.x, z: a.walker.z, firm: a === mira || this.crowd!.police.includes(a) ? 0.3 : 0 }, a);
+    for (const a of others) spots.set({ x: a.walker.x, z: a.walker.z, firm: a === mira || this.lawful(a) ? 0.3 : 0 }, a);
     const me: Bodied = { x: feet.x, z: feet.z, firm: 0.5 };
     const here = !away && !body.down && !this.waking && !this.driving && Math.abs(feet.y - STREET_Y) < 2.5;
     const met = apart([...spots.keys(), ...(here ? [me] : [])], (x, z) => this.floor.open(x, z));
@@ -763,7 +777,7 @@ export class Hunt implements Stand {
       const flat = { x: way.x, z: way.z };
       other.strike({ x: flat.x * 1.5, y: 0.4, z: flat.z * 1.5, damage: 80, low: false }, other === this.mira ? 7 : Infinity);
       // Mira takes it, and gets up again: the night cannot be done alone.
-      if (other !== this.mira) this.crime(this.crowd!.police.includes(other) ? 'police' : 'ran over', other);
+      if (other !== this.mira) this.crime(this.lawful(other) ? 'police' : 'ran over', other);
     } else if (hit) {
       this.score.hit();
       const r = horde!.strike(hit.dead, hit.part, hit.at, w, hit.part === 'head' ? 118 : 72, hit.part.startsWith('calf') || hit.part.startsWith('thigh') ? 34 : 19, 'shot');
@@ -1005,7 +1019,7 @@ export class Hunt implements Stand {
     const { feet } = this.stage.player, yaw = this.me.root.rotation.y;
     const { mira, hunter } = this, other = this.crowd?.before(feet.x, feet.z, yaw);
     if (other) {
-      const police = this.crowd!.police.includes(other), way = { x: Math.sin(yaw), z: Math.cos(yaw) }, w = other.walker, countered = this.counter > 0;
+      const police = this.lawful(other), way = { x: Math.sin(yaw), z: Math.cos(yaw) }, w = other.walker, countered = this.counter > 0;
       if (police) {
         const did = answers(blow, { open: other.reels > 0 || countered, behind: Math.sin(w.yaw) * way.x + Math.cos(w.yaw) * way.z > 0.35 });
         other.fighter.rouse();
@@ -1027,7 +1041,7 @@ export class Hunt implements Stand {
       else other.stagger(way, police ? 0.9 : 0.5, true, fist);
       this.landed(fist === 'jab' ? 0.035 : 0.06);
       this.stage.player.lurch(fist === 'jab' ? 0.07 : 0.14);
-      this.crowd!.stir(feet.x, feet.z, other);
+      this.crowd?.stir(feet.x, feet.z, other);
       // One fight is one crime, however many blows it takes.
       if (!this.beaten.has(other)) { this.beaten.add(other); this.crime(police ? 'police' : 'hit', other); }
       return;
@@ -1306,6 +1320,9 @@ export class Hunt implements Stand {
     this.panel.setHeld(null);
   }
 
+  /** Whether someone is of the police: nobody is before they are loaded. */
+  private lawful(a: Actor): boolean { return this.crowd?.police.includes(a) ?? false; }
+
   /** One of several things someone in the street may say, from where they stand. */
   private speak(who: 'shout' | 'cop' | 'passer', n: number, by: Actor): void { by.person.face.say(1.2); this.voices.say(`${who}${n}`, { x: by.walker.x, y: by.y + 1.6, z: by.walker.z }); }
 
@@ -1313,12 +1330,16 @@ export class Hunt implements Stand {
     if (this.body.down || this.waking) return null;
     if (this.driving) return this.car?.wear.dead ? text.jakt.wreck : text.jakt.carOff;
     if (this.gunHere) return text.jakt.takeGun;
+    if (this.miraHere) return text.jakt.freeMira;
+    if (this.ringing !== null) return text.jakt.answer;
     return this.near && !this.stage.rider.scooter ? text.jakt.car : null;
   }
 
   use(): boolean {
     if (this.driving) { this.getOut(); return true; }
     if (this.gunHere) { this.me.play('pick', false, 1.3); this.sounds.play('load'); this.night!.armedWith().forEach((b) => this.happens(b)); return true; }
+    if (this.miraHere) { this.free(); return true; }
+    if (this.ringing !== null && !this.body.down && !this.waking) { this.finish(true); return true; }
     const car = this.near, { player } = this.stage;
     if (!car || this.stage.rider.scooter || this.body.down || this.waking) return false;
     // Whoever drove it is thrown out, and does not take it well.
@@ -1485,6 +1506,7 @@ export class Hunt implements Stand {
     Object.assign(this.going, { f: f * pace, s: s * pace });
     this.inside = now.under && this.night !== null && py > STREET_Y - 5 && px > 12 && px < 110;
     if (this.inside !== was) this.threshold();
+    if (this.ringing !== null && !this.inside && !this.waking) this.finish(false);
     uniforms.uIndoor.value += ((this.inside ? 1 : 0) - uniforms.uIndoor.value) * Math.min(1, real * 3);
     this.sunken = now.under;
     const here = { aboard: now.aboard, under: now.under && !this.inside };
@@ -1519,6 +1541,7 @@ export class Hunt implements Stand {
     this.church.update(this.stage.player.feet.x, this.stage.player.feet.z, this.inside);
     if (this.driving) this.follow(dt, this.driving);
     else this.shoulder(real);
+    if (this.outro) this.epilogue(dt);
     this.debugCam?.();
   }
   private clock = '';
@@ -1636,6 +1659,7 @@ export class Hunt implements Stand {
       const across = (p: Vector3) => root.worldToLocal(p.clone()).x, [l, r] = across(L) > across(R) ? [L, R] : [R, L];
       for (const [s, to] of [['l', l], ['r', r]] as const) { const hand = bones.get(`hand_${s}`)!; to.y += 0.07; reach(bones.get(`upperarm_${s}`)!, bones.get(`lowerarm_${s}`)!, hand, hand.getWorldPosition(new Vector3()).lerp(to, this.held)); }
     }
+    if (this.outro?.who) this.lift(this.mira.person);
     this.hand += ((this.hold2 > 0 ? 1 : 0) - this.hand) * (1 - Math.exp(-dt * 5));
     if (this.hand < 0.02) return;
     const { bones, root } = this.mira.person, hand = bones.get('hand_r')!, k = this.hand;
@@ -1747,11 +1771,11 @@ export class Hunt implements Stand {
     }
   }
 
-  private message(id: Message): void {
+  private message(id: Message | Note): void {
     const mira = id.startsWith('mira');
     this.sounds.play('phone');
-    this.panel.message(mira ? text.jakt.mira : text.jakt.vaxeln, text.jakt.msg[id], this.clock, 8, mira);
-    this.voices.say(id);
+    this.panel.message(mira ? text.jakt.mira : text.jakt.vaxeln, id in text.jakt.msg ? text.jakt.msg[id as Message] : text.jakt.notes[id as Note], this.clock, 8, mira);
+    if (id in text.jakt.msg) this.voices.say(id);
   }
 
   /** The picture dark for a moment, while things are put elsewhere. */
@@ -1792,35 +1816,40 @@ export class Hunt implements Stand {
     this.mira.walker.yaw = Math.atan2(feet.x - this.mira.walker.x, feet.z - this.mira.walker.z);
     player.enabled = false;
     await new Promise((r) => setTimeout(r, this.stage.debug ? 300 : 3800));
-    const n = await this.ask(t.labelTitle, t.labelText, [t.leave, t.openIt, t.throw]);
+    const n = await this.ask(t.labelTitle, this.story.heard ? t.labelText.replace('\n', `\n${t.labelHeard}\n`) : t.labelText, [t.leave, t.openIt, t.throw]);
     this.ending = n;
     this.story.end();
-    this.ally = n === 2;
+    this.tale = { deed: DEEDS[n], heard: this.story.heard };
+    this.comes = 9;
     this.stage.hud.say(t.said[n], 8);
     this.fall('call');
   }
   /** What was done with the parcel: 0 left at the door, 1 opened, 2 taken along with Mira; null before that. */
   ending: number | null = null;
-  /** And in the end: 0 answered, 1 let it ring. */
+  /** Seconds until it is said what the choice means. */
+  private comes = 0;
+  /** And in the end, one of six (`endOf`). */
   finale: number | null = null;
 
   /** The night begins, or goes on from a place got to before. */
   private fall(act: 'call' | 'station'): void {
     const { stage, arms } = this;
-    this.night = new Night(stage.touchMode, act);
+    this.night = new Night(stage.touchMode, act, this.tale);
+    this.ally = this.night.mira !== 'gone';
+    if (this.horde) this.horde.keen = this.tale.deed === 'left' ? DULL : 1;
     this.wanted.clear();
     this.quiet();
     this.crowd?.clear();
     if (this.crowd) this.crowd.most = 0;
     for (const c of this.traffic.cars) if (c !== this.car) this.traffic.leave(c);
-    if (act === 'station') { arms.hasBar = true; arms.gun.give(8); this.about = this.ally; }
+    if (act === 'station') { arms.hasBar = true; arms.gun.give(8); this.about = this.ally; if (this.tale.deed === 'opened') this.line = 0; }
   }
 
   /** Goes on at Domkyrkan (0), Brunnsparken (1) or outside Grand Central (2). */
-  resume(place: number, ally = false): void {
+  resume(place: number, tale: Tale = { deed: 'left', heard: false }): void {
     this.story.end();
     this.box.visible = false;
-    this.ally = ally;
+    this.tale = tale;
     this.about = true;
     const at: Pt = [[DOOR[0] - 3, DOOR[1]], CAR_AT, [STATION[0] - 14, STATION[1]]][place] as Pt, c = this.ground.nearest(at[0], at[1], 20, OPEN), [x, z] = c < 0 ? at : this.ground.at(c);
     const to: Pt = place === 0 ? CAR_AT : STATION, yaw = Math.atan2(-(to[0] - x), -(to[1] - z));
@@ -1881,6 +1910,9 @@ export class Hunt implements Stand {
   private company(dt: number): void {
     const { mira, horde, stage } = this, { feet } = stage.player, w = mira.walker, far = mira.distance(feet);
     if (!this.ally && this.night!.act !== 'call' && this.night!.act !== 'first' && !this.visible(w.x, w.z)) this.about = false;
+    // Out over the same street as the player, once it is over.
+    if (this.outro) { w.stand(dt, [w.x - Math.sin(this.outro.yaw) * 9, w.z - Math.cos(this.outro.yaw) * 9]); mira.update(dt, true); return; }
+    if (this.night!.mira === 'called' && !mira.helpless) { w.stand(dt, [BOARD.x, BOARD.z]); mira.person.face.mood = 'worried'; mira.update(dt, true); return; }
     if (far > 55 && !this.driving && !mira.doll) this.beside(10, 22);
     if (!mira.helpless) {
       let foe: Dead | null = null, best = this.ally ? 8 : 0;
@@ -1961,6 +1993,7 @@ export class Hunt implements Stand {
     if (this.patrolCar && !this.traffic.cars.includes(this.patrolCar)) { this.marked.delete(this.patrolCar); this.patrolCar = null; }
     for (const b of night.update(dt, { player: [feet.x, feet.z], inside: this.inside, killed: horde.killed, smashed: board?.smashed ?? 0, up: !this.body.down && !this.waking })) this.happens(b);
     if (!this.night) return;
+    this.telephones(dt, night);
     this.stretch(night);
     horde.mix = mixOf(night.act, night.wave);
     if (this.night.act === 'free' && this.fought !== night.wave) { this.fought = night.wave; this.tasks.begin(); }
@@ -1991,7 +2024,14 @@ export class Hunt implements Stand {
       case 'wave': sounds.play('sting'); break;
       case 'open': this.board?.unlock(); sounds.play('glass'); break;
       case 'silence': horde?.fall(); sounds.play('crash'); this.landed(0.2); try { localStorage.removeItem(SAVED); } catch { /* Nothing kept. */ } break;
-      case 'phone': void this.answer(); break;
+      case 'phone': this.ringing = 0; hud.say(t.ringText, 7); break;
+      case 'line': this.line = 0; break;
+      case 'mira':
+        this.ally = true;
+        if (!this.about) { this.about = true; this.beside(4, 8); }
+        hud.say(beat.now === 'called' ? t.miraStill : t.miraComes, 7);
+        if (beat.now === 'called') sounds.play('ring', { x: this.mira.walker.x, y: this.mira.y + 1.4, z: this.mira.walker.z });
+        break;
       case 'round': {
         const best = beat.n > this.record;
         if (best) { this.record = beat.n; try { localStorage.setItem(BEST, String(beat.n)); } catch { /* This time only. */ } }
@@ -2005,15 +2045,111 @@ export class Hunt implements Stand {
 
   private save(): void {
     const at = { first: 0, brunn: 0, station: 1, wave: 2, strike: 2 }[this.night!.act as string];
-    if (at !== undefined) try { localStorage.setItem(SAVED, `${at}${this.ally ? 'm' : ''}`); } catch { /* This time only. */ }
+    if (at !== undefined) try { localStorage.setItem(SAVED, `${at}${kept(this.tale)}`); } catch { /* This time only. */ }
   }
 
-  /** It is over, and then one's own phone rings. */
-  private async answer(): Promise<void> {
-    const t = text.jakt;
-    for (let i = 0; i < 3; i++) window.setTimeout(() => this.sounds.play('ring'), i * 900);
-    this.finale = await this.ask(t.ringTitle, t.ringText, [t.answer, t.ignore]);
-    const { title, text: body } = t.ends[this.finale], n = await this.ask(title, this.score.results.length ? `${body}\n${t.graded.replace('{g}', this.score.results.map((r) => r.grade).join(' '))}` : body, [t.again, t.freePlay, t.walkOn]);
+  /** Mira stands there with a telephone, within reach. */
+  private get miraHere(): boolean { return this.night?.mira === 'called' && this.about && !this.body.down && !this.waking && this.mira.distance(this.stage.player.feet) < 1.9; }
+
+  /** The telephone taken out of Mira's hand: one more to throw. */
+  private free(): void {
+    if (!this.night?.freed()) return;
+    this.me.play('pick', false, 1.6);
+    this.sounds.play('glass', { x: this.mira.walker.x, y: this.mira.y + 1.2, z: this.mira.walker.z });
+    this.phones = Math.min(POCKETS, this.phones + 1);
+    this.cheer = CHEER * 2;
+    this.stage.hud.say(text.jakt.miraFree, 5);
+  }
+
+  /** The telephones that ring by themselves: one's own at the end, Mira's, and the one out of the parcel. */
+  private telephones(dt: number, night: Night): void {
+    const { sounds, mira, stage } = this, t = text.jakt, every = (s: number, len: number) => Math.floor(s / len) !== Math.floor((s - dt) / len);
+    if (this.comes > 0 && (this.comes -= dt) <= 0) stage.hud.say(t.comes[DEEDS.indexOf(this.tale.deed)], 9);
+    if (this.ringing !== null) { this.ringing += dt; if (this.ringing === dt || every(this.ringing, 2.6)) sounds.play('ring'); }
+    this.shrill += dt;
+    if (night.mira === 'called' && every(this.shrill, 3.1)) sounds.play('ring', { x: mira.walker.x, y: mira.y + 1.4, z: mira.walker.z });
+    if (this.line === null || this.phones || night.act === 'answer' || night.act === 'over') return;
+    this.line -= dt;
+    if (this.line > 0) return;
+    this.line = BACK;
+    this.phones = 1;
+    sounds.play('send');
+    const again = this.taught.has('told-line');
+    this.taught.add('told-line');
+    stage.hud.say(again ? t.lineBack : stage.touchMode ? t.lineTouch : t.line, again ? 3 : 7);
+  }
+  private shrill = 0;
+
+  /** One's own telephone is answered, or left ringing behind the doors: the night is over. */
+  private finish(answered: boolean): void {
+    const { night, stage, mira, board } = this, { player } = stage, { feet } = player;
+    if (!night || this.outro) return;
+    this.ringing = null;
+    night.act = 'over';
+    const end = endOf(this.tale, this.ally, answered), turn = player.yaw;
+    this.finale = end;
+    player.resetInput();
+    this.arms.stop();
+    if (this.ally) {
+      // Beside one, whichever side there is room on.
+      const c = Math.cos(turn), s = Math.sin(turn), side = [1.1, -1.1].find((k) => this.floor.open(feet.x + c * k, feet.z - s * k));
+      this.about = true;
+      if (side !== undefined) mira.place(feet.x + c * side, feet.z - s * side); else this.beside(1, 2.5);
+    }
+    if (answered) { this.voices.hush(); this.sounds.play('low'); if (board) board.awake = true; }
+    else if (end === 3) { const x = feet.x - Math.sin(turn) * 1.9, z = feet.z - Math.cos(turn) * 1.9; this.box.position.set(x, stage.rider.groundAt(x, z), z); this.box.rotation.y = turn + 0.4; this.box.visible = true; }
+    this.panel.cinema(true);
+    this.outro = { t: 0, end, at: feet.clone(), yaw: turn, who: end === 2 ? mira : null };
+  }
+
+  /** How it ended is seen before it is told: close to whoever has the telephone, or up and away over the wet street. */
+  private epilogue(dt: number): void {
+    const o = this.outro!, { stage, mira } = this, { player, physics } = stage, { camera, feet } = player, was = o.t, answered = o.end < 3;
+    o.t += dt;
+    player.enabled = false;
+    // Turned the way the picture is taken from.
+    this.square = o.yaw + Math.PI;
+    this.squared = 0.5;
+    const past = (s: number) => was < s && o.t >= s;
+    if (!answered) stage.rain(Math.max(0, 1 - o.t / 3.5));
+    if (answered) this.lifted += (1 - this.lifted) * (1 - Math.exp(-dt * 5));
+    if (o.end === 5 && past(2.2)) { this.sounds.play('clang'); this.sounds.play('glass', { x: o.at.x, y: o.at.y + 0.1, z: o.at.z }); }
+    if (!answered && past(3.6)) this.sounds.play('bell');
+    const k = Math.min(1, o.t / OUTRO), ease = k * k * (3 - 2 * k), who = o.who && !mira.helpless ? mira.person : this.me;
+    const face = who.bones.get('head')!.getWorldPosition(EYE), ahead = o.yaw + Math.PI, right = o.who ? Math.sign((mira.walker.x - feet.x) * Math.cos(ahead) - (mira.walker.z - feet.z) * Math.sin(ahead)) || 1 : 1;
+    const [far, up, round] = answered ? [2.1 - 0.9 * ease, 0.04, (0.6 - 0.25 * ease) * (o.who ? right : -1)] : [3.6 + 2.6 * ease, -0.25 + 1.1 * ease, 0.45 + 0.3 * ease];
+    const way = CHEST.set(Math.sin(ahead + round) * far, up, Math.cos(ahead + round) * far), long = way.length();
+    way.divideScalar(long);
+    const hit = physics.world.castShape(face, { x: 0, y: 0, z: 0, w: 1 }, way, new physics.R.Ball(0.2), 0, long, true, undefined, undefined, player.collider);
+    camera.position.copy(face).addScaledVector(way, hit ? Math.max(0.5, hit.time_of_impact) : long);
+    camera.lookAt(face.x, face.y - (answered ? 0.05 : 0.4), face.z);
+    if (was < OUTRO && o.t >= OUTRO) void this.told(o.end);
+  }
+
+  /** The hand with the telephone up to the ear. */
+  private lift(p: Person): void {
+    if (this.lifted < 0.02) return;
+    const { bones, root } = p, hand = bones.get('hand_r')!;
+    root.updateWorldMatrix(true, true);
+    const ear = root.worldToLocal(bones.get('head')!.getWorldPosition(new Vector3())).add(CHEST.set(p === this.me ? -0.13 : -0.19, 0.02, p === this.me ? 0.03 : 0.07)), now = root.worldToLocal(hand.getWorldPosition(new Vector3()));
+    reach(bones.get('upperarm_r')!, bones.get('lowerarm_r')!, hand, root.localToWorld(now.lerp(ear, this.lifted)));
+    this.cell.visible = true;
+    this.cell.position.copy(root.localToWorld(ear.add(CHEST.set(0.035, 0.03, 0.02))));
+    this.cell.rotation.set(0.35, root.rotation.y - Math.PI / 2, 0);
+  }
+
+  /** The end told, and what to do now. */
+  private async told(end: number): Promise<void> {
+    const t = text.jakt, { title, text: body } = t.ends[end];
+    let all = [end];
+    try { all = seen(JSON.parse(localStorage.getItem(SEEN) ?? '[]'), end); localStorage.setItem(SEEN, JSON.stringify(all)); } catch { /* This time only. */ }
+    const lines = [body, this.score.results.length ? t.graded.replace('{g}', this.score.results.map((r) => r.grade).join(' ')) : '', all.length < ENDS ? t.endsSeen.replace('{n}', String(all.length)).replace('{of}', String(ENDS)) : t.endsAll];
+    const n = await this.ask(title, lines.filter(Boolean).join('\n'), [t.again, t.freePlay, t.walkOn]);
+    this.outro = null;
+    this.lifted = 0;
+    this.panel.cinema(false);
+    this.cell.visible = this.box.visible = false;
+    if (this.board) this.board.awake = false;
     if (n === 0) this.restart();
     else if (n === 1) { this.score.clear(); this.night!.free(); this.stage.hud.say(t.freeOn, 6); }
     else this.dawn();
@@ -2022,6 +2158,10 @@ export class Hunt implements Stand {
   /** The city as it was. */
   private dawn(): void {
     this.night = null;
+    this.ringing = this.outro = this.line = null;
+    this.lifted = 0;
+    this.panel.cinema(false);
+    this.cell.visible = false;
     this.about = false;
     this.horde?.clear();
     this.traffic.most = this.stage.touchMode ? 5 : 10;
@@ -2041,6 +2181,10 @@ export class Hunt implements Stand {
     this.dawn();
     this.ending = this.finale = null;
     this.ally = false;
+    this.tale = { deed: 'left', heard: false };
+    this.comes = 0;
+    this.stage.rain(1);
+    this.box.position.set(PICKUP[0], this.stage.rider.groundAt(...PICKUP), PICKUP[1]);
     this.board?.remove();
     this.board = this.hall = null;
     if (this.stage.world.under) this.stage.world.under = false;
@@ -2103,14 +2247,14 @@ export class Hunt implements Stand {
     sounds.fear += (fear * 0.8 - sounds.fear) * 0.05;
     // Nothing for a breath before every phone rings, and nothing when they fall.
     const { act } = night, fighting = night.called || near < 18;
-    this.music.mood = act === 'quiet' ? 'hush' : act === 'answer' ? 'near' : act === 'over' ? 'dawn' : this.inside ? 'hall' : fighting ? 'fight' : 'near';
+    this.music.mood = act === 'quiet' ? 'hush' : act === 'answer' ? 'near' : act === 'over' ? (this.inside ? 'hush' : 'dawn') : this.inside ? 'hall' : fighting ? 'fight' : 'near';
     this.music.heat = night.called ? 1 : fighting ? 0.85 : 0.7;
     this.fear = fear;
     panel.setEye(null);
     const { gun } = arms;
     panel.setGun(gun.owned ? { loaded: gun.loaded, spare: gun.spare, loading: gun.loading > 0, aim: arms.aiming, spread: gun.spread } : null);
     const m = to ? String(Math.round(Math.hypot(to[0] - feet.x, to[1] - feet.z) / 5) * 5) : '', n = String(night.left ?? 0), w = String(night.wave);
-    const goal = { call: t.goalCall, first: t.goalFirst, brunn: t.goalBrunn, station: t.goalStation, wave: t.goalWave, strike: t.goalStrike, quiet: t.goalQuiet, answer: '', over: '', free: t.goalRound, rest: t.goalRest.replace('{w}', String(night.wave + 1)) }[night.act];
+    const goal = { call: t.goalCall, first: t.goalFirst, brunn: t.goalBrunn, station: t.goalStation, wave: t.goalWave, strike: t.goalStrike, quiet: t.goalQuiet, answer: t.goalAnswer, over: '', free: t.goalRound, rest: t.goalRest.replace('{w}', String(night.wave + 1)) }[night.act];
     panel.setGoal(goal.replace('{m}', m).replace('{n}', n).replace('{w}', w).replace('{r}', String(this.record)));
   }
 

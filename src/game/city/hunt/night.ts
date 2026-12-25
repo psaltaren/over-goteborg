@@ -3,16 +3,23 @@
 // Pure, as `story.ts`: told where everyone is, it answers with what happens.
 
 import { PLACES, type Pt } from '../geo';
+import { atFirst, atLast, DRAWN, type Beside, type Tale } from './deeds';
+import type sv from '../../i18n/sv.json';
 import type { Message } from './story';
+
+/** What is only read, never heard: what is written depends on what was done with the parcel. */
+export type Note = keyof typeof sv.jakt.notes;
 
 export type Act = 'call' | 'first' | 'brunn' | 'station' | 'wave' | 'strike' | 'quiet' | 'answer' | 'over' | 'free' | 'rest';
 
 export type NightBeat =
-  | { do: 'message'; id: Message }
+  | { do: 'message'; id: Message | Note }
   /** Every phone rings and people run; Mira gives away the crowbar; a place to come back to; the pistol; shots found. */
   | { do: 'ring' } | { do: 'crowbar' } | { do: 'checkpoint' } | { do: 'gun' } | { do: 'shots'; n: number }
   /** The next lot of them; the thing lies open to be struck; it is done with; one's own phone rings; a record. */
-  | { do: 'wave'; n: number } | { do: 'open' } | { do: 'silence' } | { do: 'phone' } | { do: 'round'; n: number };
+  | { do: 'wave'; n: number } | { do: 'open' } | { do: 'silence' } | { do: 'phone' } | { do: 'round'; n: number }
+  /** The parcel's own telephone is one's to throw; Mira comes, or is called and stands still. */
+  | { do: 'line' } | { do: 'mira'; now: Beside };
 
 export interface NightScene {
   player: Pt;
@@ -43,27 +50,33 @@ export class Night {
   /** So many to be rid of, counted from so many killed. */
   private lot: { n: number; from: number } | null = null;
   private killed = 0;
-  private readonly said = new Set<Message>();
-  private readonly wait: Message[] = [];
+  private readonly said = new Set<Message | Note>();
+  private readonly wait: Array<Message | Note> = [];
+  mira: Beside;
   private hush = 0;
   private armed = false;
 
   /** `small` for a phone: fewer of them at a time. */
-  constructor(readonly small = false, act: Act = 'call') { this.act = act; }
+  constructor(readonly small = false, act: Act = 'call', readonly tale: Tale = { deed: 'left', heard: false }) { this.act = act; this.mira = atFirst(tale); }
 
   private size(n: number): number { return Math.max(1, Math.round(n * (this.small ? 0.6 : 1) * (this.deaths >= 2 ? 0.6 : 1))); }
+  /** A wave in the hall: fewer for whoever meets them alone. */
+  private hall(n: number): number { return this.size(HALL[n - 1] * (this.mira === 'gone' ? 0.75 : 1)); }
   private go(act: Act): void { this.act = act; this.time = 0; this.lot = null; }
-  private tell(id: Message, now = false): void { if (this.said.has(id)) return; this.said.add(id); if (now) { this.wait.unshift(id); this.hush = 0; } else this.wait.push(id); }
+  private tell(id: Message | Note, now = false): void { if (this.said.has(id)) return; this.said.add(id); if (now) { this.wait.unshift(id); this.hush = 0; } else this.wait.push(id); }
 
   /** How many are left of the lot one is to be rid of; null when there is none. */
   get left(): number | null { return this.lot ? Math.max(0, this.lot.n - (this.killed - this.lot.from)) : null; }
 
   /** How many there should be about now. */
   get want(): number {
-    if (this.act === 'brunn') return this.time < 4 ? 0 : this.size(7);
-    if (this.act === 'station') return this.time < 4 ? 0 : this.size(11);
+    if (this.act === 'brunn') return this.time < 4 ? 0 : this.size(7 * this.drawn);
+    if (this.act === 'station') return this.time < 4 ? 0 : this.size(11 * this.drawn);
     return this.left ?? 0;
   }
+
+  /** More of them in the streets, for whoever carries a line of their own. */
+  private get drawn(): number { return this.tale.deed === 'opened' ? DRAWN : 1; }
 
   /** They come at one by themselves, wherever one is. */
   get called(): boolean { return this.lot !== null; }
@@ -71,17 +84,26 @@ export class Night {
   get target(): Pt | null { return this.act === 'brunn' ? CAR_AT : this.act === 'station' ? STATION : null; }
 
   /** Up again at the last safe place: the lot one was at begins anew. */
-  died(): void { this.deaths++; if (this.lot) this.lot = { n: this.lot.n, from: this.killed }; if (this.act === 'wave') this.lot = { n: this.size(HALL[this.wave - 1]), from: this.killed }; }
+  died(): void { this.deaths++; if (this.lot) this.lot = { n: this.lot.n, from: this.killed }; if (this.act === 'wave') this.lot = { n: this.hall(this.wave), from: this.killed }; }
 
   private checkpoint(out: NightBeat[]): void { this.deaths = 0; out.push({ do: 'checkpoint' }); }
 
   private next(out: NightBeat[]): void {
     this.wave++;
     this.go('wave');
-    this.lot = { n: this.size(HALL[this.wave - 1]), from: this.killed };
+    this.lot = { n: this.hall(this.wave), from: this.killed };
     this.tell((['wave1', 'wave2', 'wave3'] as const)[this.wave - 1], true);
     out.push({ do: 'wave', n: this.wave }, { do: 'shots', n: this.wave === 1 ? 8 : 4 });
+    if (this.wave !== WAVES) return;
+    const now = atLast(this.tale, this.mira);
+    if (now === this.mira) return;
+    this.mira = now;
+    this.tell(now === 'called' ? 'calledMira' : 'miraBack', true);
+    out.push({ do: 'mira', now });
   }
+
+  /** The telephone taken out of Mira's hand. */
+  freed(): boolean { if (this.mira !== 'called') return false; this.mira = 'here'; return true; }
 
   /** For its own sake, round after round. */
   free(): void { this.wave = 0; this.go('rest'); }
@@ -94,7 +116,7 @@ export class Night {
     this.killed = s.killed;
     switch (this.act) {
       case 'call':
-        if (this.time > 7) { this.go('first'); this.tell('miraBar', true); this.lot = { n: 1, from: s.killed }; out.push({ do: 'crowbar' }); this.checkpoint(out); }
+        if (this.time > 7) { this.go('first'); this.tell('miraBar', true); this.lot = { n: 1, from: s.killed }; out.push({ do: 'crowbar' }); if (this.tale.deed === 'opened') out.push({ do: 'line' }); this.checkpoint(out); }
         break;
       case 'first':
         if (this.left === 0) {
@@ -106,6 +128,7 @@ export class Night {
         if (s.up && off(s.player, CAR_AT) < 14) this.tell('near2');
         break;
       case 'station':
+        if (this.time > 18) this.tell(this.tale.deed);
         if (this.time > 40) this.tell('taunt2');
         if (s.inside) { this.checkpoint(out); this.tell('hall', true); this.next(out); }
         break;
@@ -115,7 +138,7 @@ export class Night {
       case 'strike':
         if (s.smashed >= this.wave) {
           if (this.wave < WAVES) { this.checkpoint(out); this.next(out); }
-          else { this.go('quiet'); this.wait.length = 0; out.push({ do: 'silence' }); }
+          else { this.go('quiet'); this.wait.length = 0; this.freed(); out.push({ do: 'silence' }); }
         }
         break;
       case 'quiet':

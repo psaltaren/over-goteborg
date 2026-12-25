@@ -1126,15 +1126,13 @@
     "openIt": "Öppna paketet",
     "throw": "Gå med Mira och kasta det i kanalen",
     "ends": [
-      {
-        "title": "Växeln",
-        "text": "Du svarar, och hör din egen röst.\n”Kväll”, säger den vänligt. ”Ett bud till, sedan är du klar.”"
-      },
-      {
-        "title": "Sista leveransen",
-        "text": "Du lägger telefonen på golvet och sätter kofoten i den.\nUte har det slutat regna. En spårvagn ringer i klockan vid Drottningtorget, som om inget hänt. ”Den hittar en ny i morgon”, säger Mira. ”Då är vi två.”"
-      }
-    ],
+        { "title": "Växeln", "text": "Du svarar, och hör din egen röst.\n”Kväll”, säger den vänligt. ”Ett bud till, sedan är du klar.”" },
+        { "title": "Avsändaren", "text": "Du svarar, och telefonen ur paketet svarar i samma sekund. Det är du i båda.\nPå golvet står ett nytt paket. Handstilen på etiketten är din, och bläcket har inte torkat." },
+        { "title": "Fel nummer", "text": "Mira tar telefonen ur din hand innan du hinner säga något. ”Det är till mig”, säger Mira, och lyssnar länge.\nKvällen därpå ringer det igen. ”Kväll, Elias. Ett bud till, sedan är du klar.” Du känner igen rösten." },
+        { "title": "Retur", "text": "Telefonen tystnar när dörrarna går igen. Det har slutat regna.\nPaketet står på trottoaren framför dig. Ditt namn är struket, och någon har skrivit dit ett nytt. Du går förbi det. Det gjorde den förra också." },
+        { "title": "Tolv missade samtal", "text": "Du går ut med två telefoner i fickan. Den ena tystnar. Den andra gör det aldrig riktigt.\nTolv missade samtal, alla från ditt eget nummer. Så länge du inte svarar är du ledig." },
+        { "title": "Sista leveransen", "text": "Du lägger telefonen på marken och sätter kofoten i den.\nDet har slutat regna. En spårvagn ringer i klockan vid Drottningtorget, som om inget hänt. ”Den hittar en ny i morgon”, säger Mira. ”Då är vi två.”" }
+      ],
     "loseTitle": "Uteblivet bud",
     "loseText": "Växeln skriver en sista gång: ”Synd. Du var nästan framme. Vi skickar någon annan.”",
     "resume": "Fortsätt från {place}",
@@ -1186,10 +1184,31 @@
     "wreck": "E · Motorn har dött, kliv ur",
     "dead": { "title": "Du dog", "tram": "Påkörd av spårvagnen", "car": "Påkörd av en bil", "crash": "Du krockade", "bite": "Biten av de döda", "fist": "Nedslagen", "shock": "Stöten från Växeln", "fall": "Du föll illa" },
     "again2": "De drog ner dig. Du får ett försök till härifrån.",
-    "ringTitle": "Din telefon ringer",
-    "ringText": "Stationen är tyst. De ligger där de föll, med händerna öppna.\nI din ficka börjar det ringa. Okänt nummer.",
-    "answer": "Svara",
-    "ignore": "Låt den ringa",
+    "ringText": "Stationen är tyst. I din ficka börjar det ringa. Okänt nummer.",
+    "answer": "E · Svara",
+      "goalAnswer": "Din telefon ringer. Svara, eller gå ut i natten",
+      "freeMira": "E · Ta telefonen från Mira",
+      "miraStill": "Miras telefon ringer. Mira står stilla och lyssnar. Ta telefonen!",
+      "miraComes": "Mira kommer uppför rulltrappan. ”Du lyssnade på mig.”",
+      "miraFree": "”Tack”, säger Mira. ”Den lät precis som jag.”",
+      "line": "Telefonen ur paketet är din nu. T kastar den, och de går dit den ringer.",
+      "lineTouch": "Telefonen ur paketet är din nu. Kasta den, så går de dit den ringer.",
+      "lineBack": "Telefonen ligger i fickan igen.",
+      "labelHeard": "”Du lyssnade på mig förut”, säger Mira. ”Lyssna en gång till.”",
+      "endsSeen": "Du har sett {n} av {of} slut. Valet vid Domkyrkan, och om du lyssnar på Mira, avgör vilket det blir.",
+      "endsAll": "Du har sett alla sex slut.",
+      "comes": [
+        "Växeln tror att budet är lämnat. De döda letar sämre efter dig, men du är ensam.",
+        "Du bär på en egen linje till Växeln. Den går att kasta, men den drar till sig fler.",
+        "Mira går bredvid dig och slåss. Växeln har Miras nummer också."
+      ],
+      "notes": {
+        "left": "Paketet är lämnat. Då är du klar, Elias. Gå hem.",
+        "opened": "Du öppnade det. Nu har vi två linjer till dig.",
+        "thrown": "Du har sällskap. Vi har kvar numret till Mira.",
+        "miraBack": "du lyssnade på mig. jag är på väg",
+        "calledMira": "Mira. Ett bud till, sedan är du klar."
+      },
     "freePlay": "Fritt läge",
     "freeOn": "Fritt läge: hur många vågor klarar du?",
     "record": "Våg {n} klarad. Nytt rekord.",

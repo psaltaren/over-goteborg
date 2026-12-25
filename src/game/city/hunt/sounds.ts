@@ -4,7 +4,7 @@
 import { noiseBurst, tone, type AudioOut } from '../../sfx';
 import { Ears } from './ears';
 
-export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'low' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third' | 'drag';
+export type Sound = 'hit' | 'crash' | 'fall' | 'splat' | 'whoosh' | 'punch' | 'phone' | 'cuffs' | 'send' | 'sting' | 'low' | 'horn' | 'siren' | 'step' | 'glass' | 'gasp' | 'moan' | 'ring' | 'shot' | 'click' | 'load' | 'shell' | 'clang' | 'bell' | 'crack' | 'crunch' | 'splash' | 'shriek' | 'dressing' | 'parry' | 'third' | 'drag';
 
 /** How far off each is as loud as it was made (4 m for the rest), and how much the houses throw back. */
 const CARRIES: Partial<Record<Sound, [number, number]>> = { siren: [34, 0.5], horn: [9, 0.35], shot: [22, 0.9], crash: [8, 0.5], hit: [5, 0.22], shriek: [10, 0.7], glass: [5, 0.25], clang: [5, 0.35], crunch: [5, 0.15], ring: [4, 0.2], moan: [4, 0.25], parry: [4, 0.3], splash: [6, 0.3] };
@@ -93,6 +93,8 @@ export class HuntSounds {
       case 'click': burst(3200, 0.12, 0.015, { q: 4 }); break;
       case 'load': burst(1500, 0.16, 0.03, { q: 3 }); burst(900, 0.18, 0.05, { q: 3, delay: 0.55 }); burst(2300, 0.2, 0.025, { q: 4, delay: 1.2 }); burst(1300, 0.2, 0.035, { q: 4, delay: 1.31 }); break;
       case 'shell': note(4100 + Math.random() * 900, 0.05, 0.09); note(6200, 0.025, 0.06, { delay: 0.07 }); break;
+      // A tram's bell, two strokes, some way off.
+      case 'bell': for (const d of [0, 0.42]) { note(1310, 0.13, 1.3, { delay: d, type: 'triangle' }); note(2093, 0.05, 0.8, { delay: d }); } break;
       case 'clang': note(1240, 0.2, 0.35, { type: 'triangle' }); note(2090, 0.1, 0.25); burst(3000, 0.3, 0.03, { q: 1.5 }); break;
       case 'crack': burst(2100, 0.5, 0.03, { q: 2 }); burst(1300, 0.4, 0.045, { q: 2.5, delay: 0.02 }); note(95, 0.8, 0.12, { glideTo: 45 }); break;
       // A wheel over it: weight, and what gives under it.

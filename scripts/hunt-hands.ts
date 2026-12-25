@@ -34,7 +34,7 @@ const ready = (page: Page) => page.waitForFunction('window.__us?.hunt?.horde && 
 const LOAD = `(async () => {
   await __us.go('Brunnsparken', 'Kungsportsplatsen');
   // The night as it is played: Mira along, the police car standing there, nobody else about.
-  __us.hunt.resume(0, true);
+  __us.hunt.resume(0, { deed: 'thrown', heard: true });
   await new Promise((r) => setTimeout(r, 2500));
   await __us.go('Brunnsparken', 'Kungsportsplatsen');
   await new Promise((r) => setTimeout(r, 2500));
@@ -44,12 +44,12 @@ const LOAD = `(async () => {
   for (let i = 0; h.up.length < h.most && i < 600; i++) { const p = hunt.ground.somewhere(f.x, f.z, 4, 16, Math.random); if (p && (p[0] - f.x) * s + (p[1] - f.z) * c > 3) { const d = h.add(p); d.mind.mood = 'hunts'; d.mind.goal = [f.x, f.z]; d.attack = () => null; } }
   let n = 0; const update = hunt.update, took = [];
   let last = performance.now();
-  hunt.update = function (...a) { const t = performance.now(); n++; took.push(t - last); last = t; return update.apply(this, a); };
+  const drawn = []; hunt.update = function (...a) { const t = performance.now(); n++; drawn.push(renderer.info.render.calls); took.push(t - last); last = t; return update.apply(this, a); };
   const t0 = performance.now();
   await new Promise((r) => setTimeout(r, 5000));
   hunt.update = update;
   took.sort((a, b) => a - b);
-  return { fps: Math.round(n / ((performance.now() - t0) / 1000)), p95: Math.round(took[Math.floor(took.length * 0.95)] ?? 0), empty, bodies: (() => { let k = 0; hunt.group.traverseVisible((o) => { if (o.isSkinnedMesh) k++; }); return k; })(), calls: renderer.info.render.calls, up: h.up.length };
+  return { fps: Math.round(n / ((performance.now() - t0) / 1000)), p95: Math.round(took[Math.floor(took.length * 0.95)] ?? 0), empty, bodies: (() => { let k = 0; hunt.group.traverseVisible((o) => { if (o.isSkinnedMesh) k++; }); return k; })(), calls: drawn.slice(30).sort((a, b) => a - b)[Math.floor((drawn.length - 30) * 0.9)], most: Math.max(...drawn.slice(30)), up: h.up.length };
 })()`;
 
 await Promise.all([
@@ -116,7 +116,7 @@ await Promise.all([
 ]);
 // One at a time, with nothing else drawing: otherwise they slow each other down.
 // The plan said 56, from the city by day with nobody in it (52). At night there are six of them, Mira, the police car
-// and the lights on their chests, each one draw at the least: 62 to 64. What it was for holds, 60 frames a second with
+// and the lights on their chests, each one draw at the least: 62 to 65. What it was for holds, 60 frames a second with
 // the processor held back to a phone's, so the draws get what that takes and no more.
 const PHONE_DRAWS = 66;
 type Load = { fps: number; calls: number };

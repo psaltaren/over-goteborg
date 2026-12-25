@@ -42,7 +42,7 @@ await Promise.all((['jakt', 'jakt&debug&live', 'debug&live'] as const).map(async
       await page.evaluate(`(() => { const p = __us.player; p.teleport(p.feet.clone().set(590, 18.3, -437), 2.6); p.pitch = 0.12; })()`);
       await rest(1500);
       writeFileSync(`${OUT}/jakt-4.jpg`, await page.screenshot({ type: 'jpeg', quality: 82 }));
-      await page.evaluate('__us.hunt.resume(0, true)');
+      await page.evaluate('__us.hunt.resume(0, { deed: "thrown", heard: true })');
       await rest(1500);
       await page.evaluate(`(() => { const { hunt, player } = __us; hunt.night.act = 'brunn'; player.teleport(player.feet.clone().set(394, 18.3, -357), 0); __us.step(0.2, 30); const c = hunt.patrolCar; player.teleport(player.feet.clone().set(c.x + 4, 18.3, c.z + 4), Math.PI / 4); player.pitch = -0.05; __us.step(0.5, 30); hunt.horde.clear(); })()`);
       await rest(300);

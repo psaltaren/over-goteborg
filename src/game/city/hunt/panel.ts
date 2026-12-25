@@ -148,6 +148,9 @@ export class Panel {
     if (box.querySelectorAll('button').length === 1) b.focus();
   }
 
+  /** Nothing over the picture but the picture, while it is seen how it ended. */
+  cinema(on: boolean): void { this.root.parentElement!.classList.toggle('hunt-outro', on); }
+
   get asking(): boolean { return !this.card.hidden; }
 
   message(from: string, body: string, clock: string, seconds = 7, mira = false): void {

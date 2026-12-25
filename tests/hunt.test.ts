@@ -1,5 +1,6 @@
 import { LAMP_H, Lamps, thrown } from '../src/game/city/hunt/cast';
 import { describe, expect, test } from 'bun:test';
+import { ENDS } from '../src/game/city/hunt/deeds';
 import en from '../src/game/i18n/en.json';
 import sv from '../src/game/i18n/sv.json';
 import { PICKUP } from '../src/game/city/evening/delivery';
@@ -190,9 +191,10 @@ describe('the words', () => {
   test('are the same in both languages, and end the story the same ways', () => {
     const keys = (o: object, at = ''): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v, `${at}${k}.`) : [`${at}${k}`]));
     expect(keys(en.jakt).sort()).toEqual(keys(sv.jakt).sort());
-    // Three things to do with the parcel, and two ways to end the night that follows on any of them.
-    expect(sv.jakt.said.length).toBe(3);
-    expect(sv.jakt.ends.length).toBe(2);
+    // Three things to do with the parcel, and six ways to end the night: what was done, and whether one answers.
+    expect([sv.jakt.said.length, sv.jakt.comes.length]).toEqual([3, 3]);
+    expect(sv.jakt.ends.length).toBe(ENDS);
+    expect(new Set(sv.jakt.ends.map((e) => e.title)).size).toBe(ENDS);
     expect(JSON.stringify(sv.jakt) + JSON.stringify(en.jakt)).not.toContain('\u2014');
   });
 });
@@ -216,7 +218,8 @@ test('in a crowd only the nearest throw shadows, and all of them again once it t
   const frame = (n: number) => { lamps.turn(1 / 60); return Array.from({ length: n }, (_, i) => lamps.at(i, 0, i * 0.7)).filter(Boolean).length; };
   for (let i = 0; i < 60; i++) frame(16);
   const counts = Array.from({ length: 60 }, () => frame(16));
-  expect(Math.max(...counts)).toBeLessThanOrEqual(6);
+  // And settles there: not one more every other moment.
+  expect(Math.max(...counts)).toBeLessThanOrEqual(4);
   expect(lamps.at(0, 0, 0)).not.toBeNull();
   for (let i = 0; i < 400; i++) frame(3);
   expect(frame(3)).toBe(3);

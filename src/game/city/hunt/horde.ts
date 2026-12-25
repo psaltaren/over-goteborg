@@ -69,6 +69,8 @@ export class Horde {
   lesson: Lesson | null = null;
   /** How often other kinds than the plain come. */
   mix: Mix = {};
+  /** How well they see and hear in the streets, against the usual. */
+  keen = 1;
   readonly lures: Lure[] = [];
   /** Where they come from, if from somewhere in particular. */
   gates: Pt[] | null = null;
@@ -105,7 +107,7 @@ export class Horde {
     this.gaps = [];
   }
 
-  noise(at: Pt, loud: number): void { const n: Noise = { at, loud }; for (const d of this.all) if (!d.dead && !d.ghost && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
+  noise(at: Pt, loud: number): void { const n: Noise = { at, loud: loud * this.keen }; for (const d of this.all) if (!d.dead && !d.ghost && d.mind.hear(n, d.walker.x, d.walker.z)) d.look = at; }
 
   /** Struck by something: the wounds, the fall, and what comes off. */
   strike(d: Dead, part: Part, at: V3, way: V3, force: number, push: number, tool: Tool, how: How = tool === 'shot' ? (part === 'head' ? 'head' : 'shot') : tool === 'wheels' ? 'car' : 'bar'): Hurt & { sway: Sway; phone: boolean } {
@@ -226,7 +228,7 @@ export class Horde {
       const far = d.distance(feet), w = d.walker, turn = turns.has(d);
       if ((d.over > 45 && !yard.visible(w.x, w.z)) || d.over > 120 || (far > 75 && !this.gates && !d.dead && !yard.visible(w.x, w.z))) { this.drop(d); continue; }
       if (d.kind === 'caller') { d.mind.keeps = others ? [CALL.near, CALL.far] : null; if (d.calls(dt, far, prey.up && (this.sights.get(d) ?? false))) this.call(d, feet); }
-      const goes = d.ghost ? this.haunt(d, feet, far) : d.able ? d.mind.think(dt, { x: w.x, z: w.z, yaw: w.yaw, player: [feet.x, feet.z], sight: this.sights.get(d) ?? false, light: yard.light(feet.x, feet.z), sneaking: prey.sneaking, turn, crawling: d.crawling, called: this.called && prey.up }) : null;
+      const goes = d.ghost ? this.haunt(d, feet, far) : d.able ? d.mind.think(dt, { x: w.x, z: w.z, yaw: w.yaw, player: [feet.x, feet.z], sight: this.sights.get(d) ?? false, light: yard.light(feet.x, feet.z) * this.keen, sneaking: prey.sneaking, turn, crawling: d.crawling, called: this.called && prey.up }) : null;
       if (d.mind.mood === 'hunts') d.look = [feet.x, feet.z];
       else if (d.mind.mood === 'stands') d.look = null;
       const does = prey.up && !prey.safe && !d.ghost ? d.attack(dt, far, turn && !(prey.held && !d.holding && d.crawling)) : null;

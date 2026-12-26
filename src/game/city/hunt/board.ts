@@ -97,5 +97,10 @@ export class Board {
   /** Somewhere on its face, for the sparks. */
   face(out: Vector3): Vector3 { return out.set(BOARD.x - 0.35, STREET_Y + 1.1 + Math.random() * 1.2, BOARD.z + (Math.random() - 0.5) * 2); }
 
-  remove(): void { this.group.removeFromParent(); this.physics.remove(this.body); }
+  remove(): void {
+    this.group.removeFromParent();
+    this.physics.remove(this.body);
+    for (const part of this.group.children as Mesh[]) { part.geometry.dispose(); (part.material as MeshBasicMaterial).dispose(); }
+    this.lamps.dispose();
+  }
 }

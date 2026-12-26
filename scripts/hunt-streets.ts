@@ -23,7 +23,8 @@ async function watch(name: string, x: number, z: number): Promise<string[]> {
         const inside = (f, x, z, m) => { const u = x - f.x, w = z - f.z, a = u * f.dx + w * f.dz, b = -u * f.dz + w * f.dx; return Math.abs(a) < f.hl + m && Math.abs(b) < f.hw + m; };
         for (let i = 0; i < s * 5; i++) { __us.step(0.2, 30); n.t += 0.2;
           const near = trams.drawn.filter((t) => t.distance < 230); n.trams = Math.max(n.trams, near.length);
-          for (const c of hunt.traffic.cars) { n.cars += 1; n.worst = Math.max(n.worst, c.still); if (c.still > 20) n.still++;
+          for (const c of hunt.traffic.cars) { n.cars += 1; n.worst = Math.max(n.worst, c.still); if (c.still > 20) { n.still++; const s0 = Math.sin(c.yaw), c0 = Math.cos(c.yaw), by = (o) => [((o.x - c.x) * s0 + (o.z - c.z) * c0).toFixed(1), ((o.x - c.x) * c0 - (o.z - c.z) * s0).toFixed(1)].join('/');
+            n.stood = [c.x | 0, c.z | 0, 'yaw ' + c.yaw.toFixed(1), 'cars', ...hunt.traffic.cars.filter((o) => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14).map((o) => by(o) + ' yaw ' + (o.yaw - c.yaw).toFixed(1) + ' still ' + o.still.toFixed(0) + (o.parked ? ' parked' : '')), 'people', ...hunt.out.souls.filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < 9).map(by), 'trams', ...near.flatMap((t) => t.sections).filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < 16).map(by)].join(' '); }
             if (near.some((t) => t.sections.some((f) => [-1.6, 0, 1.6].some((k) => inside(f, c.x + Math.sin(c.yaw) * k, c.z + Math.cos(c.yaw) * k, 0.5))))) { n.tram++; n.where = [c.x | 0, c.z | 0, c.speed.toFixed(1)].join(); } }
           n.people += hunt.crowd.minds.length; n.down += hunt.crowd.minds.filter((m) => m.actor.doll).length; }
         return n; }; })()`);
@@ -32,7 +33,7 @@ async function watch(name: string, x: number, z: number): Promise<string[]> {
     const steps = n.t * 5;
     console.log(name, JSON.stringify({ cars: +(n.cars / steps).toFixed(1), people: +(n.people / steps).toFixed(1), down: +(n.down / steps).toFixed(2), mostTrams: n.trams, carInTram: n.tram, where: n.where, longestStill: +n.worst.toFixed(1) }));
     if (n.tram > 0) bad.push(`${name}: a car in a tram ${n.tram} times (${n.where})`);
-    if (n.still > 25) bad.push(`${name}: cars stood fast`);
+    if (n.still > 25) bad.push(`${name}: cars stood fast ${n.stood}`);
     return bad;
   } catch (err) { return [...bad, `${name}: ${String(err).slice(0, 300)}`]; } finally { // Under Bun the closing can wait for ever when several browsers were opened at once.
     await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]); }

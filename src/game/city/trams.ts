@@ -689,6 +689,12 @@ export class Trams {
     return out;
   }
 
+  /** Where a tram's front goes in the next `n` stretches of `each` meters, the nearest first. */
+  ahead(tram: DrawnTram, n: number, each: number): Footprint[] {
+    const ends = Array.from({ length: n + 1 }, (_, i) => i * each);
+    return this.paths[tram.state.run].sections(tram.state.s + n * each, ends).reverse().map((p) => ({ ...p, hl: each / 2, hw: TRAM_WIDTH / 2 }));
+  }
+
   /** The nearest tram drawn: which, how far and how fast, for its sound; null when none is. */
   nearest(): { id: number; distance: number; speed: number } | null {
     const t = this.drawn[0];

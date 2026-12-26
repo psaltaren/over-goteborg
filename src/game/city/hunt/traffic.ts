@@ -18,6 +18,17 @@ const TRAM = 3.2, BEYOND = 5.6;
 /** So long someone stands in the way before the driver sees them: 0.55 s, and longer in the dark. */
 const NOTICE = 0.55;
 
+/** How long each stretch of a tram's way ahead is. */
+export const STRETCH = 3;
+type Tram = World['trams'][number];
+/** Whether a tram may pass over a place within `ahead` meters: along the way it really goes, or straight on if that is not told. */
+function comes(t: Tram, f: Footprint, x: number, z: number, margin: number, ahead: number): boolean {
+  if (inFootprint(f, x, z, margin)) return true;
+  if (t.way) return f === t.sections[0] && t.way.some((g, i) => i * STRETCH < ahead && inFootprint(g, x, z, margin));
+  const by = t.speed < 0 ? -1 : 1;
+  return inFootprint({ ...f, dx: f.dx * by, dz: f.dz * by }, x, z, margin, ahead);
+}
+
 interface Lane { a: number; b: number; from: Pt; to: Pt; length: number; next: number[] }
 
 /** The states of a graph that lie in a ring worth driving (`enough` says which): each can be reached from all others in it. */
@@ -237,7 +248,8 @@ export interface World {
   /** The player: cars are only kept round about. */
   x: number; z: number;
   souls: Soul[];
-  trams: Array<{ sections: Footprint[]; speed: number }>;
+  /** `way`: where its front goes next, in stretches of `STRETCH` meters, the nearest first. */
+  trams: Array<{ sections: Footprint[]; speed: number; way?: Footprint[] }>;
   /** Whether a place is in the player's sight, so that nothing appears or vanishes there. */
   visible(x: number, z: number): boolean;
 }
@@ -394,9 +406,9 @@ export class Traffic {
         if (Math.abs(f.x - p[0]) > 60 || Math.abs(f.z - p[1]) > 60) continue;
         if (inFootprint(f, p[0], p[1], 1.2)) { free = Math.min(free, gap - 0.4); continue; }
         // One that stands may start at any moment.
-        const ahead = Math.abs(t.speed) * TRAM + 5, way = t.speed < 0 ? -1 : 1, to = { ...f, dx: f.dx * way, dz: f.dz * way };
+        const ahead = Math.abs(t.speed) * TRAM + 5;
         // Already before it: on, and off the tracks.
-        if (inFootprint(to, p[0], p[1], 1.2, ahead) && !inFootprint(to, car.x, car.z, 0.5, ahead + 6)) free = Math.min(free, gap - 0.4);
+        if (comes(t, f, p[0], p[1], 1.2, ahead) && !comes(t, f, car.x, car.z, 0.5, ahead + 6)) free = Math.min(free, gap - 0.4);
       }
     }
     car.notice = met ? car.notice + dt : Math.max(0, car.notice - dt * 2);
@@ -439,8 +451,7 @@ export class Traffic {
           // Every track of the crossing free for as long as it takes to be over the last of them.
           if (d <= off + 1) for (const t of w.trams) for (const f of t.sections) {
             if (Math.abs(f.x - p[0]) > 90 || Math.abs(f.z - p[1]) > 90) continue;
-            const way = t.speed < 0 ? -1 : 1;
-            if (inFootprint({ ...f, dx: f.dx * way, dz: f.dz * way }, p[0], p[1], 1.2, Math.abs(t.speed) * (TRAM + (off - CAR.hl) / 6) + 5)) room = false;
+            if (comes(t, f, p[0], p[1], 1.2, Math.abs(t.speed) * (TRAM + (off - CAR.hl) / 6) + 5)) room = false;
           }
         }
         if (!room) free = Math.min(free, onto - CAR.hl - 1);

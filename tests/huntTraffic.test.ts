@@ -3,7 +3,7 @@ import { inFootprint, type Footprint } from '../src/game/city/aside';
 import { Ground, SHUT, TRACK, type WalkFile } from '../src/game/city/hunt/nav';
 import { minding } from '../src/game/city/hunt/crowd';
 import { Walker } from '../src/game/city/hunt/walker';
-import { Driving, Streets, Traffic, type World } from '../src/game/city/hunt/traffic';
+import { Driving, STRETCH, Streets, Traffic, type World } from '../src/game/city/hunt/traffic';
 import { CALL, COOL, Wanted, Witness } from '../src/game/city/hunt/wanted';
 import walk from '../src/game/city/hunt/walk.json';
 
@@ -84,6 +84,51 @@ describe('the cars', () => {
     for (let s = 0; s < 1.5; s += DT) { t.update(DT, w); hit ||= inFootprint(car.foot, near[0], near[1], 0.3); }
     expect(hit).toBe(true);
   });
+});
+
+describe('the cars where the tracks bend', () => {
+  /** Two of the ways the trams take by Brunnsparken, as they were seen to go. */
+  const WAYS: Array<[number, number][]> = [
+    [[340, -420], [399, -420], [408, -420.5], [414, -423], [420, -428], [424, -433], [427, -439], [429, -447], [429, -462], [432, -475], [432, -520]],
+    [[405, -330], [411, -366], [420, -371], [425, -380], [429, -393], [430, -400], [434, -408], [441, -414], [450, -417], [500, -417]],
+  ];
+  const along = (way: [number, number][], s: number): { x: number; z: number; dx: number; dz: number } | null => {
+    for (let i = 1; i < way.length; i++) {
+      const [ax, az] = way[i - 1], [bx, bz] = way[i], d = Math.hypot(bx - ax, bz - az);
+      if (s <= d && s >= 0) return { x: ax + ((bx - ax) * s) / d, z: az + ((bz - az) * s) / d, dx: (bx - ax) / d, dz: (bz - az) / d };
+      s -= d;
+    }
+    return null;
+  };
+
+  test('do not drive into the side of a tram that turns', () => {
+    let hits = 0, longest = 0, crossed = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const t = new Traffic(streets, 14, chance(seed * 331)), w = world(415, -420, { visible: () => true });
+      const on = new Set<string>(), was = new Map<number, number>();
+      for (let s = 0; s < 300; s += DT) {
+        w.trams = WAYS.flatMap((way, k) => {
+          const v = 3 + k, front = ((s + k * 13 + seed * 5) * v) % 260;
+          const sections = [4, 12, 20].flatMap((back): Footprint[] => { const at = along(way, front - back); return at ? [{ ...at, hl: 4, hw: 1.3 }] : []; });
+          const ahead = Array.from({ length: 12 }, (_, i) => along(way, front + (i + 0.5) * STRETCH)).flatMap((at): Footprint[] => (at ? [{ ...at, hl: STRETCH / 2, hw: 1.3 }] : []));
+          return sections.length ? [{ sections, speed: v, way: ahead }] : [];
+        });
+        t.update(DT, w);
+        for (const c of t.cars) {
+          longest = Math.max(longest, c.still);
+          const k = streets.ground.kind(c.x, c.z);
+          if (k === TRACK && was.get(c.id) !== TRACK) crossed++;
+          was.set(c.id, k);
+          // A tram that comes out of nothing at the end of its way is nobody's fault.
+          if (Math.hypot(c.x - 425, c.z + 420) < 45 && w.trams.some((r) => r.sections.some((f) => corners(c.foot).some(([x, z]) => inFootprint(f, x, z, -0.1))))) on.add(`${c.id} ${Math.floor(s / 10)}`);
+        }
+      }
+      hits += on.size;
+    }
+    expect(crossed).toBeGreaterThan(200);
+    expect(hits).toBe(0);
+    expect(longest).toBeLessThan(60);
+  }, 30_000);
 });
 
 describe('people by the tracks', () => {

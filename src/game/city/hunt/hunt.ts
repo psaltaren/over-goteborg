@@ -55,7 +55,7 @@ import { Lamps } from './cast';
 import { Church } from './church';
 import { DOOR, Story, type Beat, type Message } from './story';
 import { bag, handset, kit, parcel, uniform } from './things';
-import { Car, CAR, Driving, Streets, Traffic, type Soul, type World } from './traffic';
+import { Car, CAR, Driving, Streets, Traffic, STRETCH, type Soul, type World } from './traffic';
 import { answers, BATON, Cuffs } from './police';
 import { Voices } from './voices';
 import { Wanted, Witness, type Crime } from './wanted';
@@ -1482,7 +1482,7 @@ export class Hunt implements Stand {
     if (!away && !this.driving) out.souls.push({ x: feet.x, z: feet.z, seen: this.sneaking ? 0 : stage.lights.levelAt(feet.x, feet.z) } satisfies Soul);
     if (this.about) out.souls.push({ x: this.mira.walker.x, z: this.mira.walker.z, seen: 0 });
     crowd?.souls(out.souls);
-    for (const t of trams?.drawn ?? []) if (t.distance < 260) out.trams.push({ sections: t.sections, speed: t.state.speed });
+    for (const t of trams?.drawn ?? []) if (t.distance < 260) out.trams.push({ sections: t.sections, speed: t.state.speed, way: trams!.ahead(t, 12, STRETCH) });
     this.rammed = Math.max(0, this.rammed - dt);
     if (this.car && this.driving) this.wheel(this.car, this.driving);
     if (this.night) {

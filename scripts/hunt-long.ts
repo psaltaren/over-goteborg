@@ -3,16 +3,20 @@
 // is on the graphics card, in the physics, in the scene, in the page or in memory keeps growing, or if the game's own
 // frames come slower at the end than at the start.
 //
-//   --rounds 6   how many times round after two to warm up (one is three places, a minute and a half at each)
+//   --rounds 9   how many times round after two to warm up (one is three places, a minute and a half at each)
 
 import puppeteer from 'puppeteer-core';
 import { BOT } from './hunt-bot';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const TOUCH = process.argv.includes('--touch'), at = process.argv.indexOf('--rounds'), ROUNDS = at > 0 ? Number(process.argv[at + 1]) : 6, WARM = 2;
+const TOUCH = process.argv.includes('--touch'), at = process.argv.indexOf('--rounds'), ROUNDS = at > 0 ? Number(process.argv[at + 1]) : 9, WARM = 2;
 type Sample = Record<'geometries' | 'textures' | 'bodies' | 'colliders' | 'objects' | 'heapMB' | 'nodes' | 'listeners', number>;
-/** What may be more after all the rounds than after the first two: chance decides who is about. */
-const MARGIN: Sample = { geometries: 40, textures: 12, bodies: 30, colliders: 60, objects: 250, heapMB: 15, nodes: 80, listeners: 30 };
+/**
+ * How much more there may be in the middle one of the last third of the rounds than of the third before. The middle
+ * one, since a round may end with the station still loaded, or with little loaded at all; the last two thirds, since what is kept for later (boxes for
+ * trams, squares of the city) fills up over the first rounds and then stays.
+ */
+const MARGIN: Sample = { geometries: 11, textures: 8, bodies: 30, colliders: 200, objects: 200, heapMB: 4, nodes: 40, listeners: 10 };
 const bad: string[] = [];
 const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -59,12 +63,12 @@ try {
 
   const quick = await pace();
   for (let k = 0; k < WARM; k++) await round(k);
-  const first = await sample(), all = [first];
-  console.log('warm', JSON.stringify(first), JSON.stringify(quick));
+  const all = [await sample()];
+  console.log('warm', JSON.stringify(all[0]), JSON.stringify(quick));
   for (let k = 0; k < ROUNDS; k++) { await round(WARM + k); all.push(await sample()); console.log(k + 1, JSON.stringify(all.at(-1))); }
-  const slow = await pace(), last = all.at(-1)!;
+  const slow = await pace(), third = Math.max(1, Math.floor(ROUNDS / 3)), middle = (key: keyof Sample, list: Sample[]) => list.map((q) => q[key]).sort((a, b) => a - b)[list.length >> 1];
   console.log('end', JSON.stringify(slow));
-  for (const key of Object.keys(MARGIN) as Array<keyof Sample>) if (last[key] - first[key] > MARGIN[key]) bad.push(`${key} grew from ${first[key]} to ${last[key]} in ${ROUNDS} rounds`);
+  for (const key of Object.keys(MARGIN) as Array<keyof Sample>) { const was = middle(key, all.slice(-2 * third, -third)), is = middle(key, all.slice(-third)); if (is - was > MARGIN[key]) bad.push(`${key} grows: ${was} and then ${is}, ${third} rounds later`); }
   if (!quick.fps || slow.fps < quick.fps - 3) bad.push(`slower at the end: ${JSON.stringify(quick)} and then ${JSON.stringify(slow)}`);
 } catch (err) { bad.push(String((err as Error).stack ?? err).slice(0, 900)); } finally { await Promise.race([browser.close(), rest(5000)]); }
 for (const b of new Set(bad)) console.log('!!', b);
